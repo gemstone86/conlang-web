@@ -509,7 +509,7 @@ eras:
       hostile_tribes: 2
       rivals_claim: 1
     # one of these is the bottom card of the era deck; when it is turned up the era ends and its effects last through the next era
-    endEvents: [dawn_of_agriculture, cult_of_ancestors, climate_crisis]      # good, neutral, bad
+    endEvents: [dawn_of_agriculture, plough_and_spear, unstable_climate]      # good, neutral, bad
   - id: ancient
     name: Ancient
     cards:
@@ -1309,12 +1309,18 @@ cards:
     category: era
     effects: [{maxSlots: {farm: 1}}, {income: {food: 1}}]
     text: "Era end (good). For the whole next era: +1 farm slot and every player gets +1 food per turn."
-  climate_crisis:
-    name: Climate Crisis
+  unstable_climate:
+    name: Unstable Climate
     type: event
     category: era
-    effects: [{settlerCost: 1}, {invasionStrength: 2}]
-    text: "Era end (bad). For the whole next era: every colony costs 1 more settler and every invasion is 2 stronger."
+    effects: [{buildingDiscount: {building: farm, production: -2}}]
+    text: "Era end (bad). For the whole next era: every farm costs 2 more production to build."
+  plough_and_spear:
+    name: Plough and Spear
+    type: event
+    category: era
+    effects: [{troopStrength: 1}, {raidDraw: 1}, {eraDeckAdd: {nomad_raiders: 2}}]
+    text: "Era end (neutral). The settled and the wild come to blows. For the whole next era: every troop is worth +1 strength, but every raid draws 1 more enemy card, and 2 Nomad Raiders are shuffled into the era deck."
   cult_of_ancestors:
     name: Cult of the Ancestors
     type: event
@@ -1371,8 +1377,8 @@ cards:
     name: Age of Philosophers
     type: event
     category: era
-    effects: [{income: {research: 1}}, {handLimit: -1}]
-    text: "Era end (neutral). For the whole next era: every player gets +1 research per turn, but hand size is 1 smaller."
+    effects: [{income: {research: 1, food: -1}}, {idleIncome: {research: 1}}, {handLimit: -1}]
+    text: "Era end (neutral). For the whole next era: every player gets +1 research per turn and every idle person produces +1 research, but hand size is 1 smaller and food is 1 less per turn."
   end_of_classical:
     name: End of an Era
     type: era_end
@@ -1530,6 +1536,14 @@ cards:
     draws: {base: 2, perEra: 1}
     perShortfall: [{lose: {food: 1, production: 1}}]
     text: "Raid: draw the Era number + 2 enemy cards. Each point short costs 1 food and 1 production."
+  nomad_raiders:
+    name: Nomad Raiders
+    type: event
+    category: raid
+    kind: raid
+    draws: {base: 2, perEra: 1}
+    perShortfall: [{lose: {food: 1, production: 1}}]
+    text: "Raid: draw the Era number + 2 enemy cards. Each point short costs 1 food and 1 production. Only in the deck when Plough and Spear was drawn."
   chariot_raiders:
     name: Chariot Raiders
     type: event

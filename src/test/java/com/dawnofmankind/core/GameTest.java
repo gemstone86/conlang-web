@@ -1555,4 +1555,38 @@ class GameTest {
         assertTrue(g.crises.isEmpty(), "no crisis");
         assertTrue(a.res.get(Res.INFLUENCE) >= inf + 4, "+4 influence");
     }
+
+    @Test
+    void ploughAndSpearAddsNomadRaidersRaidCardsAndTroopStrength() throws Exception {
+        Game g = game(1, 41);
+        g.eraBoons.add(new Game.EraBoon(C.cards.get("plough_and_spear"), 1));
+        assertEquals(1, g.civMods().raidDraw);
+        assertEquals(1, g.mods(g.players.get(0)).troopStrength);
+        g.eraIndex = 1;
+        var m = Game.class.getDeclaredMethod("startEra");
+        m.setAccessible(true);
+        m.invoke(g);
+        assertEquals(2, g.eraDeck.stream().filter(c -> c.def.id.equals("nomad_raiders")).count());
+    }
+
+    @Test
+    void theAgeOfPhilosophersPaysIdlePeopleInResearchButCostsFood() {
+        Game g = game(1, 42);
+        Player p = g.players.get(0);
+        p.leader = null;
+        int food = g.mods(p).income.get(Res.FOOD);
+        g.eraBoons.add(new Game.EraBoon(C.cards.get("age_of_philosophers"), g.eraIndex));
+        assertEquals(1, g.mods(p).idleIncome.get(Res.RESEARCH));
+        assertEquals(food - 1, (int) g.mods(p).income.get(Res.FOOD));
+        assertEquals(-1, g.mods(p).handLimit);
+    }
+
+    @Test
+    void unstableClimateMakesFarmsCostTwoMoreProduction() {
+        Game g = game(1, 43);
+        Player p = g.players.get(0);
+        int base = g.buildCost(p, C.buildings.get("farm")).get(Res.PRODUCTION);
+        g.eraBoons.add(new Game.EraBoon(C.cards.get("unstable_climate"), g.eraIndex));
+        assertEquals(base + 2, g.buildCost(p, C.buildings.get("farm")).get(Res.PRODUCTION));
+    }
 }

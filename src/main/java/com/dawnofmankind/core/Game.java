@@ -365,6 +365,11 @@ public final class Game {
             }
             if (kind.equals("era_trigger")) triggers.addAll(picked); else eraDeck.addAll(picked);
         });
+        for (EraBoon b : eraBoons)                                    // an era-end event can add cards to this deck (Plough and Spear)
+            if (b.era() == eraIndex) for (Map<String, Object> ef : b.def().effects)
+                if (ef.containsKey("eraDeckAdd")) Y.map(ef.get("eraDeckAdd")).forEach((id, n) -> {
+                    for (int i = 0; i < Y.toInt(n); i++) eraDeck.add(inst(content.cards.get(String.valueOf(id))));
+                });
         Collections.shuffle(eraDeck, rng);
         eraEndCard = null;
         if (eraIndex + 1 < content.eras.size() && !e.endEvents.isEmpty()) {          // one of the era-end events lies at the very bottom of the deck
@@ -498,6 +503,7 @@ public final class Game {
                 if (bonus != null) bonus.forEach((r, v) -> gain.merge(r, v * w, Integer::sum));
             }
             m.income.forEach((r, v) -> gain.merge(r, v, Integer::sum));
+            m.idleIncome.forEach((r, v) -> gain.merge(r, v * p.idle, Integer::sum));
             int wonderUpkeep = wonderUpkeep(p);
             if (wonderUpkeep > 0) gain.merge(Res.PRODUCTION, -wonderUpkeep, Integer::sum);
             EnumMap<Res, Integer> running = buildingUpkeep(p);               // e.g. the Market: 1 food and 1 production
@@ -662,7 +668,7 @@ public final class Game {
             List<Integer> cards = List.of();
             if (attack != null && attack.strength() > 0) strength = attack.strength();
             else if ("raid".equals(d.kind) && d.drawsBase >= 0) {
-                int n = d.drawsBase + d.drawsPerEra * (eraIndex + 1);
+                int n = d.drawsBase + d.drawsPerEra * (eraIndex + 1) + civMods().raidDraw;
                 cards = drawEnemies(n, d.name + " draws " + n + " enemy cards");
                 strength = cards.stream().mapToInt(Integer::intValue).sum();
             } else if ("invasion".equals(d.kind)) {

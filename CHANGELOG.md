@@ -1,5 +1,12 @@
 # Changes
 
+## v1.99.0 (combined app)
+- **End-of-era events reworked.** Prehistory is now *Dawn of Agriculture* (good), *Plough and Spear* (neutral) and *Unstable Climate* (bad). *Cult of the Ancestors* and *Climate Crisis* are out of the deck (Cult of the Ancestors stays in the files).
+  - *Plough and Spear*: every troop is worth +1 strength, every raid draws 1 more enemy card, and 2 *Nomad Raiders* (new raid card) are shuffled into the era deck.
+  - *Unstable Climate*: every farm costs 2 more production to build for the whole era.
+  - *Age of Philosophers*: +1 research, every idle person produces +1 research, hand size -1 and food -1 per turn.
+- New effects `raidDraw`, `idleIncome` and `eraDeckAdd`.
+
 ## v1.98.0 (combined app)
 - **The Clintonian Salt Mines are disabled** (kept in the content file). They are now a minor wonder for 2+ players, theme *jealousy*: +2 production and +2 culture per turn and mines cost 2 less production (at least 1). What happens when another player draws a minor or great wonder is not decided yet, so the old great-wonder bonus is gone.
 - **Renamed:** Legion Tactics → *Professional Armies*, Gallic Warband → *Tribal Warband*, The Goths Invade → *Barbarian Invasion* (English and Swedish).
