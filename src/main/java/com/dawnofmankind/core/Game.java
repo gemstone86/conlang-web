@@ -61,6 +61,8 @@ public final class Game {
         public final EnumMap<Res, Integer> paid = Res.empty();
         public final Map<Integer, EnumMap<Res, Integer>> bySeat = new LinkedHashMap<>();
         public boolean done;
+        /** The seat of the player who brought the wonder to the board (-1: nobody). */
+        public int owner = -1;
 
         WonderProgress(WonderDef def) {
             this.def = def;
@@ -1161,7 +1163,20 @@ public final class Game {
         WonderDef w = content.greatWonders.get(c.def.wonder);
         boolean known = builtWonders.contains(w) || greatWonders.stream().anyMatch(x -> x.def == w);
         if (known) return;
-        greatWonders.add(new WonderProgress(w));
+        WonderProgress added = new WonderProgress(w);
+        added.owner = p.seat;
+        // the Clintonian Salt Mines: the player who brought it earns when another player brings a great wonder
+        for (WonderProgress done : greatWonders) {
+            if (!done.done || done.owner < 0 || done.owner == p.seat) continue;
+            for (Map<String, Object> e : done.def.effects) {
+                if (!e.containsKey("wonderDrawnBonus")) continue;
+                EnumMap<Res, Integer> bonus = Res.parse(e.get("wonderDrawnBonus"));
+                Player owner = players.get(done.owner);
+                bonus.forEach((r, n) -> owner.res.merge(r, n, Integer::sum));
+                log(done.def.name + ": " + owner.name + " gets " + Res.describe(bonus) + " because " + p.name + " brought " + w.name + ".");
+            }
+        }
+        greatWonders.add(added);
         log(p.name + " brings the great wonder " + w.name + " to the tribe: everyone can now help build it.");
 
     }

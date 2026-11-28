@@ -315,6 +315,13 @@ greatWonders:
     effects: [{perWorker: {building: mine, production: 1}}]
     victoryPoints: 2
     text: Every miner +1 production.
+  clintonian_salt_mines:
+    name: The Clintonian Salt Mines
+    era: classical
+    costPerPlayer: {production: 10, culture: 3}
+    effects: [{income: {production: 2, culture: 2}}, {stability: -3}, {wonderDrawnBonus: {production: 5, culture: 5}}]
+    victoryPoints: 1
+    text: "Every player gets +2 production and +2 culture per turn, but Stability -3 when it is built. Whenever another player brings a great wonder to the board, the player who brought this one gets 5 production and 5 culture."
 
 # Keywords: words in card texts and panels that show a rules box when hovered. "match" lists the spellings that count
 # (whole words, any case; the longest match wins). Only the first appearance in a card or panel is marked.
@@ -602,6 +609,7 @@ eras:
       great_library: 1
       great_lighthouse: 1
       colossus: 1
+      clintonian_salt_mines: 1
       parthenon: 1
       colosseum: 1
       roman_roads: 1

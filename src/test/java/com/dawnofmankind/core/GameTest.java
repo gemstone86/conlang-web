@@ -1527,4 +1527,26 @@ class GameTest {
             for (String id : ((Map<String, Object>) f.get("names")).keySet()) assertTrue(ids.contains(id), l + " names an unknown id " + id);
         }
     }
+
+    @Test
+    void theSaltMinesPayTheirOwnerWhenAnotherPlayerBringsAGreatWonder() {
+        Game g = game(2, 16);
+        Player a = g.players.get(0), b = g.players.get(1);
+        a.leader = null;
+        b.leader = null;
+        g.greatWonders.clear();
+        g.queue.add(0, new Game.Slot(card(g, "clintonian_salt_mines"), null));
+        g.queue.add(1, new Game.Slot(card(g, "stonehenge"), null));
+        g.queue.add(2, new Game.Slot(card(g, "pyramids"), null));
+        g.act(a.seat, Map.of("type", "pick", "slot", 0));
+        Game.WonderProgress mines = g.greatWonders.stream().filter(w -> w.def.id.equals("clintonian_salt_mines")).findFirst().orElseThrow();
+        assertEquals(a.seat, mines.owner);
+        g.act(a.seat, Map.of("type", "pick", "slot", 2));          // the owner's own wonder pays nothing
+        int prod = a.res.get(Res.PRODUCTION), cult = a.res.get(Res.CULTURE);
+        mines.done = true;                                         // built
+        g.act(b.seat, Map.of("type", "pick", "slot", 1));          // another player brings Stonehenge
+        assertEquals(prod, a.res.get(Res.PRODUCTION) - 5);
+        assertEquals(cult, a.res.get(Res.CULTURE) - 5);
+        assertEquals(1, g.greatWonders.stream().filter(w -> w.def.id.equals("stonehenge")).count());
+    }
 }

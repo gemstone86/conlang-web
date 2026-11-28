@@ -1,5 +1,9 @@
 # Changes
 
+## v1.97.0 (combined app)
+
+- Dawn: new Classical great wonder, The Clintonian Salt Mines. When built, every player gets +2 production and +2 culture per turn, and Stability drops by 3. The player who brought the card to the board gets 5 production and 5 culture whenever another player brings a great wonder to the board.
+
 ## v1.96.1 (combined app)
 
 - Dawn: a hidden language, Mundana, that only an admin can choose on the create-room screen. It renames the 17 great wonders and the great people, for everyone in that room (it overrides their own language choice); everything else keeps its normal name. Not listed in the language dropdown.
