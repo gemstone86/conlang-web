@@ -1014,7 +1014,7 @@ public final class Game {
         b.cost.forEach((r, v) -> {
             int c = v + (r == Res.PRODUCTION ? levels * content.rules.buildingEscalation : 0);
             int off = m.buildDiscount.get(r) + (m.buildingDiscount.containsKey(b.id) ? m.buildingDiscount.get(b.id).get(r) : 0);
-            cost.put(r, Math.max(0, c - (c > 0 ? off : 0)));
+            cost.put(r, Math.max(c > 0 && off > 0 ? 1 : 0, c - (c > 0 ? off : 0)));
         });
         return cost;
     }
@@ -1165,17 +1165,6 @@ public final class Game {
         if (known) return;
         WonderProgress added = new WonderProgress(w);
         added.owner = p.seat;
-        // the Clintonian Salt Mines: the player who brought it earns when another player brings a great wonder
-        for (WonderProgress done : greatWonders) {
-            if (!done.done || done.owner < 0 || done.owner == p.seat) continue;
-            for (Map<String, Object> e : done.def.effects) {
-                if (!e.containsKey("wonderDrawnBonus")) continue;
-                EnumMap<Res, Integer> bonus = Res.parse(e.get("wonderDrawnBonus"));
-                Player owner = players.get(done.owner);
-                bonus.forEach((r, n) -> owner.res.merge(r, n, Integer::sum));
-                log(done.def.name + ": " + owner.name + " gets " + Res.describe(bonus) + " because " + p.name + " brought " + w.name + ".");
-            }
-        }
         greatWonders.add(added);
         log(p.name + " brings the great wonder " + w.name + " to the tribe: everyone can now help build it.");
 
@@ -1812,6 +1801,16 @@ public final class Game {
             loseFoundLands(ev.id);
             log(d.name + " is averted.");
             if (!d.helper) pastEvents.add(ev);
+            return;
+        }
+        if (d.id.equals("hannibal_at_the_gates") && players.stream().anyMatch(x -> x.leader != null && x.leader.id.equals("hannibal"))) {
+            // Hannibal is on your side: the crisis is called off, and his player is paid in influence instead
+            for (Player x : players) {
+                if (x.leader == null || !x.leader.id.equals("hannibal")) continue;
+                x.res.merge(Res.INFLUENCE, 4, Integer::sum);
+                log(d.name + " is cancelled: " + x.name + " has Hannibal as leader and gets +4 influence instead.");
+            }
+            pastEvents.add(ev);
             return;
         }
         if (d.lasts()) {

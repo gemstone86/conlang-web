@@ -1,5 +1,11 @@
 # Changes
 
+## v1.98.0 (combined app)
+- **The Clintonian Salt Mines are disabled** (kept in the content file). They are now a minor wonder for 2+ players, theme *jealousy*: +2 production and +2 culture per turn and mines cost 2 less production (at least 1). What happens when another player draws a minor or great wonder is not decided yet, so the old great-wonder bonus is gone.
+- **Renamed:** Legion Tactics → *Professional Armies*, Gallic Warband → *Tribal Warband*, The Goths Invade → *Barbarian Invasion* (English and Swedish).
+- **Hannibal at the Gates:** if a player has Hannibal as leader the crisis is cancelled and that player gets +4 influence instead.
+- **End-of-era events:** each era now has exactly one good, one neutral and one bad. Prehistory: *Dawn of Agriculture* (good: +1 farm slot, +1 food), *Cult of the Ancestors* (neutral), *Climate Crisis* (bad: colonies cost 1 more settler, invasions +2). Ancient: *The Iron Age Dawns* (good: +1 mine slot, +1 production), *Age of Philosophers* (neutral), *Bronze Age Collapse* (bad).
+
 ## v1.97.0 (combined app)
 
 - Dawn: new Classical great wonder, The Clintonian Salt Mines. When built, every player gets +2 production and +2 culture per turn, and Stability drops by 3. The player who brought the card to the board gets 5 production and 5 culture whenever another player brings a great wonder to the board.

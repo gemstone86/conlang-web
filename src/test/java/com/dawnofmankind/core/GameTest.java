@@ -1529,24 +1529,30 @@ class GameTest {
     }
 
     @Test
-    void theSaltMinesPayTheirOwnerWhenAnotherPlayerBringsAGreatWonder() {
-        Game g = game(2, 16);
-        Player a = g.players.get(0), b = g.players.get(1);
-        a.leader = null;
-        b.leader = null;
-        g.greatWonders.clear();
-        g.queue.add(0, new Game.Slot(card(g, "clintonian_salt_mines"), null));
-        g.queue.add(1, new Game.Slot(card(g, "stonehenge"), null));
-        g.queue.add(2, new Game.Slot(card(g, "pyramids"), null));
-        g.act(a.seat, Map.of("type", "pick", "slot", 0));
-        Game.WonderProgress mines = g.greatWonders.stream().filter(w -> w.def.id.equals("clintonian_salt_mines")).findFirst().orElseThrow();
-        assertEquals(a.seat, mines.owner);
-        g.act(a.seat, Map.of("type", "pick", "slot", 2));          // the owner's own wonder pays nothing
-        int prod = a.res.get(Res.PRODUCTION), cult = a.res.get(Res.CULTURE);
-        mines.done = true;                                         // built
-        g.act(b.seat, Map.of("type", "pick", "slot", 1));          // another player brings Stonehenge
-        assertEquals(prod, a.res.get(Res.PRODUCTION) - 5);
-        assertEquals(cult, a.res.get(Res.CULTURE) - 5);
-        assertEquals(1, g.greatWonders.stream().filter(w -> w.def.id.equals("stonehenge")).count());
+    void theSaltMinesAreADisabledTwoPlayerMinorWonder() {
+        var d = C.cards.get("clintonian_salt_mines");
+        assertEquals(2, d.minPlayers);
+        assertEquals(Content.CardType.MINOR_WONDER, d.type);
+        C.eras.forEach(e -> assertFalse(e.cards.containsKey("clintonian_salt_mines")));
+    }
+
+    @Test
+    void everyEraHasOneGoodOneNeutralAndOneBadEndEvent() {
+        for (var e : C.eras) if (!e.endEvents.isEmpty()) assertEquals(3, e.endEvents.size());
+    }
+
+    @Test
+    void hannibalAtTheGatesIsCancelledForAPlayerWithHannibal() {
+        Game g = game(1, 36);
+        Player a = g.players.get(0);
+        a.leader = C.cards.get("hannibal");
+        int inf = a.res.get(Res.INFLUENCE);
+        g.currentEvents.clear();
+        g.futureEvents.clear();
+        g.futureEvents.add(card(g, "foraging"));
+        g.currentEvents.add(card(g, "hannibal_at_the_gates"));
+        g.act(0, Map.of("type", "endTurn"));
+        assertTrue(g.crises.isEmpty(), "no crisis");
+        assertTrue(a.res.get(Res.INFLUENCE) >= inf + 4, "+4 influence");
     }
 }
