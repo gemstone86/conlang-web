@@ -1,5 +1,8 @@
 # Changes
 
+## v1.100.0 (combined app)
+- **The end-of-era card stays visible all era.** A tile "End of era: <name>" sits in the top bar next to the era; hover or click it to read the card. Good end-of-era cards glow gold (slowly pulsing, also when the card is drawn and in the new-era splash), neutral ones don't glow, bad ones glow dark red. Each end-of-era event now has a `tone` (good, neutral or bad) in `content.yaml`.
+
 ## v1.99.0 (combined app)
 - **End-of-era events reworked.** Prehistory is now *Dawn of Agriculture* (good), *Plough and Spear* (neutral) and *Unstable Climate* (bad). *Cult of the Ancestors* and *Climate Crisis* are out of the deck (Cult of the Ancestors stays in the files).
   - *Plough and Spear*: every troop is worth +1 strength, every raid draws 1 more enemy card, and 2 *Nomad Raiders* (new raid card) are shuffled into the era deck.

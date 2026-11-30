@@ -72,6 +72,8 @@ public final class Content {
         public List<String> respondsTo = List.of();
         // events
         public String category, kind, target;
+        /** An end-of-era event: good, neutral or bad (shown with a gold glow, none, or a dark red glow). */
+        public String tone;
         public int strengthBase, strengthPerPlayer, threshold;
         /** A raid draws this many enemy cards: base + perEra × the era's number. -1 when the card has a fixed strength. */
         public int drawsBase = -1, drawsPerEra;
@@ -298,6 +300,7 @@ public final class Content {
         c.slotIn.addAll(Y.strings(m.get("slotIn")));
         c.respondsTo = Y.strings(m.get("respondsTo"));
         c.category = Y.s(m, "category", null);
+        c.tone = Y.s(m, "tone", null);
         c.kind = Y.s(m, "kind", "effects");
         c.target = Y.s(m, "target", "civ");
         Map<String, Object> dr = Y.map(m.get("draws"));

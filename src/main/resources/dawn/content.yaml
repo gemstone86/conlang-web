@@ -1307,24 +1307,28 @@ cards:
     name: Dawn of Agriculture
     type: event
     category: era
+    tone: good
     effects: [{maxSlots: {farm: 1}}, {income: {food: 1}}]
     text: "Era end (good). For the whole next era: +1 farm slot and every player gets +1 food per turn."
   unstable_climate:
     name: Unstable Climate
     type: event
     category: era
+    tone: bad
     effects: [{buildingDiscount: {building: farm, production: -2}}]
     text: "Era end (bad). For the whole next era: every farm costs 2 more production to build."
   plough_and_spear:
     name: Plough and Spear
     type: event
     category: era
+    tone: neutral
     effects: [{troopStrength: 1}, {raidDraw: 1}, {eraDeckAdd: {nomad_raiders: 2}}]
     text: "Era end (neutral). The settled and the wild come to blows. For the whole next era: every troop is worth +1 strength, but every raid draws 1 more enemy card, and 2 Nomad Raiders are shuffled into the era deck."
   cult_of_ancestors:
     name: Cult of the Ancestors
     type: event
     category: era
+    tone: neutral
     effects: [{income: {culture: 1}}, {handLimit: -1}]
     text: "Era end (neutral). For the whole next era: every player gets +1 culture per turn, but hand size is 1 smaller."
   iron_working:
@@ -1365,18 +1369,21 @@ cards:
     name: Bronze Age Collapse
     type: event
     category: era
+    tone: bad
     effects: [{settlerCost: 1}, {invasionStrength: 2}]
     text: "Era end (bad). For the whole next era: every colony costs 1 more settler and every invasion is 2 stronger."
   iron_age_dawns:
     name: The Iron Age Dawns
     type: event
     category: era
+    tone: good
     effects: [{maxSlots: {mine: 1}}, {income: {production: 1}}]
     text: "Era end (good). For the whole next era: +1 mine slot and every player gets +1 production per turn."
   age_of_philosophers:
     name: Age of Philosophers
     type: event
     category: era
+    tone: neutral
     effects: [{income: {research: 1, food: -1}}, {idleIncome: {research: 1}}, {handLimit: -1}]
     text: "Era end (neutral). For the whole next era: every player gets +1 research per turn and every idle person produces +1 research, but hand size is 1 smaller and food is 1 less per turn."
   end_of_classical:

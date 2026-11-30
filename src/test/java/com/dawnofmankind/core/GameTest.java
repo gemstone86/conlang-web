@@ -1538,7 +1538,11 @@ class GameTest {
 
     @Test
     void everyEraHasOneGoodOneNeutralAndOneBadEndEvent() {
-        for (var e : C.eras) if (!e.endEvents.isEmpty()) assertEquals(3, e.endEvents.size());
+        for (var e : C.eras) {
+            if (e.endEvents.isEmpty()) continue;
+            assertEquals(3, e.endEvents.size());
+            assertEquals(List.of("good", "neutral", "bad"), e.endEvents.stream().map(id -> C.cards.get(id).tone).sorted((x, y) -> List.of("good", "neutral", "bad").indexOf(x) - List.of("good", "neutral", "bad").indexOf(y)).toList());
+        }
     }
 
     @Test
