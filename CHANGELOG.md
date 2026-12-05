@@ -1,5 +1,7 @@
 # Changes
 
+## v1.102.0 (combined app)
+- **Timewar bot.** The host can add a bot in the lobby (up to 4 seats in all), so one person can play alone. The bot buys agents, plays its cards, stacks agents on a battlefield to gather 5 power, moves on once it holds one (leaving a guard), and removes rivals' power when the battlefield is full. It beats random play in 58 of 60 test games. It moves about once every 0.7 seconds.
 ## v1.101.0 (combined app)
 - **New game: Timewar** at `/timewar/` (tile on the start page): a conquest of time for 2 to 4 players, played online in rooms like Dawn (room code, lobby, reconnect). First playable version.
   - The board is the 12 nations of your map file in three eras: 36 battlefields with their start power and per-era borders, with your pictures on the nations (Aztec and Maya share the pre-Columbian map, split in two).

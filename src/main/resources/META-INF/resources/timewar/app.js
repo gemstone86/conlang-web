@@ -29,6 +29,7 @@ function init() {
   $('create').onclick = () => enter(api('rooms', { name: $('name').value }));
   $('join').onclick = () => enter(api('rooms/' + $('code').value.trim().toUpperCase() + '/join', { name: $('name').value }));
   $('startGame').onclick = () => send({ type: 'start' });
+  $('addBot').onclick = () => send({ type: 'addBot' });
   $('leave').onclick = () => { localStorage.removeItem(KEY); if (ws) ws.close(); session = null; show('start'); };
   $('copyLink').onclick = () => navigator.clipboard?.writeText(location.origin + base + '?code=' + session.code).then(() => toast('Invite link copied.'));
   const saved = localStorage.getItem(KEY);
@@ -61,11 +62,13 @@ function render() {
 function renderLobby() {
   show('lobby');
   $('lobbyCode').textContent = st.room.code;
-  $('lobbyPlayers').innerHTML = st.room.players.map(p => `<li><span class="dot ${p.connected ? '' : 'off'}"></span>${esc(p.name)} ${p.host ? '<span class="tag">host</span>' : ''}</li>`).join('');
+  $('lobbyPlayers').innerHTML = st.room.players.map(p => `<li><span class="dot ${p.connected ? '' : 'off'}"></span>${esc(p.name)} ${p.host ? '<span class="tag">host</span>' : ''}${p.bot ? '<span class="tag">bot</span>' : ''}</li>`).join('');
   const host = st.seat === 0;
   $('startGame').hidden = !host;
+  $('addBot').hidden = !host;
+  $('addBot').disabled = st.room.players.length >= 4;
   $('startGame').disabled = st.room.players.length < 2;
-  $('lobbyNote').textContent = host ? 'Share the code. You need 2 to 4 players.' : 'Waiting for the host to start the game.';
+  $('lobbyNote').textContent = host ? 'Share the code. You need 2 to 4 players; add a bot to play alone.' : 'Waiting for the host to start the game.';
   $('status').innerHTML = '';
 }
 

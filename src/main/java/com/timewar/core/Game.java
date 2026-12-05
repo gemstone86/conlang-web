@@ -580,7 +580,7 @@ public final class Game {
                 gold[seat] -= cost;
                 extras[seat]++;
                 agents.add(new Agent(nextAgent++, seat, era));
-                log(names[seat] + " buys a " + Data.ERAS[era] + " agent.");
+                log(names[seat] + " buys an agent (" + Data.ERAS[era] + ").");
             }
             case "play" -> play(seat, a);
             case "end" -> endTurn();
@@ -594,6 +594,24 @@ public final class Game {
     private void ready(Agent g) {
         if (g.at == null) throw new TimewarException("That agent is in the reserve: place it first.");
         if (g.acted) throw new TimewarException("That agent has already acted this turn.");
+    }
+
+    /** Whether one more power of {@code seat} fits on the battlefield (not full, no Holy Place in the way). */
+    public synchronized boolean canGather(String nation, int era, int seat) {
+        Cell c = cell(nation, era);
+        Placed holy = placedAt("holy_place", nation, era);
+        return c.total() < CAP && !(holy != null && holy.owner != seat && c.own[seat] >= 3);
+    }
+
+    /** Whether power of {@code who} (-1 = the nation) can be removed there (a Trade Centre keeps 3 power in place). */
+    public synchronized boolean canRemove(String nation, int era, int who) {
+        Cell c = cell(nation, era);
+        if (placedAt("trade_centre", nation, era) != null && c.total() <= 3) return false;
+        return who < 0 ? c.neutral > 0 : c.own[who] > 0;
+    }
+
+    public synchronized boolean hasPlaceCard(String nation, int era) {
+        return placed.stream().anyMatch(p -> p.nation.equals(nation) && p.era == era);
     }
 
     public int buyCost(int seat) {

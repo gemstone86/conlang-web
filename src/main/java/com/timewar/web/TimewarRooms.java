@@ -25,11 +25,13 @@ public class TimewarRooms {
         t.setDaemon(true);
         return t;
     });
-    private final long graceMillis, idleMillis, finishedMillis;
+    private final long graceMillis, idleMillis, finishedMillis, botDelayMillis;
 
     public TimewarRooms(@Value("${timewar.away-grace-seconds:60}") long graceSeconds,
                         @Value("${timewar.idle-room-minutes:60}") long idleMinutes,
-                        @Value("${timewar.finished-room-minutes:15}") long finishedMinutes) {
+                        @Value("${timewar.finished-room-minutes:15}") long finishedMinutes,
+                        @Value("${timewar.bot-move-millis:700}") long botMoveMillis) {
+        botDelayMillis = botMoveMillis;
         graceMillis = graceSeconds * 1000;
         idleMillis = idleMinutes * 60_000;
         finishedMillis = finishedMinutes * 60_000;
@@ -46,7 +48,7 @@ public class TimewarRooms {
             StringBuilder sb = new StringBuilder();
             for (int i = 0; i < 5; i++) sb.append(ALPHABET.charAt(RANDOM.nextInt(ALPHABET.length())));
             code = sb.toString();
-            room = new Room(code, json::writeValueAsString);
+            room = new Room(code, json::writeValueAsString, timer, botDelayMillis);
         } while (rooms.putIfAbsent(code, room) != null);
         Room.Seat s = room.join(name);
         return new Joined(code, s.token, 0);

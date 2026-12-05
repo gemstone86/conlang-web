@@ -25,6 +25,8 @@ public final class Room {
         final String name;
         final Set<WebSocketSession> sessions = new CopyOnWriteArraySet<>();
         long disconnectedAt = System.currentTimeMillis();
+        /** A computer player: always connected, moves on its own. */
+        boolean bot;
 
         Seat(String name) {
             byte[] b = new byte[16];
@@ -34,7 +36,7 @@ public final class Room {
         }
 
         boolean connected() {
-            return !sessions.isEmpty();
+            return bot || !sessions.isEmpty();
         }
     }
 
@@ -43,10 +45,47 @@ public final class Room {
     private final List<Seat> seats = new ArrayList<>();
     private Game game;
     private long lastActivity = System.currentTimeMillis();
+    private final java.util.concurrent.ScheduledExecutorService timer;
+    private final long botDelayMillis;
+    private boolean botScheduled;
 
     Room(String code, Function<Object, String> json) {
+        this(code, json, null, 0);
+    }
+
+    Room(String code, Function<Object, String> json, java.util.concurrent.ScheduledExecutorService timer, long botDelayMillis) {
         this.code = code;
         this.json = json;
+        this.timer = timer;
+        this.botDelayMillis = botDelayMillis;
+    }
+
+    /** The host adds a computer player in the lobby. */
+    private void addBot() {
+        if (seats.size() >= MAX_PLAYERS) throw new TimewarException("This room is full (" + MAX_PLAYERS + " players).");
+        int n = 1;
+        while (taken("Bot " + n)) n++;
+        Seat s = new Seat("Bot " + n);
+        s.bot = true;
+        seats.add(s);
+    }
+
+    private void scheduleBot() {
+        if (timer == null || botScheduled || game == null || game.phase != Game.Phase.TURN || !seats.get(game.current).bot) return;
+        botScheduled = true;
+        timer.schedule(() -> {
+            synchronized (Room.this) {
+                botScheduled = false;
+                if (game == null || game.phase != Game.Phase.TURN || !seats.get(game.current).bot) return;
+                int seat = game.current;
+                try {
+                    game.act(seat, com.timewar.core.Bot.next(game, seat));
+                } catch (TimewarException e) {
+                    game.act(seat, Map.of("type", "end"));          // never get stuck
+                }
+                broadcast();
+            }
+        }, botDelayMillis, java.util.concurrent.TimeUnit.MILLISECONDS);
     }
 
     synchronized Seat join(String requestedName) {
@@ -97,6 +136,10 @@ public final class Room {
             if (game != null) throw new TimewarException("The game has already started.");
             if (seats.size() < 2) throw new TimewarException("Timewar needs at least 2 players.");
             game = new Game(seats.stream().map(s -> s.name).toList(), RANDOM.nextLong());
+        } else if (type.equals("addBot")) {
+            if (seat != 0) throw new TimewarException("Only the host can add a computer player.");
+            if (game != null) throw new TimewarException("The game has already started.");
+            addBot();
         } else if (game == null) {
             throw new TimewarException("The game has not started yet.");
         } else {
@@ -134,7 +177,7 @@ public final class Room {
         List<Map<String, Object>> ps = new ArrayList<>();
         for (int i = 0; i < seats.size(); i++) {
             Seat s = seats.get(i);
-            ps.add(Map.of("name", s.name, "connected", s.connected(), "host", i == 0));
+            ps.add(Map.of("name", s.name, "connected", s.connected(), "host", i == 0, "bot", s.bot));
         }
         m.put("players", ps);
         return m;
@@ -162,6 +205,7 @@ public final class Room {
     }
 
     private void broadcast() {
+        scheduleBot();
         for (int i = 0; i < seats.size(); i++) {
             Map<String, Object> st = state(i);
             for (WebSocketSession ws : seats.get(i).sessions) send(ws, st);

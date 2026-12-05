@@ -199,4 +199,34 @@ class GameTest {
         }
         g.act(me, Map.of("type", "end"));
     }
+
+    @Test
+    void theBotPlaysLegalMovesAndBeatsRandomPlay() {
+        int botWins = 0, games = 0;
+        for (long seed = 1; seed <= 60; seed++) {
+            Game g = game(2, seed);
+            Random r = new Random(seed);
+            int guard = 0;
+            while (g.phase == Game.Phase.TURN && guard++ < 20000) {
+                if (g.current == 0) {
+                    g.act(0, Bot.next(g, 0));        // must never be refused
+                } else {
+                    bot(g, r);
+                }
+            }
+            assertEquals(Game.Phase.FINISHED, g.phase);
+            games++;
+            if (java.util.Arrays.stream((int[]) g.view(0).get("winners")).anyMatch(w -> w == 0)) botWins++;
+        }
+        System.out.println("Timewar bot win rate against random play: " + botWins + "/" + games);
+        assertTrue(botWins > games * 0.7, "the bot should clearly beat random play: " + botWins + "/" + games);
+    }
+
+    @Test
+    void twoBotsFinishAGameOfFourPlayers() {
+        Game g = game(4, 3);
+        int guard = 0;
+        while (g.phase == Game.Phase.TURN && guard++ < 20000) g.act(g.current, Bot.next(g, g.current));
+        assertEquals(Game.Phase.FINISHED, g.phase);
+    }
 }

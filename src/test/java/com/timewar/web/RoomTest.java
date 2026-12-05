@@ -46,4 +46,14 @@ class RoomTest {
         r.tick(later, 60_000);
         assertFalse(r.finished());
     }
+
+    @Test
+    void theHostCanAddABotAndPlayAlone() {
+        Room r = room();
+        r.join("Ada");
+        r.handle(0, Map.of("type", "addBot"));
+        assertEquals(2, ((java.util.List<?>) r.summary().get("players")).size());
+        r.handle(0, Map.of("type", "start"));
+        assertTrue((Boolean) r.summary().get("started"));
+    }
 }
