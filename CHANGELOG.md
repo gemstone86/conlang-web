@@ -1,5 +1,15 @@
 # Changes
 
+## v1.101.0 (combined app)
+- **New game: Timewar** at `/timewar/` (tile on the start page): a conquest of time for 2 to 4 players, played online in rooms like Dawn (room code, lobby, reconnect). First playable version.
+  - The board is the 12 nations of your map file in three eras: 36 battlefields with their start power and per-era borders, with your pictures on the nations (Aztec and Maya share the pre-Columbian map, split in two).
+  - Each player has one agent per era, earns 1 gold per agent in play, and can place, move, gather power, remove power, buy more agents (1, 2, 2, 2, 3, 3, 4, 5, 5 gold) and play cards. Each agent acts once a turn. A battlefield holds 6 power; 5 power on one is a point.
+  - Each turn a world event is drawn with a location and an era and happens on that battlefield (24 events, 8 from your notes and 16 drafts).
+  - Places and historical persons from your list are cards (Senate, Timeline, Trade Centre, Holy Place, Caesar, Genghis Khan, Richard, Saladin, Columbus, Marco Polo).
+  - Win at the end of a round with 5 points and 2 of your 3 secret goals (12 draft goals), or by most points after 20 rounds.
+  - A player who is away for a minute loses their turn.
+  - All numbers, cards and goals are drafts to be tuned. Tests include 120 random-bot games.
+
 ## v1.100.0 (combined app)
 - **The end-of-era card stays visible all era.** A tile "End of era: <name>" sits in the top bar next to the era; hover or click it to read the card. Good end-of-era cards glow gold (slowly pulsing, also when the card is drawn and in the new-era splash), neutral ones don't glow, bad ones glow dark red. Each end-of-era event now has a `tone` (good, neutral or bad) in `content.yaml`.
 

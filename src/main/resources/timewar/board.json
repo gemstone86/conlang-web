@@ -1,0 +1,333 @@
+{
+ "eras": [
+  "Ancient",
+  "Medieval",
+  "Modern"
+ ],
+ "nations": [
+  {
+   "id": "rome",
+   "name": "Rome",
+   "continent": "European",
+   "power": [
+    5,
+    2,
+    1
+   ],
+   "adjacent": [
+    [
+     "arabian",
+     "carthage",
+     "england",
+     "greece",
+     "viking"
+    ],
+    [
+     "carthage",
+     "england",
+     "greece"
+    ],
+    [
+     "arabian",
+     "england",
+     "viking"
+    ]
+   ]
+  },
+  {
+   "id": "carthage",
+   "name": "Carthage",
+   "continent": "European",
+   "power": [
+    3,
+    0,
+    0
+   ],
+   "adjacent": [
+    [
+     "greece",
+     "rome"
+    ],
+    [
+     "england",
+     "rome"
+    ],
+    [
+     "england",
+     "greece",
+     "maya"
+    ]
+   ]
+  },
+  {
+   "id": "greece",
+   "name": "Greece",
+   "continent": "European",
+   "power": [
+    3,
+    3,
+    1
+   ],
+   "adjacent": [
+    [
+     "arabian",
+     "carthage",
+     "rome"
+    ],
+    [
+     "england",
+     "mongolian",
+     "rome"
+    ],
+    [
+     "arabian",
+     "carthage"
+    ]
+   ]
+  },
+  {
+   "id": "england",
+   "name": "England",
+   "continent": "European",
+   "power": [
+    0,
+    1,
+    5
+   ],
+   "adjacent": [
+    [
+     "rome"
+    ],
+    [
+     "america",
+     "carthage",
+     "greece",
+     "maya",
+     "rome",
+     "viking"
+    ],
+    [
+     "america",
+     "arabian",
+     "carthage",
+     "china",
+     "india",
+     "rome"
+    ]
+   ]
+  },
+  {
+   "id": "viking",
+   "name": "Scandinavia",
+   "continent": "European",
+   "power": [
+    1,
+    4,
+    2
+   ],
+   "adjacent": [
+    [
+     "rome"
+    ],
+    [
+     "america",
+     "arabian",
+     "aztec",
+     "england"
+    ],
+    [
+     "aztec",
+     "rome"
+    ]
+   ]
+  },
+  {
+   "id": "china",
+   "name": "China",
+   "continent": "Asian",
+   "power": [
+    3,
+    1,
+    3
+   ],
+   "adjacent": [
+    [
+     "india",
+     "mongolian"
+    ],
+    [
+     "arabian",
+     "india",
+     "mongolian"
+    ],
+    [
+     "america",
+     "arabian",
+     "england",
+     "india",
+     "mongolian"
+    ]
+   ]
+  },
+  {
+   "id": "mongolian",
+   "name": "Mongolia",
+   "continent": "Asian",
+   "power": [
+    0,
+    7,
+    0
+   ],
+   "adjacent": [
+    [
+     "arabian",
+     "china"
+    ],
+    [
+     "arabian",
+     "china",
+     "greece",
+     "india"
+    ],
+    [
+     "china"
+    ]
+   ]
+  },
+  {
+   "id": "india",
+   "name": "India",
+   "continent": "Asian",
+   "power": [
+    1,
+    3,
+    4
+   ],
+   "adjacent": [
+    [
+     "arabian",
+     "china"
+    ],
+    [
+     "arabian",
+     "china",
+     "mongolian"
+    ],
+    [
+     "arabian",
+     "china",
+     "england"
+    ]
+   ]
+  },
+  {
+   "id": "arabian",
+   "name": "Arabia",
+   "continent": "Asian",
+   "power": [
+    2,
+    3,
+    2
+   ],
+   "adjacent": [
+    [
+     "greece",
+     "india",
+     "mongolian",
+     "rome"
+    ],
+    [
+     "china",
+     "india",
+     "mongolian",
+     "viking"
+    ],
+    [
+     "china",
+     "england",
+     "greece",
+     "india",
+     "rome"
+    ]
+   ]
+  },
+  {
+   "id": "america",
+   "name": "America",
+   "continent": "American",
+   "power": [
+    0,
+    0,
+    7
+   ],
+   "adjacent": [
+    [
+     "aztec"
+    ],
+    [
+     "aztec",
+     "england",
+     "maya",
+     "viking"
+    ],
+    [
+     "aztec",
+     "china",
+     "england",
+     "maya"
+    ]
+   ]
+  },
+  {
+   "id": "aztec",
+   "name": "Aztec",
+   "continent": "American",
+   "power": [
+    1,
+    3,
+    1
+   ],
+   "adjacent": [
+    [
+     "america",
+     "maya"
+    ],
+    [
+     "america",
+     "maya",
+     "viking"
+    ],
+    [
+     "america",
+     "maya",
+     "viking"
+    ]
+   ]
+  },
+  {
+   "id": "maya",
+   "name": "Maya",
+   "continent": "American",
+   "power": [
+    3,
+    2,
+    0
+   ],
+   "adjacent": [
+    [
+     "aztec"
+    ],
+    [
+     "america",
+     "aztec",
+     "england"
+    ],
+    [
+     "america",
+     "aztec",
+     "carthage"
+    ]
+   ]
+  }
+ ]
+}
