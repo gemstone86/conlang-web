@@ -3,7 +3,7 @@ const $ = id => document.getElementById(id);
 const base = location.pathname.endsWith('/') ? location.pathname : location.pathname + '/';
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const KEY = 'timewar.session';
-let cat = null, ws = null, session = null, st = null, sel = null; // sel = {nation, era}
+let cat = null, ws = null, session = null, st = null, sel = null, mapEra = null, selAgent = null; // sel = {nation, era}
 
 fetch(base + 'api/cards').then(r => r.json()).then(c => { cat = c; init(); });
 
@@ -104,7 +104,8 @@ function renderGame() {
     }).join('');
     return `<div class="nation"><div class="art" style="background-image:url(img/${n.id}.jpg)"><span>${esc(n.name)}</span><small>${esc(n.continent)}</small></div>${rows}</div>`;
   }).join('');
-  document.querySelectorAll('.cell').forEach(c => c.onclick = () => { sel = { nation: c.dataset.n, era: +c.dataset.e }; renderGame(); });
+  document.querySelectorAll('.cell').forEach(c => c.onclick = () => { sel = { nation: c.dataset.n, era: +c.dataset.e }; mapEra = sel.era; selAgent = null; renderGame(); });
+  renderMap(g, me, mine);
   renderDetail(g, me, mine);
   renderMe(g, me, mine);
   $('players').innerHTML = '<h3>Players</h3>' + g.players.map((p, i) => `<div class="agrow"><span class="sw p${i}"></span><b>${esc(p.name)}</b> ${g.current === i && g.phase === 'TURN' ? '<span class="tag">turn</span>' : ''}<div class="small muted">${p.points} points · ${p.gold} gold · ${p.agents} agents · ${p.hand} cards${p.goalsDone != null ? ' · goals ' + p.goalsDone + '/3' : ''}</div></div>`).join('') +
@@ -169,3 +170,60 @@ function renderMe(g, me, mine) {
   });
 }
 function needs(id) { return id === 'timeline' ? 'nation' : id === 'trade_centre' || id === 'holy_place' ? 'battlefield' : ''; }
+
+// ---- the map: the nations laid out on the world, with the borders of one era at a time
+const POS = {
+  america: [13, 24], aztec: [11, 46], maya: [22, 62],
+  england: [38, 15], viking: [51, 8], rome: [45, 33], carthage: [38, 49], greece: [57, 36],
+  arabian: [62, 52], india: [75, 55], china: [86, 38], mongolian: [75, 22]
+};
+const ERA_COL = ['#b79b6a', '#8f7fb5', '#5fb0b0'];
+
+function renderMap(g, me, mine) {
+  const d = g.draw;
+  if (mapEra == null) mapEra = sel ? sel.era : d ? d.era : 0;
+  const agent = selAgent != null ? g.agents.find(a => a.id === selAgent && a.owner === me && !a.acted && a.at && g.current === me) : null;
+  if (!agent) selAgent = null;
+  if (agent) mapEra = agent.era;
+  const era = mapEra;
+  const reach = agent ? new Set(g.cells[agent.at][agent.era].adjacent) : new Set();
+  // edges, once per pair
+  const seen = new Set(); let edges = '';
+  for (const n of cat.nations) for (const o of g.cells[n.id][era].adjacent) {
+    const k = [n.id, o].sort().join('|'); if (seen.has(k)) continue; seen.add(k);
+    const hot = agent && ((agent.at === n.id && reach.has(o)) || (agent.at === o && reach.has(n.id)));
+    edges += `<line class="edge ${hot ? 'hot' : ''}" x1="${POS[n.id][0]}" y1="${POS[n.id][1]}" x2="${POS[o][0]}" y2="${POS[o][1]}"/>`;
+  }
+  let nodes = '';
+  for (const n of cat.nations) {
+    const [x, y] = POS[n.id], c = g.cells[n.id][era];
+    const pips = []; for (let i = 0; i < c.neutral; i++) pips.push('n');
+    c.own.forEach((v, p) => { for (let i = 0; i < v; i++) pips.push('p' + p); });
+    while (pips.length < 6) pips.push('e');
+    const pipSvg = pips.map((p, i) => `<rect class="mpip ${p}" x="${x - 4.2 + i * 1.4}" y="${y + 4.6}" width="1.2" height="1.7" rx=".25"/>`).join('');
+    const ags = g.agents.filter(a => a.at === n.id && a.era === era);
+    const agSvg = ags.map((a, i) => {
+      const mineA = a.owner === me, ready = mineA && !a.acted && mine;
+      const cx = x - (ags.length - 1) * 1.4 + i * 2.8;
+      return `<circle class="ag p${a.owner} ${mineA ? 'mine' : ''} ${ready ? 'ready' : ''} ${a.acted ? 'acted' : ''} ${a.id === selAgent ? 'pick' : ''}" cx="${cx}" cy="${y - 6.6}" r="1.2" ${ready ? `data-agent="${a.id}"` : ''}><title>${esc(g.players[a.owner].name)}${a.acted ? ' (has acted)' : ready ? ' (click to move it)' : ''}</title></circle>`;
+    }).join('');
+    const isSel = sel && sel.nation === n.id && sel.era === era;
+    const isTarget = d && d.nation === n.id && d.era === era && g.phase !== 'FINISHED';
+    const total = c.neutral + c.own.reduce((a, b) => a + b, 0);
+    nodes += `<g class="node ${isSel ? 'sel' : ''} ${isTarget ? 'target' : ''} ${reach.has(n.id) ? 'reach' : ''}" data-node="${n.id}">
+      <circle class="ring" cx="${x}" cy="${y}" r="6" fill="none" stroke="none"/>
+      <circle class="body" cx="${x}" cy="${y}" r="4.4"/>
+      <text class="name" x="${x}" y="${y + .2}">${esc(n.name)}</text><text class="tot" x="${x}" y="${y + 2.6}">${total}/6</text>${pipSvg}${agSvg}</g>`;
+  }
+  const res = g.players[me].reserve;
+  const tabs = cat.eras.map((e, i) => `<button data-era="${i}" class="${i === era ? 'on' : ''}" style="border-color:${i === era ? ERA_COL[i] : ''}">${e}${mine && res[i] ? ` <span class="small muted">(${res[i]} in reserve)</span>` : ''}</button>`).join('');
+  const hint = agent ? `Agent selected: click a green nation to move it.` : mine ? 'Click one of your pulsing agents to see where it can move.' : 'The lines are the borders in this era.';
+  $('mapPanel').innerHTML = `<div class="maptabs">${tabs}<span class="hint">${hint}</span></div><svg class="map" viewBox="0 0 100 72" role="img" aria-label="Map of the ${cat.eras[era]} era">${edges}${nodes}</svg>`;
+  $('mapPanel').querySelectorAll('[data-era]').forEach(b => b.onclick = () => { mapEra = +b.dataset.era; selAgent = null; renderGame(); });
+  $('mapPanel').querySelectorAll('[data-agent]').forEach(a => a.onclick = ev => { ev.stopPropagation(); selAgent = selAgent === +a.dataset.agent ? null : +a.dataset.agent; renderGame(); });
+  $('mapPanel').querySelectorAll('[data-node]').forEach(nd => nd.onclick = () => {
+    const id = nd.dataset.node;
+    if (agent && reach.has(id)) { const a = selAgent; selAgent = null; send({ type: 'move', agent: a, nation: id }); return; }
+    sel = { nation: id, era }; renderGame();
+  });
+}

@@ -1,5 +1,7 @@
 # Changes
 
+## v1.103.0 (combined app)
+- **Timewar map.** The game page now shows the world map above the battlefields: the 12 nations as nodes joined by the borders of the chosen era (tabs for Ancient, Medieval, Modern), with power bars and every agent. Click one of your pulsing agents to light up the nations it can move to and click one to move there. Clicking a nation selects it as before.
 ## v1.102.0 (combined app)
 - **Timewar bot.** The host can add a bot in the lobby (up to 4 seats in all), so one person can play alone. The bot buys agents, plays its cards, stacks agents on a battlefield to gather 5 power, moves on once it holds one (leaving a guard), and removes rivals' power when the battlefield is full. It beats random play in 58 of 60 test games. It moves about once every 0.7 seconds.
 ## v1.101.0 (combined app)

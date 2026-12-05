@@ -84,3 +84,29 @@ label { display: block; font-size: .85rem; color: var(--bone-dim); margin: .6rem
 .modal { position: fixed; inset: 0; background: rgba(0,0,0,.65); z-index: 60; display: flex; align-items: center; justify-content: center; padding: 1rem; }
 .modal-card { background: var(--ink-2); border: 1px solid var(--brass); border-radius: 14px; max-width: 640px; max-height: 90vh; overflow-y: auto; padding: 1rem 1.4rem; position: relative; }
 .modal-card .close { position: absolute; right: .8rem; top: .8rem; }
+
+.left { display: flex; flex-direction: column; gap: .8rem; min-width: 0; }
+.mappanel { padding: .5rem .6rem; }
+.maptabs { display: flex; gap: .4rem; flex-wrap: wrap; align-items: center; margin-bottom: .3rem; }
+.maptabs button.on { border-color: var(--brass); background: rgba(201,162,74,.2); }
+.maptabs .hint { font-size: .82rem; color: var(--bone-dim); margin-left: auto; }
+.map { width: 100%; max-height: 62vh; height: auto; display: block; border-radius: 10px; background: radial-gradient(ellipse at 50% 40%, #1d2735, #121820); }
+.map .edge { stroke: #55657a; stroke-width: .5; }
+.map .edge.hot { stroke: #8fd6a3; stroke-width: 1; }
+.map .node { cursor: pointer; }
+.map .node circle.body { stroke: #6a7d94; stroke-width: .7; fill: #232e3d; }
+.map .node.sel circle.body { stroke: var(--brass); stroke-width: 1.3; }
+.map .node.target circle.body { stroke: #e6c27a; stroke-width: 1.3; stroke-dasharray: 2 1.2; }
+.map .node.reach circle.ring { stroke: #8fd6a3; stroke-width: 1.2; fill: rgba(143,214,163,.15); stroke-dasharray: 1.6 1; }
+.map text { fill: var(--bone); font-family: var(--sans); text-anchor: middle; pointer-events: none; }
+.map .name { font-size: 2.1px; font-weight: 700; }
+.map .tot { font-size: 1.8px; fill: var(--bone-dim); }
+.map .mpip { stroke: none; }
+.map .ag { stroke: #fff; stroke-opacity: .5; stroke-width: .35; }
+.map .ag.mine { cursor: pointer; stroke-opacity: 1; stroke-width: .5; }
+.map .ag.ready { animation: agpulse 1.6s ease-in-out infinite; }
+.map .ag.pick { stroke: #fff; stroke-width: .9; }
+@keyframes agpulse { 50% { r: 1.6; } }
+.map .ag.acted { opacity: .4; }
+.map .mpip.n { fill: #77808c; } .map .mpip.p0 { fill: var(--p0); } .map .mpip.p1 { fill: var(--p1); } .map .mpip.p2 { fill: var(--p2); } .map .mpip.p3 { fill: var(--p3); } .map .mpip.e { fill: #1a212b; stroke: #36414f; stroke-width: .2; }
+.map .ag.p0 { fill: var(--p0); } .map .ag.p1 { fill: var(--p1); } .map .ag.p2 { fill: var(--p2); } .map .ag.p3 { fill: var(--p3); }
