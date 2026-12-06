@@ -342,7 +342,7 @@ function renderQueue() {
   }).reverse().join('');
   $('queuePanel').innerHTML = `<div class="queue-head"><h2>Card queue</h2><span class="muted small">At the end of the round the ${leaving} leftmost card${leaving > 1 ? 's' : ''} (dashed) leave${leaving > 1 ? '' : 's'}; events that leave go to the future deck.</span></div>
     <div class="row small" id="pickBar"><label style="margin:0">Pick time (s, 0 = no limit) <input type="number" min="0" max="3600" step="10" id="pickSecs" value="${s.pickSeconds}" data-keep="pickSecs" style="width:4.5rem"></label><button class="tiny" data-picktime>Set</button></div>
-    <div class="queue-wrap"><div class="queue-row">${items || '<p class="muted">The queue is empty.</p>'}</div><div class="pick-shade" id="pickShade"></div>
+    <div class="queue-wrap${s.eraDeck <= 10 ? ' era-near' : ''}"${s.eraDeck <= 10 ? ' title="The era deck is almost empty: the era can end any moment"' : ''}><div class="queue-row">${items || '<p class="muted">The queue is empty.</p>'}</div><div class="pick-shade" id="pickShade"></div>
       <div class="deckpile ${s.eraDeck ? '' : 'empty'}" id="eraDeckPile" title="The era deck: ${s.eraDeck} cards left. New cards come from here."><div class="back b3"></div><div class="back b2"></div><div class="back b1"></div><span class="dcount">${s.eraDeck}</span><span class="dlabel">Era deck</span></div></div>
     <div class="queue-ends"><span>← leaves here</span><span>new cards come in here →</span></div>`;
   tickPickTimer();
@@ -567,7 +567,7 @@ function renderWonders() {
     const total = RES.reduce((a, k) => a + w.cost[k], 0), paid = RES.reduce((a, k) => a + w.paid[k], 0);
     const need = RES.filter(k => w.cost[k] > 0);
     const form = w.done ? '' : `<div class="row small">${need.map(k => `<label class="res r-${k}" style="margin:0">${RES_SHORT[k]} <input type="number" min="0" value="0" data-keep="w-${w.key}-${k}" data-wres="${k}"></label>`).join('')}</div>
-      <div class="row small">If this finishes it, place it in <select data-keep="w-${w.key}-where" data-wwhere>${s.realm.map(t => `<option value="${t.id}">${esc(t.name)}${t.wonders.length ? ' (' + t.wonders.length + ' wonder' + (t.wonders.length > 1 ? 's' : '') + ')' : ''}</option>`).join('')}</select></div>
+      <div class="row small">If this finishes it, place it in <select data-keep="w-${w.key}-where" data-wwhere>${s.realm.map(t => `<option value="${t.id}">${esc(t.name)} · ${t.cored ? 'core' : 'not core'}${t.wonders.length ? ' (' + t.wonders.length + ' wonder' + (t.wonders.length > 1 ? 's' : '') + ')' : ''}</option>`).join('')}</select></div>
       <div class="row">${s.sharedPool ? `<label class="small" style="margin:0"><input type="checkbox" data-keep="w-${w.key}-pool" data-wpool> from shared pool</label>` : ''}
       <button ${myTurn() ? '' : 'disabled'} data-wonder="${w.key}">Contribute (free)</button></div>
       ${room.admin ? `<button class="cheat" title="Admin: finish this wonder now" data-cheat="${w.key}">Complete (admin)</button>` : ''}`;

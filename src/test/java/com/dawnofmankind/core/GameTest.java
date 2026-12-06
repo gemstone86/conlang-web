@@ -1612,4 +1612,45 @@ class GameTest {
         assertEquals(slots + gatherer.slots, b.slots);
         assertEquals(first + 2, g.buildCost(p, gatherer).get(Res.PRODUCTION), "the next one costs 2 more");
     }
+
+    @Test
+    void hatshepsutAndImhotepGiveMoreIncome() {
+        Game g = game(1, 45);
+        Player p = g.players.get(0);
+        p.leader = null;
+        int inf = g.mods(p).income.get(Res.INFLUENCE), food = g.mods(p).income.get(Res.FOOD), prod = g.mods(p).income.get(Res.PRODUCTION);
+        p.leader = C.cards.get("hatshepsut");
+        assertEquals(inf + 1, (int) g.mods(p).income.get(Res.INFLUENCE));
+        assertEquals(food + 1, (int) g.mods(p).income.get(Res.FOOD));
+        assertEquals(prod + 1, (int) g.mods(p).income.get(Res.PRODUCTION));
+        p.leader = C.cards.get("imhotep");
+        assertEquals(prod + 2, (int) g.mods(p).income.get(Res.PRODUCTION));
+    }
+
+    @Test
+    void actionCardsGiveFoodAndProductionTimesTheEraNumber() {
+        for (int era = 0; era < 3; era++) {
+            Game g = game(1, 46);
+            g.eraIndex = era;
+            Player p = g.players.get(0);
+            p.actions = 4;
+            p.hand.add(card(g, "foraging"));
+            int food = p.res.get(Res.FOOD);
+            g.act(0, Map.of("type", "play", "card", p.hand.get(p.hand.size() - 1).id));
+            assertEquals(food + 3 * (era + 1), (int) p.res.get(Res.FOOD), "foraging in era " + (era + 1));
+            p.hand.add(card(g, "shell_trading"));
+            int inf = p.res.get(Res.INFLUENCE);
+            g.act(0, Map.of("type", "play", "card", p.hand.get(p.hand.size() - 1).id));
+            assertEquals(inf + 2, (int) p.res.get(Res.INFLUENCE), "influence is not scaled");
+        }
+    }
+
+    @Test
+    void aMuchStrongerInvasionTakesMoreTerritories() {
+        assertEquals(1, Game.territoriesLost(15, 10));
+        assertEquals(2, Game.territoriesLost(20, 10));
+        assertEquals(3, Game.territoriesLost(30, 10));
+        assertEquals(1, Game.territoriesLost(11, 10));
+        assertEquals(5, Game.territoriesLost(5, 0), "no defense at all: the strength itself, counted against 1");
+    }
 }

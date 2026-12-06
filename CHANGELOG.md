@@ -1,5 +1,11 @@
 # Changes
 
+## v1.106.0 (combined app)
+- **Dawn fixes.** The Pantheon is "Vindarnas Tempel" in Mundana (was misspelled "Vinarnas"). The dropdown for where a finished wonder is placed now says for each territory whether it is core or not.
+- **Hatshepsut** now gives +1 influence, +1 food and +1 production per turn. **Imhotep** gives +2 production per turn (and still makes buildings 1 production cheaper).
+- **Stronger invasions take more territories.** When an invasion breaks through, it takes one territory for every whole time its strength is the defense: 15 against 10 takes 1, 20 against 10 takes 2, 30 against 10 takes 3. A core territory that is hit only loses its core status, as before.
+- **Action cards that give food or production give it times the era number** (a +3 card is +3 in Prehistoric, +6 in Ancient, +9 in Classical). Influence, culture, research and the other effects are not scaled; the card texts say so.
+- **The card queue flashes red when the era is about to end** (10 or fewer cards left in the era deck).
 ## v1.105.0 (combined app)
 - **Dawn, test: growing and expanding cost more.** Growing a Population now costs 6 food plus 2 for every person beyond the first (before: +1 for every 2 people). So with 3 people it is 10 food, with 5 it is 14. Each expansion of a building still adds exactly one level, but every level a building already has now adds 2 production to the next one (before: 1). Both numbers are one line each in `content.yaml` (`growthPerPerson`, `buildingEscalation`).
 ## v1.104.0 (combined app)

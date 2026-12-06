@@ -1272,7 +1272,7 @@ public final class Game {
             popFor = p;
         }
         try {
-            applyImmediate(d.effects, List.of(p), p, 1.0, false);
+            applyImmediate(d.type == CardType.ACTION ? scaledByEra(d.effects) : d.effects, List.of(p), p, 1.0, false);
         } finally {
             popInto = null;
             popFor = null;
@@ -1977,11 +1977,18 @@ public final class Game {
         int times = (int) Math.floor(shortfall * factor);
         log(d.name + " (" + s + ") breaks through the defenders (" + total + "): " + casualties + " troops lost, " + times + " times its losses.");
         for (int i = 0; i < times; i++) applyImmediate(d.perShortfall, players, null, 1.0, true);
-        if (!realm.isEmpty()) loseTerritory(realm.get(rng.nextInt(realm.size())));
+        int lost = territoriesLost(s, total);
+        if (lost > 1) log("The enemy is far stronger: " + lost + " territories are struck.");
+        for (int i = 0; i < lost && !realm.isEmpty(); i++) loseTerritory(realm.get(rng.nextInt(realm.size())));
         if (times > 0) {
             stability -= 2;
             log("The invasion shakes the civilization. Stability -2 (now " + stability + ").");
         }
+    }
+
+    /** Territories an invasion takes when it breaks through: one, or one for every whole time its strength is the defense (15 vs 10: 1, 20 vs 10: 2, 30 vs 10: 3). */
+    public static int territoriesLost(int strength, int defense) {
+        return Math.max(1, strength / Math.max(1, defense));
     }
 
     /** Splits casualties between senders in proportion to the troops each sent (largest remainder). */
@@ -2051,6 +2058,21 @@ public final class Game {
         best.paid.merge(pick, add, Integer::sum);
         log("Great Work: " + add + " " + pick.key() + " go into " + best.def.name + (n > add ? "; the other " + (n - add) + " are lost." : "."));
         if (best.paid.equals(need)) completeWonder(best, players.get(0), -1);
+    }
+
+    /** Action cards give their food and production times the era number (Prehistoric 1, Ancient 2, Classical 3). */
+    private List<Map<String, Object>> scaledByEra(List<Map<String, Object>> effects) {
+        int times = eraIndex + 1;
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Map<String, Object> e : effects) {
+            if (!e.containsKey("gain")) { out.add(e); continue; }
+            Map<String, Object> g = new LinkedHashMap<>();
+            Res.parse(e.get("gain")).forEach((r, n) -> {
+                if (n != 0) g.put(r.key(), (r == Res.FOOD || r == Res.PRODUCTION) ? n * times : n);
+            });
+            out.add(Map.of("gain", g));
+        }
+        return out;
     }
 
     private void applyImmediate(List<Map<String, Object>> effects, List<Player> targets, Player actor, double factor, boolean civWide) {
