@@ -1164,6 +1164,10 @@ class GameTest {
         assertEquals(1, g.eraIndex, "the end card ends the era");
         assertEquals(1, g.eraBoons.size());
         assertEquals(bottom.def.id, g.eraBoons.get(0).def().id);
+        Map<String, Object> v = View.of(g, 0);
+        assertNull(View.of(game(1, 92), 0).get("eraEnded"), "no era has ended yet");
+        assertEquals(bottom.def.name, ((Map<?, ?>) v.get("eraEnded")).get("name"), "the view names the card that ended the era, for the era popup");
+        assertEquals(3, ((List<?>) v.get("eraNames")).size());
     }
 
     @Test

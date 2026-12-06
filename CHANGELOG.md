@@ -1,5 +1,7 @@
 # Changes
 
+## v1.104.0 (combined app)
+- **Dawn: the era-end card is on the era popup.** When an era ends, the big "The ancient era begins" banner now shows the card that ended the previous era (with its good/neutral/bad glow) under a line "The prehistoric era ends". When there is such a card the banner stays until you click it, instead of fading after 6 seconds. The game view carries the card (`eraEnded`) and the era names.
 ## v1.103.0 (combined app)
 - **Timewar map.** The game page now shows the world map above the battlefields: the 12 nations as nodes joined by the borders of the chosen era (tabs for Ancient, Medieval, Modern), with power bars and every agent. Click one of your pulsing agents to light up the nations it can move to and click one to move there. Clicking a nation selects it as before.
 ## v1.102.0 (combined app)

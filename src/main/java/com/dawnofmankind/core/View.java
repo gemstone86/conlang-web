@@ -55,7 +55,9 @@ public final class View {
         v.put("era", g.era().name);
         v.put("eraIndex", g.eraIndex);
         v.put("eraCount", g.content.eras.size());
+        v.put("eraNames", g.content.eras.stream().map(e -> e.name).toList());
         v.put("eraBoons", g.eraBoons.stream().map(b -> def(b.def())).toList());
+        v.put("eraEnded", g.eraBoons.stream().filter(b -> b.era() == g.eraIndex).findFirst().map(b -> def(b.def())).orElse(null));   // the card that ended the previous era
         v.put("firstPlayer", g.firstPlayer);
         v.put("actionsLeft", g.players.get(seat).actions);
         v.put("pickSeconds", g.pickSeconds);

@@ -279,3 +279,8 @@ details summary { cursor: pointer; color: var(--bone-dim); font-size: .88rem; }
 @keyframes toneGold { 0%, 100% { box-shadow: 0 0 3px 0 rgba(224,176,60,.4); border-color: rgba(224,176,60,.7); } 50% { box-shadow: 0 0 14px 4px rgba(240,200,80,.9); border-color: #ffd866; } }
 @keyframes toneRed { 0%, 100% { box-shadow: 0 0 3px 0 rgba(122,16,24,.5); } 50% { box-shadow: 0 0 14px 4px rgba(150,10,22,.9); } }
 @media (prefers-reduced-motion: reduce) { .cardx.tone-good, .cardx.tone-bad, .eratile.tone-good, .eratile.tone-bad { animation: none; } .cardx.tone-good, .eratile.tone-good { box-shadow: 0 0 10px 3px rgba(240,200,80,.8); } .cardx.tone-bad, .eratile.tone-bad { box-shadow: 0 0 10px 3px rgba(150,10,22,.8); } }
+
+.splash-ends { font: italic 400 clamp(1.1rem, 3vw, 1.8rem) var(--serif, serif); color: var(--bone); margin-bottom: .8rem; animation: splashIn 1.4s ease both; }
+.erasplash { flex-direction: column; overflow-y: auto; }
+.erasplash > div { max-width: 100%; }
+.splash-cards { margin-bottom: 1.2rem; margin-top: .4rem; }
