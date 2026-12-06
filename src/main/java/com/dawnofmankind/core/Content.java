@@ -33,7 +33,7 @@ public final class Content {
         public Map<String, Integer> homeSlots = new LinkedHashMap<>();
         /** Upgrade slots of the people themselves: "warriors" (the army) and "population" (idle people). */
         public Map<String, Integer> unitSlots = new LinkedHashMap<>();
-        public int startTerritories, growthStep;
+        public int startTerritories, growthPerPerson;
         /** Extra production for each level a building already has. */
         public int buildingEscalation;
         public EnumMap<Res, Integer> colonizeCostPerPlayer, colonizeEscalationPerPlayer;
@@ -247,7 +247,7 @@ public final class Content {
         Y.map(m.get("unitSlots")).forEach((k, v) -> rules.unitSlots.put(k, Y.toInt(v)));
         rules.startTerritories = Y.i(m, "startTerritories", 2);
         rules.faceUpLands = Y.i(m, "faceUpLands", 2);
-        rules.growthStep = Y.i(m, "growthStep", 4);
+        rules.growthPerPerson = Y.i(m, "growthPerPerson", 2);
         rules.buildingEscalation = Y.i(m, "buildingEscalation", 1);
         Map<String, Object> col = Y.map(m.get("colonize"));
         rules.colonizeCostPerPlayer = Res.parse(col.get("costPerPlayer"));

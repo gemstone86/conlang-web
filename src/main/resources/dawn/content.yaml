@@ -13,8 +13,8 @@ rules:
   startWorkers: {gatherer: 2, hunter: 1}  # start with Gatherers and Hunters; 3 Population: 2 gatherers, 1 hunter
   startResources: {food: 3, production: 2}
   growthCost: {food: 6}                   # action "grow": +1 Population (Agriculture takes 3 off) ...
-  growthStep: 2                           # ... +1 food for every 2 people beyond the first
-  buildingEscalation: 1                   # each level a building already has adds 1 production to the next
+  growthPerPerson: 2                      # ... +2 food for every person beyond the first
+  buildingEscalation: 2                   # each level a building already has adds 2 production to the next
   unitSlots: {warriors: 1, population: 0}   # bonus slots of the army and of the idle people
   homeSlots: {farm: 2, mine: 2}           # farm and mine worker slots each player has before any territory
   startTerritories: 2                     # territories drawn from the world deck at the start

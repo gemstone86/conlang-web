@@ -941,11 +941,11 @@ class GameTest {
     void growthGetsDearer() {
         Game g = game(1, 9);
         Player p = g.players.get(0);
-        assertEquals(7, g.growthCost(p).get(Res.FOOD), "3 people: 6 base, +1 for 2 beyond the first");
+        assertEquals(10, g.growthCost(p).get(Res.FOOD), "3 people: 6 base, +2 for each of the 2 beyond the first");
         p.idle += 2; // 5 people: 4 beyond the first
-        assertEquals(8, g.growthCost(p).get(Res.FOOD));
+        assertEquals(14, g.growthCost(p).get(Res.FOOD));
         p.idle += 4; // 9 people
-        assertEquals(10, g.growthCost(p).get(Res.FOOD));
+        assertEquals(22, g.growthCost(p).get(Res.FOOD));
     }
 
     @Test
@@ -1596,5 +1596,20 @@ class GameTest {
         int base = g.buildCost(p, C.buildings.get("farm")).get(Res.PRODUCTION);
         g.eraBoons.add(new Game.EraBoon(C.cards.get("unstable_climate"), g.eraIndex));
         assertEquals(base + 2, g.buildCost(p, C.buildings.get("farm")).get(Res.PRODUCTION));
+    }
+
+    @Test
+    void expandingAddsOneLevelAndEachLevelCostsTwoMoreProduction() {
+        Game g = game(1, 44);
+        Player p = g.players.get(0);
+        BuildingDef gatherer = C.buildings.get("gatherer");
+        int first = g.buildCost(p, gatherer).get(Res.PRODUCTION);                 // gatherers already has level 1
+        p.res.put(Res.PRODUCTION, 50);
+        Player.Building b = p.ofType("gatherer");
+        int level = b.level(), slots = b.slots;
+        g.act(p.seat, Map.of("type", "build", "building", "gatherer"));
+        assertEquals(level + 1, b.level(), "one expand gives exactly one more level");
+        assertEquals(slots + gatherer.slots, b.slots);
+        assertEquals(first + 2, g.buildCost(p, gatherer).get(Res.PRODUCTION), "the next one costs 2 more");
     }
 }

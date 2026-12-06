@@ -1,5 +1,7 @@
 # Changes
 
+## v1.105.0 (combined app)
+- **Dawn, test: growing and expanding cost more.** Growing a Population now costs 6 food plus 2 for every person beyond the first (before: +1 for every 2 people). So with 3 people it is 10 food, with 5 it is 14. Each expansion of a building still adds exactly one level, but every level a building already has now adds 2 production to the next one (before: 1). Both numbers are one line each in `content.yaml` (`growthPerPerson`, `buildingEscalation`).
 ## v1.104.0 (combined app)
 - **Dawn: the era-end card is on the era popup.** When an era ends, the big "The ancient era begins" banner now shows the card that ended the previous era (with its good/neutral/bad glow) under a line "The prehistoric era ends". When there is such a card the banner stays until you click it, instead of fading after 6 seconds. The game view carries the card (`eraEnded`) and the era names.
 ## v1.103.0 (combined app)

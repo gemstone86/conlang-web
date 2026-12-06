@@ -1052,10 +1052,10 @@ public final class Game {
         return n;
     }
 
-    /** Base food (6 until Agriculture takes 3 off), +1 for every {@code growthStep} people beyond the first. */
+    /** Base food (6 until Agriculture takes 3 off), +{@code growthPerPerson} for every person beyond the first. */
     public EnumMap<Res, Integer> growthCost(Player p) {
         EnumMap<Res, Integer> c = new EnumMap<>(content.rules.growthCost);
-        int extra = Math.max(0, p.population() - 1) / Math.max(1, content.rules.growthStep);
+        int extra = Math.max(0, p.population() - 1) * content.rules.growthPerPerson;
         c.merge(Res.FOOD, extra - mods(p).growthDiscount, Integer::sum);
         c.put(Res.FOOD, Math.max(0, c.get(Res.FOOD)));
         return c;
