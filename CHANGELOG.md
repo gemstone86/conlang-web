@@ -1,5 +1,8 @@
 # Changes
 
+## v1.129.0 (combined app)
+- **Dawn of Mankind: art for Preemptive Strike, False Flag, Epic and Great Work.** They are portrait pictures, so each starts positioned to show the faces and the main action (adjustable with the admin arrows in All cards).
+
 ## v1.128.0 (combined app)
 - **Dawn of Mankind: the popup on an empty bonus slot shows the actual cards** that fit it (the same cards as in your hand, with picture, type and text), not just their names.
 
