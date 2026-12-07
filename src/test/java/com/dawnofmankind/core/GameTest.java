@@ -281,6 +281,7 @@ class GameTest {
         g.futureEvents.add(card(g, "foraging"));
         g.currentEvents.clear();
         g.currentEvents.add(card(g, "flash_flood"));
+        g.players.get(0).hand.clear();                  // no response card to wait for
         g.act(0, Map.of("type", "endTurn"));
         assertFalse(g.notices.isEmpty(), "everyone is shown what happened");
         assertEquals("Flash Flood", g.notices.get(g.notices.size() - 1).card.def.name);
@@ -562,7 +563,8 @@ class GameTest {
             assertEquals(1, n.getOrDefault("city_state", 0) + cityStates, "one city state");
             assertEquals(20 + 2 * x, n.getOrDefault("action", 0), "actions");
             assertEquals(2 + x, n.getOrDefault("response", 0), "responses");
-            assertEquals(2 * x, n.getOrDefault("hostility", 0) + (int) g.pastEvents.stream().filter(c -> c.def.type == Content.CardType.HOSTILITY).count(), "hostility cards: 2 per player");
+            int hostilePool = 7;   // the Prehistoric era has 4 Raiding Parties and 3 Warbands to draw from
+            assertEquals(Math.min(2 * x, hostilePool), n.getOrDefault("hostility", 0) + (int) g.pastEvents.stream().filter(c -> c.def.type == Content.CardType.HOSTILITY).count(), "hostility cards: 2 per player, as far as the era has them");
             assertEquals(12 + x, n.getOrDefault("event", 0), "events");
             assertEquals(0, n.getOrDefault("era_trigger", 0), "no End of an Era cards before the last era");
             assertEquals(1, all.stream().filter(c -> c.def.eraEnd != null).count(), "one era-end event, at the bottom of the deck");
