@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Timewar</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;500;700&family=IM+Fell+English:ital@0;1&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <a href="/" class="home" title="Start page">&#8592; Start</a>
+  <h1><a href="./">Timewar</a></h1>
+  <div id="status" class="status"></div>
+  <button id="rulesBtn" class="btn" type="button">Rules</button>
+</header>
+<div id="toast" class="toast" hidden></div>
+
+<main id="start" class="start" hidden>
+  <p class="lead">A conquest of time for 2&ndash;4 players. Send agents through Ancient, Medieval and Modern history and fight for control of the timeline.</p>
+  <div class="card narrow">
+    <label for="name">Your name</label>
+    <input id="name" maxlength="24" autocomplete="nickname">
+    <p id="loggedIn" class="muted small" hidden></p>
+    <div class="row"><button id="create" class="primary">Create a room</button></div>
+    <label for="code">Or join with a room code</label>
+    <div class="row">
+      <input id="code" maxlength="5" placeholder="K7QWX" class="code-input" autocomplete="off">
+      <button id="join">Join</button>
+    </div>
+  </div>
+</main>
+
+<main id="lobby" hidden>
+  <div class="card narrow">
+    <p class="muted small">Room code</p>
+    <div class="bigcode" id="lobbyCode"></div>
+    <div class="row"><button id="copyLink">Copy invite link</button></div>
+    <h3>Players</h3>
+    <ul id="lobbyPlayers" class="plist"></ul>
+    <div class="row">
+      <button id="startGame" class="primary">Start the game</button>
+      <button id="addBot">Add a bot</button>
+      <button id="leave">Leave</button>
+    </div>
+    <p id="lobbyNote" class="muted small"></p>
+  </div>
+</main>
+
+<main id="game" class="game" hidden>
+  <section id="banner" class="banner"></section>
+  <div class="cols">
+    <div class="left">
+      <section id="mapPanel" class="panel mappanel"></section>
+      <section id="board" class="board"></section>
+    </div>
+    <aside class="side">
+      <div id="detail" class="panel"></div>
+      <div id="me" class="panel"></div>
+      <div id="players" class="panel"></div>
+      <div id="log" class="panel log"></div>
+    </aside>
+  </div>
+</main>
+
+<div id="rules" class="modal" hidden>
+  <div class="modal-card">
+    <button id="rulesClose" class="btn close" type="button">Close</button>
+    <h2>How to play Timewar</h2>
+    <p>The board is twelve nations in three eras. A nation in one era is a <b>battlefield</b>. It holds up to <b>6 power</b>, shared by the nation itself (grey) and the players (coloured).</p>
+    <ul>
+      <li><b>Each turn</b> you earn 1 gold per agent in play and draw a card. Then a <b>world event</b> is drawn together with a location and an era, and happens on that battlefield.</li>
+      <li><b>Agents</b>: you start with one for each era. An agent can <b>place</b> (from reserve), <b>move</b> to a neighbouring nation in its own era, <b>gather</b> 1 power for you, or <b>remove</b> 1 power (grey or a rival's). Each agent acts once per turn.</li>
+      <li><b>Buy agents</b> with gold: each extra one costs more (1, 2, 2, 2, 3, 3, 4, 5, 5).</li>
+      <li><b>Cards</b>: places and historical persons change the board; they cost gold.</li>
+      <li><b>Points</b>: a battlefield where you hold 5 or more power is a point.</li>
+      <li><b>Winning</b>: at the end of a round, a player with 5 points and 2 of their 3 secret goals wins. After 20 rounds the most points wins.</li>
+    </ul>
+    <p class="muted small">Cards and numbers are first drafts; tell me what to change.</p>
+  </div>
+</div>
+<script src="app.js"></script>
+</body>
+</html>

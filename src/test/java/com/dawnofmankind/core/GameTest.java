@@ -941,11 +941,11 @@ class GameTest {
     void growthGetsDearer() {
         Game g = game(1, 9);
         Player p = g.players.get(0);
-        assertEquals(7, g.growthCost(p).get(Res.FOOD), "3 people: 6 base, +1 for 2 beyond the first");
+        assertEquals(10, g.growthCost(p).get(Res.FOOD), "3 people: 6 base, +2 for each of the 2 beyond the first");
         p.idle += 2; // 5 people: 4 beyond the first
-        assertEquals(8, g.growthCost(p).get(Res.FOOD));
+        assertEquals(14, g.growthCost(p).get(Res.FOOD));
         p.idle += 4; // 9 people
-        assertEquals(10, g.growthCost(p).get(Res.FOOD));
+        assertEquals(22, g.growthCost(p).get(Res.FOOD));
     }
 
     @Test
@@ -1164,6 +1164,10 @@ class GameTest {
         assertEquals(1, g.eraIndex, "the end card ends the era");
         assertEquals(1, g.eraBoons.size());
         assertEquals(bottom.def.id, g.eraBoons.get(0).def().id);
+        Map<String, Object> v = View.of(g, 0);
+        assertNull(View.of(game(1, 92), 0).get("eraEnded"), "no era has ended yet");
+        assertEquals(bottom.def.name, ((Map<?, ?>) v.get("eraEnded")).get("name"), "the view names the card that ended the era, for the era popup");
+        assertEquals(3, ((List<?>) v.get("eraNames")).size());
     }
 
     @Test
@@ -1526,5 +1530,127 @@ class GameTest {
             var f = load.apply((String) l.get("code"));
             for (String id : ((Map<String, Object>) f.get("names")).keySet()) assertTrue(ids.contains(id), l + " names an unknown id " + id);
         }
+    }
+
+    @Test
+    void theSaltMinesAreADisabledTwoPlayerMinorWonder() {
+        var d = C.cards.get("clintonian_salt_mines");
+        assertEquals(2, d.minPlayers);
+        assertEquals(Content.CardType.MINOR_WONDER, d.type);
+        C.eras.forEach(e -> assertFalse(e.cards.containsKey("clintonian_salt_mines")));
+    }
+
+    @Test
+    void everyEraHasOneGoodOneNeutralAndOneBadEndEvent() {
+        for (var e : C.eras) {
+            if (e.endEvents.isEmpty()) continue;
+            assertEquals(3, e.endEvents.size());
+            assertEquals(List.of("good", "neutral", "bad"), e.endEvents.stream().map(id -> C.cards.get(id).tone).sorted((x, y) -> List.of("good", "neutral", "bad").indexOf(x) - List.of("good", "neutral", "bad").indexOf(y)).toList());
+        }
+    }
+
+    @Test
+    void hannibalAtTheGatesIsCancelledForAPlayerWithHannibal() {
+        Game g = game(1, 36);
+        Player a = g.players.get(0);
+        a.leader = C.cards.get("hannibal");
+        int inf = a.res.get(Res.INFLUENCE);
+        g.currentEvents.clear();
+        g.futureEvents.clear();
+        g.futureEvents.add(card(g, "foraging"));
+        g.currentEvents.add(card(g, "hannibal_at_the_gates"));
+        g.act(0, Map.of("type", "endTurn"));
+        assertTrue(g.crises.isEmpty(), "no crisis");
+        assertTrue(a.res.get(Res.INFLUENCE) >= inf + 4, "+4 influence");
+    }
+
+    @Test
+    void ploughAndSpearAddsNomadRaidersRaidCardsAndTroopStrength() throws Exception {
+        Game g = game(1, 41);
+        g.eraBoons.add(new Game.EraBoon(C.cards.get("plough_and_spear"), 1));
+        assertEquals(1, g.civMods().raidDraw);
+        assertEquals(1, g.mods(g.players.get(0)).troopStrength);
+        g.eraIndex = 1;
+        var m = Game.class.getDeclaredMethod("startEra");
+        m.setAccessible(true);
+        m.invoke(g);
+        assertEquals(2, g.eraDeck.stream().filter(c -> c.def.id.equals("nomad_raiders")).count());
+    }
+
+    @Test
+    void theAgeOfPhilosophersPaysIdlePeopleInResearchButCostsFood() {
+        Game g = game(1, 42);
+        Player p = g.players.get(0);
+        p.leader = null;
+        int food = g.mods(p).income.get(Res.FOOD);
+        g.eraBoons.add(new Game.EraBoon(C.cards.get("age_of_philosophers"), g.eraIndex));
+        assertEquals(1, g.mods(p).idleIncome.get(Res.RESEARCH));
+        assertEquals(food - 1, (int) g.mods(p).income.get(Res.FOOD));
+        assertEquals(-1, g.mods(p).handLimit);
+    }
+
+    @Test
+    void unstableClimateMakesFarmsCostTwoMoreProduction() {
+        Game g = game(1, 43);
+        Player p = g.players.get(0);
+        int base = g.buildCost(p, C.buildings.get("farm")).get(Res.PRODUCTION);
+        g.eraBoons.add(new Game.EraBoon(C.cards.get("unstable_climate"), g.eraIndex));
+        assertEquals(base + 2, g.buildCost(p, C.buildings.get("farm")).get(Res.PRODUCTION));
+    }
+
+    @Test
+    void expandingAddsOneLevelAndEachLevelCostsTwoMoreProduction() {
+        Game g = game(1, 44);
+        Player p = g.players.get(0);
+        BuildingDef gatherer = C.buildings.get("gatherer");
+        int first = g.buildCost(p, gatherer).get(Res.PRODUCTION);                 // gatherers already has level 1
+        p.res.put(Res.PRODUCTION, 50);
+        Player.Building b = p.ofType("gatherer");
+        int level = b.level(), slots = b.slots;
+        g.act(p.seat, Map.of("type", "build", "building", "gatherer"));
+        assertEquals(level + 1, b.level(), "one expand gives exactly one more level");
+        assertEquals(slots + gatherer.slots, b.slots);
+        assertEquals(first + 2, g.buildCost(p, gatherer).get(Res.PRODUCTION), "the next one costs 2 more");
+    }
+
+    @Test
+    void hatshepsutAndImhotepGiveMoreIncome() {
+        Game g = game(1, 45);
+        Player p = g.players.get(0);
+        p.leader = null;
+        int inf = g.mods(p).income.get(Res.INFLUENCE), food = g.mods(p).income.get(Res.FOOD), prod = g.mods(p).income.get(Res.PRODUCTION);
+        p.leader = C.cards.get("hatshepsut");
+        assertEquals(inf + 1, (int) g.mods(p).income.get(Res.INFLUENCE));
+        assertEquals(food + 1, (int) g.mods(p).income.get(Res.FOOD));
+        assertEquals(prod + 1, (int) g.mods(p).income.get(Res.PRODUCTION));
+        p.leader = C.cards.get("imhotep");
+        assertEquals(prod + 2, (int) g.mods(p).income.get(Res.PRODUCTION));
+    }
+
+    @Test
+    void actionCardsGiveFoodAndProductionTimesTheEraNumber() {
+        for (int era = 0; era < 3; era++) {
+            Game g = game(1, 46);
+            g.eraIndex = era;
+            Player p = g.players.get(0);
+            p.actions = 4;
+            p.hand.add(card(g, "foraging"));
+            int food = p.res.get(Res.FOOD);
+            g.act(0, Map.of("type", "play", "card", p.hand.get(p.hand.size() - 1).id));
+            assertEquals(food + 3 * (era + 1), (int) p.res.get(Res.FOOD), "foraging in era " + (era + 1));
+            p.hand.add(card(g, "shell_trading"));
+            int inf = p.res.get(Res.INFLUENCE);
+            g.act(0, Map.of("type", "play", "card", p.hand.get(p.hand.size() - 1).id));
+            assertEquals(inf + 2, (int) p.res.get(Res.INFLUENCE), "influence is not scaled");
+        }
+    }
+
+    @Test
+    void aMuchStrongerInvasionTakesMoreTerritories() {
+        assertEquals(1, Game.territoriesLost(15, 10));
+        assertEquals(2, Game.territoriesLost(20, 10));
+        assertEquals(3, Game.territoriesLost(30, 10));
+        assertEquals(1, Game.territoriesLost(11, 10));
+        assertEquals(5, Game.territoriesLost(5, 0), "no defense at all: the strength itself, counted against 1");
     }
 }

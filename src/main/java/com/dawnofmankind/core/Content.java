@@ -33,7 +33,7 @@ public final class Content {
         public Map<String, Integer> homeSlots = new LinkedHashMap<>();
         /** Upgrade slots of the people themselves: "warriors" (the army) and "population" (idle people). */
         public Map<String, Integer> unitSlots = new LinkedHashMap<>();
-        public int startTerritories, growthStep;
+        public int startTerritories, growthPerPerson;
         /** Extra production for each level a building already has. */
         public int buildingEscalation;
         public EnumMap<Res, Integer> colonizeCostPerPlayer, colonizeEscalationPerPlayer;
@@ -72,6 +72,8 @@ public final class Content {
         public List<String> respondsTo = List.of();
         // events
         public String category, kind, target;
+        /** An end-of-era event: good, neutral or bad (shown with a gold glow, none, or a dark red glow). */
+        public String tone;
         public int strengthBase, strengthPerPlayer, threshold;
         /** A raid draws this many enemy cards: base + perEra × the era's number. -1 when the card has a fixed strength. */
         public int drawsBase = -1, drawsPerEra;
@@ -245,7 +247,7 @@ public final class Content {
         Y.map(m.get("unitSlots")).forEach((k, v) -> rules.unitSlots.put(k, Y.toInt(v)));
         rules.startTerritories = Y.i(m, "startTerritories", 2);
         rules.faceUpLands = Y.i(m, "faceUpLands", 2);
-        rules.growthStep = Y.i(m, "growthStep", 4);
+        rules.growthPerPerson = Y.i(m, "growthPerPerson", 2);
         rules.buildingEscalation = Y.i(m, "buildingEscalation", 1);
         Map<String, Object> col = Y.map(m.get("colonize"));
         rules.colonizeCostPerPlayer = Res.parse(col.get("costPerPlayer"));
@@ -298,6 +300,7 @@ public final class Content {
         c.slotIn.addAll(Y.strings(m.get("slotIn")));
         c.respondsTo = Y.strings(m.get("respondsTo"));
         c.category = Y.s(m, "category", null);
+        c.tone = Y.s(m, "tone", null);
         c.kind = Y.s(m, "kind", "effects");
         c.target = Y.s(m, "target", "civ");
         Map<String, Object> dr = Y.map(m.get("draws"));

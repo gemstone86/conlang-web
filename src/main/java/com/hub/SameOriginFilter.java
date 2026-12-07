@@ -22,7 +22,7 @@ public class SameOriginFilter extends OncePerRequestFilter {
         String m = req.getMethod(), path = req.getRequestURI();
         boolean changing = !(m.equals("GET") || m.equals("HEAD") || m.equals("OPTIONS"));
         boolean api = path.startsWith("/api/") || path.startsWith("/rune/api/") || path.startsWith("/weather/api/")
-                || path.startsWith("/dawn/api/");
+                || path.startsWith("/dawn/api/") || path.startsWith("/timewar/api/");
         if (changing && api && fromAnotherSite(req)) {
             res.setStatus(403);
             res.setContentType("application/json;charset=UTF-8");

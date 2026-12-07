@@ -61,6 +61,8 @@ public final class Game {
         public final EnumMap<Res, Integer> paid = Res.empty();
         public final Map<Integer, EnumMap<Res, Integer>> bySeat = new LinkedHashMap<>();
         public boolean done;
+        /** The seat of the player who brought the wonder to the board (-1: nobody). */
+        public int owner = -1;
 
         WonderProgress(WonderDef def) {
             this.def = def;
@@ -363,6 +365,11 @@ public final class Game {
             }
             if (kind.equals("era_trigger")) triggers.addAll(picked); else eraDeck.addAll(picked);
         });
+        for (EraBoon b : eraBoons)                                    // an era-end event can add cards to this deck (Plough and Spear)
+            if (b.era() == eraIndex) for (Map<String, Object> ef : b.def().effects)
+                if (ef.containsKey("eraDeckAdd")) Y.map(ef.get("eraDeckAdd")).forEach((id, n) -> {
+                    for (int i = 0; i < Y.toInt(n); i++) eraDeck.add(inst(content.cards.get(String.valueOf(id))));
+                });
         Collections.shuffle(eraDeck, rng);
         eraEndCard = null;
         if (eraIndex + 1 < content.eras.size() && !e.endEvents.isEmpty()) {          // one of the era-end events lies at the very bottom of the deck
@@ -496,6 +503,7 @@ public final class Game {
                 if (bonus != null) bonus.forEach((r, v) -> gain.merge(r, v * w, Integer::sum));
             }
             m.income.forEach((r, v) -> gain.merge(r, v, Integer::sum));
+            m.idleIncome.forEach((r, v) -> gain.merge(r, v * p.idle, Integer::sum));
             int wonderUpkeep = wonderUpkeep(p);
             if (wonderUpkeep > 0) gain.merge(Res.PRODUCTION, -wonderUpkeep, Integer::sum);
             EnumMap<Res, Integer> running = buildingUpkeep(p);               // e.g. the Market: 1 food and 1 production
@@ -660,7 +668,7 @@ public final class Game {
             List<Integer> cards = List.of();
             if (attack != null && attack.strength() > 0) strength = attack.strength();
             else if ("raid".equals(d.kind) && d.drawsBase >= 0) {
-                int n = d.drawsBase + d.drawsPerEra * (eraIndex + 1);
+                int n = d.drawsBase + d.drawsPerEra * (eraIndex + 1) + civMods().raidDraw;
                 cards = drawEnemies(n, d.name + " draws " + n + " enemy cards");
                 strength = cards.stream().mapToInt(Integer::intValue).sum();
             } else if ("invasion".equals(d.kind)) {
@@ -1012,7 +1020,7 @@ public final class Game {
         b.cost.forEach((r, v) -> {
             int c = v + (r == Res.PRODUCTION ? levels * content.rules.buildingEscalation : 0);
             int off = m.buildDiscount.get(r) + (m.buildingDiscount.containsKey(b.id) ? m.buildingDiscount.get(b.id).get(r) : 0);
-            cost.put(r, Math.max(0, c - (c > 0 ? off : 0)));
+            cost.put(r, Math.max(c > 0 && off > 0 ? 1 : 0, c - (c > 0 ? off : 0)));
         });
         return cost;
     }
@@ -1044,10 +1052,10 @@ public final class Game {
         return n;
     }
 
-    /** Base food (6 until Agriculture takes 3 off), +1 for every {@code growthStep} people beyond the first. */
+    /** Base food (6 until Agriculture takes 3 off), +{@code growthPerPerson} for every person beyond the first. */
     public EnumMap<Res, Integer> growthCost(Player p) {
         EnumMap<Res, Integer> c = new EnumMap<>(content.rules.growthCost);
-        int extra = Math.max(0, p.population() - 1) / Math.max(1, content.rules.growthStep);
+        int extra = Math.max(0, p.population() - 1) * content.rules.growthPerPerson;
         c.merge(Res.FOOD, extra - mods(p).growthDiscount, Integer::sum);
         c.put(Res.FOOD, Math.max(0, c.get(Res.FOOD)));
         return c;
@@ -1161,7 +1169,9 @@ public final class Game {
         WonderDef w = content.greatWonders.get(c.def.wonder);
         boolean known = builtWonders.contains(w) || greatWonders.stream().anyMatch(x -> x.def == w);
         if (known) return;
-        greatWonders.add(new WonderProgress(w));
+        WonderProgress added = new WonderProgress(w);
+        added.owner = p.seat;
+        greatWonders.add(added);
         log(p.name + " brings the great wonder " + w.name + " to the tribe: everyone can now help build it.");
 
     }
@@ -1262,7 +1272,7 @@ public final class Game {
             popFor = p;
         }
         try {
-            applyImmediate(d.effects, List.of(p), p, 1.0, false);
+            applyImmediate(d.type == CardType.ACTION ? scaledByEra(d.effects) : d.effects, List.of(p), p, 1.0, false);
         } finally {
             popInto = null;
             popFor = null;
@@ -1799,6 +1809,16 @@ public final class Game {
             if (!d.helper) pastEvents.add(ev);
             return;
         }
+        if (d.id.equals("hannibal_at_the_gates") && players.stream().anyMatch(x -> x.leader != null && x.leader.id.equals("hannibal"))) {
+            // Hannibal is on your side: the crisis is called off, and his player is paid in influence instead
+            for (Player x : players) {
+                if (x.leader == null || !x.leader.id.equals("hannibal")) continue;
+                x.res.merge(Res.INFLUENCE, 4, Integer::sum);
+                log(d.name + " is cancelled: " + x.name + " has Hannibal as leader and gets +4 influence instead.");
+            }
+            pastEvents.add(ev);
+            return;
+        }
         if (d.lasts()) {
             // a lasting crisis: it starts now and acts again every round until it ends
             log("CRISIS IN EFFECT: " + d.name + " — " + d.text);
@@ -1957,11 +1977,18 @@ public final class Game {
         int times = (int) Math.floor(shortfall * factor);
         log(d.name + " (" + s + ") breaks through the defenders (" + total + "): " + casualties + " troops lost, " + times + " times its losses.");
         for (int i = 0; i < times; i++) applyImmediate(d.perShortfall, players, null, 1.0, true);
-        if (!realm.isEmpty()) loseTerritory(realm.get(rng.nextInt(realm.size())));
+        int lost = territoriesLost(s, total);
+        if (lost > 1) log("The enemy is far stronger: " + lost + " territories are struck.");
+        for (int i = 0; i < lost && !realm.isEmpty(); i++) loseTerritory(realm.get(rng.nextInt(realm.size())));
         if (times > 0) {
             stability -= 2;
             log("The invasion shakes the civilization. Stability -2 (now " + stability + ").");
         }
+    }
+
+    /** Territories an invasion takes when it breaks through: one, or one for every whole time its strength is the defense (15 vs 10: 1, 20 vs 10: 2, 30 vs 10: 3). */
+    public static int territoriesLost(int strength, int defense) {
+        return Math.max(1, strength / Math.max(1, defense));
     }
 
     /** Splits casualties between senders in proportion to the troops each sent (largest remainder). */
@@ -2031,6 +2058,21 @@ public final class Game {
         best.paid.merge(pick, add, Integer::sum);
         log("Great Work: " + add + " " + pick.key() + " go into " + best.def.name + (n > add ? "; the other " + (n - add) + " are lost." : "."));
         if (best.paid.equals(need)) completeWonder(best, players.get(0), -1);
+    }
+
+    /** Action cards give their food and production times the era number (Prehistoric 1, Ancient 2, Classical 3). */
+    private List<Map<String, Object>> scaledByEra(List<Map<String, Object>> effects) {
+        int times = eraIndex + 1;
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Map<String, Object> e : effects) {
+            if (!e.containsKey("gain")) { out.add(e); continue; }
+            Map<String, Object> g = new LinkedHashMap<>();
+            Res.parse(e.get("gain")).forEach((r, n) -> {
+                if (n != 0) g.put(r.key(), (r == Res.FOOD || r == Res.PRODUCTION) ? n * times : n);
+            });
+            out.add(Map.of("gain", g));
+        }
+        return out;
     }
 
     private void applyImmediate(List<Map<String, Object>> effects, List<Player> targets, Player actor, double factor, boolean civWide) {

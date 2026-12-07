@@ -13,8 +13,8 @@ rules:
   startWorkers: {gatherer: 2, hunter: 1}  # start with Gatherers and Hunters; 3 Population: 2 gatherers, 1 hunter
   startResources: {food: 3, production: 2}
   growthCost: {food: 6}                   # action "grow": +1 Population (Agriculture takes 3 off) ...
-  growthStep: 2                           # ... +1 food for every 2 people beyond the first
-  buildingEscalation: 1                   # each level a building already has adds 1 production to the next
+  growthPerPerson: 2                      # ... +2 food for every person beyond the first
+  buildingEscalation: 2                   # each level a building already has adds 2 production to the next
   unitSlots: {warriors: 1, population: 0}   # bonus slots of the army and of the idle people
   homeSlots: {farm: 2, mine: 2}           # farm and mine worker slots each player has before any territory
   startTerritories: 2                     # territories drawn from the world deck at the start
@@ -342,7 +342,7 @@ keywords:
   invasion:
     name: "Invasion"
     match: [invasion, invasions]
-    text: "A strike on the whole tribe. Players send troops; their combined military strength plus invasion defense must reach the invasion's strength. Half the troops sent (rounded up) are lost. If it breaks through, the losses repeat, a random territory is lost and Stability drops by 2. Massing enemies join it."
+    text: "A strike on the whole tribe. Players send troops; their combined military strength plus invasion defense must reach the invasion's strength. Half the troops sent (rounded up) are lost. If it breaks through, the losses repeat, a random territory is lost (one more for every whole time its strength is the defense: 20 against 10 takes 2, 30 against 10 takes 3) and Stability drops by 2. Massing enemies join it."
   defense:
     name: "Defense"
     match: [defense, raid defense, invasion defense]
@@ -509,7 +509,7 @@ eras:
       hostile_tribes: 2
       rivals_claim: 1
     # one of these is the bottom card of the era deck; when it is turned up the era ends and its effects last through the next era
-    endEvents: [dawn_of_agriculture, climate_crisis, cult_of_ancestors]
+    endEvents: [dawn_of_agriculture, plough_and_spear, unstable_climate]      # good, neutral, bad
   - id: ancient
     name: Ancient
     cards:
@@ -594,7 +594,7 @@ eras:
       great_work: 1
       volcano_of_thera: 1
     # when the third end card is turned up, one of these strikes; its effects last through the next era
-    endEvents: [bronze_age_collapse, iron_age_dawns, age_of_philosophers]
+    endEvents: [iron_age_dawns, age_of_philosophers, bronze_age_collapse]      # good, neutral, bad
   - id: classical
     name: Classical
     cards:
@@ -938,17 +938,17 @@ cards:
     name: Foraging
     type: action
     effects: [{gain: {food: 3}}]
-    text: +3 food.
+    text: "+3 food (times the era number)."
   great_hunt:
     name: Great Hunt
     type: action
     effects: [{gain: {food: 2}}, {army: 1}]
-    text: +2 food and 1 troop.
+    text: "+2 food (times the era number) and 1 troop."
   flint_quarry:
     name: Flint Quarry
     type: action
     effects: [{gain: {production: 3}}]
-    text: +3 production.
+    text: "+3 production (times the era number)."
   cave_paintings:
     name: Cave Paintings
     type: action
@@ -974,7 +974,7 @@ cards:
     name: Shell Trading
     type: action
     effects: [{gain: {influence: 2, food: 1}}]
-    text: +2 influence, +1 food.
+    text: "+2 influence, +1 food (times the era number)."
   gather_the_tribe:
     name: Gather the Tribe
     type: action
@@ -990,12 +990,12 @@ cards:
     name: Irrigation
     type: action
     effects: [{gain: {food: 4}}]
-    text: +4 food.
+    text: "+4 food (times the era number)."
   harvest_festival:
     name: Harvest Festival
     type: action
     effects: [{gain: {food: 2}}, {stability: 1}]
-    text: +2 food, +1 Stability.
+    text: "+2 food (times the era number), +1 Stability."
   conscription:
     name: Conscription
     type: action
@@ -1011,12 +1011,12 @@ cards:
     name: Merchants
     type: action
     effects: [{gain: {influence: 2, food: 2}}]
-    text: +2 influence, +2 food.
+    text: "+2 influence, +2 food (times the era number)."
   stone_quarry:
     name: Stone Quarry
     type: action
     effects: [{gain: {production: 4}}]
-    text: +4 production.
+    text: "+4 production (times the era number)."
   census:
     name: Census
     type: action
@@ -1211,7 +1211,7 @@ cards:
     kind: invasion
     strength: {perPlayerPerTerritory: 1}
     perShortfall: [{lose: {food: 1}}]
-    text: Invasion, strength = players × territories + the massed enemies, drawn from the enemy deck. If it breaks through, a territory is lost and each point short costs every player 1 food.
+    text: Invasion, strength = players × territories + the massed enemies, drawn from the enemy deck. If it breaks through, a territory is lost (more if it is far stronger than the defense) and each point short costs every player 1 food.
   harsh_winter:
     name: Harsh Winter
     type: event
@@ -1307,20 +1307,30 @@ cards:
     name: Dawn of Agriculture
     type: event
     category: era
-    effects: [{maxSlots: {farm: 1}}, {invasionStrength: 2}]
-    text: "Era end. For the whole next era: +1 farm slot, but every invasion is 2 stronger."
-  climate_crisis:
-    name: Climate Crisis
+    tone: good
+    effects: [{maxSlots: {farm: 1}}, {income: {food: 1}}]
+    text: "Era end (good). For the whole next era: +1 farm slot and every player gets +1 food per turn."
+  unstable_climate:
+    name: Unstable Climate
     type: event
     category: era
-    effects: [{maxSlots: {farm: 1}}, {settlerCost: 1}]
-    text: "Era end. For the whole next era: +1 farm slot, but every colony costs 1 more settler."
+    tone: bad
+    effects: [{buildingDiscount: {building: farm, production: -2}}]
+    text: "Era end (bad). For the whole next era: every farm costs 2 more production to build."
+  plough_and_spear:
+    name: Plough and Spear
+    type: event
+    category: era
+    tone: neutral
+    effects: [{troopStrength: 1}, {raidDraw: 1}, {eraDeckAdd: {nomad_raiders: 2}}]
+    text: "Era end (neutral). The settled and the wild come to blows. For the whole next era: every troop is worth +1 strength, but every raid draws 1 more enemy card, and 2 Nomad Raiders are shuffled into the era deck."
   cult_of_ancestors:
     name: Cult of the Ancestors
     type: event
     category: era
+    tone: neutral
     effects: [{income: {culture: 1}}, {handLimit: -1}]
-    text: "Era end. For the whole next era: every player gets +1 culture per turn, but hand size is 1 smaller."
+    text: "Era end (neutral). For the whole next era: every player gets +1 culture per turn, but hand size is 1 smaller."
   iron_working:
     name: Iron Working
     type: tech
@@ -1359,26 +1369,29 @@ cards:
     name: Bronze Age Collapse
     type: event
     category: era
-    effects: [{maxSlots: {mine: 1}}, {settlerCost: 1}]
-    text: "Era end. For the whole next era: +1 mine slot, but every colony costs 1 more settler."
+    tone: bad
+    effects: [{settlerCost: 1}, {invasionStrength: 2}]
+    text: "Era end (bad). For the whole next era: every colony costs 1 more settler and every invasion is 2 stronger."
   iron_age_dawns:
     name: The Iron Age Dawns
     type: event
     category: era
-    effects: [{maxSlots: {mine: 1}}, {invasionStrength: 2}]
-    text: "Era end. For the whole next era: +1 mine slot, but every invasion is 2 stronger."
+    tone: good
+    effects: [{maxSlots: {mine: 1}}, {income: {production: 1}}]
+    text: "Era end (good). For the whole next era: +1 mine slot and every player gets +1 production per turn."
   age_of_philosophers:
     name: Age of Philosophers
     type: event
     category: era
-    effects: [{income: {research: 1}}, {handLimit: -1}]
-    text: "Era end. For the whole next era: every player gets +1 research per turn, but hand size is 1 smaller."
+    tone: neutral
+    effects: [{income: {research: 1, food: -1}}, {idleIncome: {research: 1}}, {handLimit: -1}]
+    text: "Era end (neutral). For the whole next era: every player gets +1 research per turn and every idle person produces +1 research, but hand size is 1 smaller and food is 1 less per turn."
   end_of_classical:
     name: End of an Era
     type: era_end
     text: "The Classical era is coming to an end. This card can't be taken. It is the last card of the deck. When it is turned up, the civilization has endured and the game is won at the end of the round."
   gallic_warband:
-    name: Gallic Warband
+    name: Tribal Warband
     type: event
     category: raid
     kind: raid
@@ -1386,18 +1399,18 @@ cards:
     perShortfall: [{lose: {food: 1, production: 1, culture: 1}}]
     text: "Raid: draw the Era number + 3 enemy cards. Each point short costs 1 food, 1 production and 1 culture."
   goths_invade:
-    name: The Goths Invade
+    name: Barbarian Invasion
     type: event
     category: invasion
     kind: invasion
     strength: {perPlayerPerTerritory: 1}
     perShortfall: [{lose: {food: 1, production: 1}}]
-    text: Invasion, strength = players × territories + the massed enemies, drawn from the enemy deck. If it breaks through, a territory is lost and each point short costs every player 1 food and 1 production.
+    text: Invasion, strength = players × territories + the massed enemies, drawn from the enemy deck. If it breaks through, a territory is lost (more if it is far stronger than the defense) and each point short costs every player 1 food and 1 production.
   hatshepsut:
     name: Hatshepsut
     type: leader
-    effects: [{income: {influence: 1, food: 1}}]
-    text: "+1 influence and +1 food per turn. A trade queen."
+    effects: [{income: {influence: 1, food: 1, production: 1}}]
+    text: "+1 influence, +1 food and +1 production per turn. A trade queen."
   sargon:
     name: Sargon of Akkad
     type: leader
@@ -1411,8 +1424,8 @@ cards:
   imhotep:
     name: Imhotep
     type: leader
-    effects: [{buildDiscount: {production: 1}}, {income: {production: 1}}]
-    text: Buildings cost 1 production less, and +1 production per turn.
+    effects: [{buildDiscount: {production: 1}}, {income: {production: 2}}]
+    text: Buildings cost 1 production less, and +2 production per turn.
   cleopatra:
     name: Cleopatra
     type: leader
@@ -1447,7 +1460,7 @@ cards:
     effects: [{wonderDouble: 1}]
     text: Resources you give to great wonders count double.
   legion_tactics:
-    name: Legion Tactics
+    name: Professional Armies
     type: tech
     cost: {research: 5, production: 2}
     effects: [{troopStrength: 1}]
@@ -1464,6 +1477,15 @@ cards:
     cost: {production: 4, culture: 2}
     effects: [{income: {influence: 1, culture: 1}}]
     text: +1 influence and +1 culture per turn.
+  clintonian_salt_mines:
+    # DISABLED: not in any era's card list. Theme: jealousy. Needs two players (never in a solo game).
+    # The "something happens when another player draws a minor or great wonder" part is not decided yet.
+    name: The Clintonian Salt Mines
+    type: minor_wonder
+    minPlayers: 2
+    cost: {production: 6, culture: 2}
+    effects: [{income: {production: 2, culture: 2}}, {buildingDiscount: {building: mine, production: 2}}]
+    text: "+2 production and +2 culture per turn, and mines cost 2 less production (at least 1)."
   pharaohs_curse:
     name: The Pharaoh's Curse
     type: event
@@ -1494,7 +1516,7 @@ cards:
       stages:
         - [{raidAll: {card: hannibal_raid}}]
         - [{invasion: hannibal_invasion}]
-    text: "CRISIS, 2 rounds. Every round a strength-5 card is added to the enemy deck for good. First a raid on every player, then an invasion."
+    text: "CRISIS, 2 rounds. Every round a strength-5 card is added to the enemy deck for good. First a raid on every player, then an invasion. If a player has Hannibal as leader, the card is cancelled and that player gets +4 influence instead."
   hannibal_raid:
     name: Hannibal's Raid
     type: event
@@ -1521,6 +1543,14 @@ cards:
     draws: {base: 2, perEra: 1}
     perShortfall: [{lose: {food: 1, production: 1}}]
     text: "Raid: draw the Era number + 2 enemy cards. Each point short costs 1 food and 1 production."
+  nomad_raiders:
+    name: Nomad Raiders
+    type: event
+    category: raid
+    kind: raid
+    draws: {base: 2, perEra: 1}
+    perShortfall: [{lose: {food: 1, production: 1}}]
+    text: "Raid: draw the Era number + 2 enemy cards. Each point short costs 1 food and 1 production. Only in the deck when Plough and Spear was drawn."
   chariot_raiders:
     name: Chariot Raiders
     type: event
@@ -1536,7 +1566,7 @@ cards:
     kind: invasion
     strength: {perPlayerPerTerritory: 1}
     perShortfall: [{lose: {food: 1, production: 1}}]
-    text: Invasion, strength = players × territories + the massed enemies, drawn from the enemy deck. If it breaks through, a territory is lost and each point short costs every player 1 food and 1 production.
+    text: Invasion, strength = players × territories + the massed enemies, drawn from the enemy deck. If it breaks through, a territory is lost (more if it is far stronger than the defense) and each point short costs every player 1 food and 1 production.
   drought:
     name: Drought
     type: event

@@ -203,6 +203,9 @@ CREATE TABLE IF NOT EXISTS connector_keys (
   calls BIGINT NOT NULL DEFAULT 0
 );
 
+-- What a connector key may do besides read: comma separated, 'edit' (add and change) and 'delete'
+ALTER TABLE connector_keys ADD COLUMN IF NOT EXISTS scopes VARCHAR(200) NOT NULL DEFAULT '';
+
 -- Sound change tags (comma separated) and the tags switched off in a language (and its branches)
 ALTER TABLE rules ADD COLUMN IF NOT EXISTS tags VARCHAR(400) NULL;
 ALTER TABLE languages ADD COLUMN IF NOT EXISTS off_tags VARCHAR(2000) NULL;

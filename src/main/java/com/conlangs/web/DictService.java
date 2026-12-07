@@ -686,7 +686,8 @@ public class DictService {
         }
         Object sy = lang.get("split_year");
         int from = sy != null ? ((Number) sy).intValue() : minYear != null ? minYear : 0;
-        int end = to == null ? Math.max(900, from) : Math.max(to, from);
+        int lastRule = (int) db.count("select coalesce(max(year), 0) from rules where language_id=?", langId);
+        int end = to == null ? Math.max(Math.max(900, from), lastRule) : Math.max(to, from);
 
         TreeMap<Integer, List<String>> events = new TreeMap<>();
         events.put(from, new ArrayList<>());
