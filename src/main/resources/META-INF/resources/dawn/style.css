@@ -79,15 +79,16 @@ label { display: block; font-size: .85rem; color: var(--bone-dim); margin: .6rem
 .cardx.great_wonder { border: 1px solid var(--brass); background: #2f2c22; }
 .queue-strip { margin: .8rem .8rem 0; }
 .queue-head { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; flex-wrap: wrap; }
-.queue-row { display: flex; gap: .5rem; overflow-x: auto; padding-bottom: .3rem; align-items: stretch; }
+.queue-row { display: flex; gap: .5rem; overflow-x: auto; padding-bottom: 1.2rem; align-items: stretch; }
 .queue-row .cardx { flex: 0 0 210px; display: flex; flex-direction: column; }
 .queue-row .cardx .actions { margin-top: auto; padding-top: .3rem; }
 .queue-ends { display: flex; justify-content: space-between; font-size: .8rem; color: var(--bone-dim); margin-top: .2rem; }
 .facedown { font-size: .78rem; font-weight: 600; color: var(--brass); border: 1px dashed var(--brass); border-radius: 4px; padding: .15rem .35rem; margin: .25rem 0; text-align: center; }
 /* an event with a face-down card under it: a card back sticks out below and to the right, like a stack */
 .cardx.has-under { position: relative; z-index: 1; }
-.undercard { position: relative; padding: 0 26px 26px 0; }
-.undercard .cardback { position: absolute; left: 26px; top: 26px; right: 0; bottom: 0; border: 3px solid #e0b03c; border-radius: 8px; background: repeating-linear-gradient(45deg, #3a2410 0 7px, #5a3a1a 7px 14px); box-shadow: 0 0 10px 2px rgba(240,200,80,.55), 3px 4px 8px rgba(0,0,0,.6); display: flex; align-items: flex-end; justify-content: flex-end; padding: 0 .55rem .2rem 0; animation: slotGlow 2.8s ease-in-out infinite; }
+.undercard { position: relative; flex: 0 0 210px; display: flex; margin-right: 16px; }      /* the same size as the other cards: the back only peeks out past it */
+.queue-row .undercard > .cardx { flex: 1 1 auto; }
+.undercard .cardback { position: absolute; z-index: 0; left: 16px; top: 16px; right: -16px; bottom: -16px; border: 3px solid #e0b03c; border-radius: 8px; background: repeating-linear-gradient(45deg, #3a2410 0 7px, #5a3a1a 7px 14px); box-shadow: 0 0 10px 2px rgba(240,200,80,.55), 3px 4px 8px rgba(0,0,0,.6); display: flex; align-items: flex-end; justify-content: flex-end; padding: 0 .55rem .2rem 0; animation: slotGlow 2.8s ease-in-out infinite; }
 .undercard .cardback span { font-size: 1.6rem; font-weight: 700; color: #ffd866; text-shadow: 0 0 6px #000, 0 0 3px #000; }
 @media (prefers-reduced-motion: reduce) { .undercard .cardback { animation: none; } }
 .slotno { position: absolute; right: .5rem; top: .35rem; font-size: .75rem; color: var(--bone-dim); }

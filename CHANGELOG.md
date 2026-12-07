@@ -1,5 +1,8 @@
 # Changes
 
+## v1.127.0 (combined app)
+- **Dawn of Mankind: an event with a face-down card under it is the same size as the other queue cards.** The card back keeps its look but only peeks out behind it, instead of making the event wider and taller.
+
 ## v1.126.0 (combined app)
 - **Dawn of Mankind: new action card "Preemptive Strike"** (1 in each era). Choose how many troops to send: each one kills 2 of the enemies massing, and the troops sent are lost. It can't send more than it takes to clear them all.
 - **New action card "False Flag"** (1 in each era). Provokes an invasion yourself: it strikes first when this round's events begin, with the massed enemies added.
