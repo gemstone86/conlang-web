@@ -285,6 +285,11 @@ public final class View {
                 bm.put("slots", me.ofType(b.id) == null ? 0 : me.ofType(b.id).slots);
                 bm.put("slotsAdded", b.slots);
                 bm.put("perWorker", res(b.perWorker));
+                Map<String, Integer> each = new LinkedHashMap<>();      // what one worker makes there, technologies included
+                b.perWorker.forEach((r, n) -> each.merge(r.key(), n, Integer::sum));
+                var perBonus = g.mods(me).perWorker.get(b.id);
+                if (perBonus != null) perBonus.forEach((r, n) -> each.merge(r.key(), n, Integer::sum));
+                bm.put("each", each);
                 bm.put("text", b.text);
                 build.add(bm);
             }

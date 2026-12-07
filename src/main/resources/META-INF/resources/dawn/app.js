@@ -753,7 +753,7 @@ function renderCiv() {
   // every building, plus land-bound types the land has room for but that aren't built (all grey)
   const rows = [...p.buildings];
   for (const b of s.buildable || []) {
-    if (b.capacity && !p.buildings.some(x => x.type === b.id)) rows.push({ id: null, type: b.id, name: b.name, workers: 0, slots: 0, level: 0 });
+    if (b.capacity && !p.buildings.some(x => x.type === b.id)) rows.push({ id: null, type: b.id, name: b.name, workers: 0, slots: 0, level: 0, each: b.each, unbuilt: true });
   }
   const blds = rows.map(b => {
     const cap = capOf(b.type);
@@ -761,7 +761,7 @@ function renderCiv() {
     const dots = Array.from({ length: b.slots }, (_, i) => `<span class="slot ${i < b.workers ? 'full' : ''}" title="${i < b.workers ? 'worker' : 'empty slot'}"></span>`).join('')
       + Array.from({ length: b.inactive || 0 }, (_, i) => `<span class="slot off ${b.slots + i < b.workers ? 'full' : ''}" title="inactive: above what your land allows"></span>`).join('')
       + Array.from({ length: room }, () => '<span class="slot room" title="room on your land: build to use it"></span>').join('');
-    const controls = b.id == null ? '<span class="small muted">not built</span>' : `
+    const controls = b.id == null ? '<span class="small muted">no slots yet: build it to put workers here</span>' : `
       <button class="tiny" ${act && p.idle > 0 && b.workers < b.slots ? '' : 'disabled'} data-move-in="${b.id}" title="Move an idle worker here (1 action)">+ worker</button>
       <button class="tiny" ${act && b.workers > 0 ? '' : 'disabled'} data-move-out="${b.id}" title="Make a worker idle (1 action)">− worker</button>`;
     const bd = b.id != null ? (s.buildable || []).find(x => x.id === b.type) : null;
@@ -769,6 +769,7 @@ function renderCiv() {
       return `<button class="tiny" ${act && !full && affordable(bd.cost) ? '' : 'disabled'} data-build="${bd.id}" title="${full ? 'No room on your land: settle more territory' : 'Add worker slots (+' + add + '); each level costs 1 more production'}">${full ? 'Expand: no room' : `Expand (+${add}) — ${resList(bd.cost)}`}</button>`; })() : '';
     return `<div class="bld"><span class="bname">${esc(b.name)}${b.level > 1 ? ` <span class="chip">level ${b.level}</span>` : ''}</span>${expand}
       <span class="slots">${dots}</span>${controls}
+      ${b.unbuilt ? `<span class="makes muted" title="What each worker here would make every round, once you build it">${eachText(b)}</span>` : ''}
       ${b.id != null ? `<span class="makes" title="${esc(Object.entries(b.each || {}).map(([r, n]) => `${n} ${r} per worker`).join(', ') || 'makes nothing')} (technologies included)">${Object.keys(b.makes || {}).length ? resList(b.makes, { signed: true }) : '<span class="muted">—</span>'}</span>` : ''}
       ${cap != null ? `<span class="small muted">${b.slots}/${cap} slots built</span>` : ''}${b.inactive ? `<span class="small bad">${b.inactive} inactive (over the land limit)</span>` : ''}
       ${b.id != null ? `<div class="upgrades">${(b.upgrades || []).map(u => `<div class="uslot full">${miniCard(u, `<button class="tiny uout" ${act ? '' : 'disabled'} data-unslot="${u.key}" title="Take it out (1 action)">×</button>`)}</div>`).join('')}${Array.from({ length: Math.max(0, (b.upgradeSlots || 0) - (b.upgrades || []).length) }, () => `<div class="uslot" data-slot-into="${b.id}" data-btype="${b.type}" title="Upgrade slot: drop a technology or minor wonder here (free). Taking it out later costs 1 action."><span>＋<br>upgrade slot</span></div>`).join('')}</div>` : ''}</div>`;
@@ -813,6 +814,34 @@ function renderCiv() {
       <div class="row small">${RES.map(k => `<label class="res r-${k}" style="margin:0">${RES_SHORT[k]} <input type="number" min="0" value="0" data-keep="pool-${k}" data-pres="${k}"></label>`).join('')}</div>
       <div class="row"><button data-deposit>Put in</button><button data-withdraw>Take out</button></div>` : ''}`;
 }
+// Hover a card that can go into a bonus slot: a gold arrow points from it to every slot it fits.
+function clearSlotArrows() { const o = document.getElementById('slotArrows'); if (o) o.remove(); }
+function drawSlotArrows(cardEl) {
+  clearSlotArrows();
+  const key = cardEl.dataset.key, targets = [...document.querySelectorAll('.uslot[data-slot-into]')].filter(el => slotFits(key, el));
+  if (!targets.length) return;
+  const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg');
+  svg.id = 'slotArrows';
+  svg.setAttribute('style', 'position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:60;overflow:visible');
+  svg.innerHTML = '<defs><marker id="slotArrowHead" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#ffd866"/></marker></defs>';
+  const a = cardEl.getBoundingClientRect(), ax = a.left + a.width / 2, ay = a.top + a.height / 2;
+  for (const el of targets) {
+    const b = el.getBoundingClientRect(), bx = b.left + b.width / 2, by = b.top + b.height / 2;
+    // stop short of the slot's edge so the head is visible, and bend the line a little
+    const dx = bx - ax, dy = by - ay, len = Math.hypot(dx, dy) || 1, off = Math.min(b.width, b.height) / 2 + 6;
+    const ex = bx - dx / len * off, ey = by - dy / len * off, cx = (ax + ex) / 2 - dy * 0.12, cy = (ay + ey) / 2 + dx * 0.12;
+    const path = document.createElementNS(NS, 'path');
+    path.setAttribute('d', `M${ax},${ay} Q${cx},${cy} ${ex},${ey}`);
+    path.setAttribute('fill', 'none'); path.setAttribute('stroke', '#ffd866'); path.setAttribute('stroke-width', '3');
+    path.setAttribute('stroke-dasharray', '7 5'); path.setAttribute('marker-end', 'url(#slotArrowHead)');
+    path.setAttribute('style', 'filter:drop-shadow(0 0 4px rgba(240,200,80,.9))');
+    svg.appendChild(path);
+    el.classList.add('pointed');
+  }
+  document.body.appendChild(svg);
+}
+document.addEventListener('mouseover', e => { const c = e.target.closest && e.target.closest('.minicard.draggable[data-key]'); if (c) drawSlotArrows(c); });
+document.addEventListener('mouseout', e => { const c = e.target.closest && e.target.closest('.minicard.draggable[data-key]'); if (c && !c.contains(e.relatedTarget)) { clearSlotArrows(); document.querySelectorAll('.uslot.pointed').forEach(x => x.classList.remove('pointed')); } });
 // An empty slot glows gold (pulsing) while you hold a bonus card that fits it.
 function markFreeSlots() {
   const cards = (me() || {}).slotCards || [];

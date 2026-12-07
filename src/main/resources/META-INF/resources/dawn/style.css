@@ -229,7 +229,9 @@ details summary { cursor: pointer; color: var(--bone-dim); font-size: .88rem; }
 .minicard.tall .mname { margin-top: auto; text-shadow: 0 1px 3px #000; }
 .minicard.tall .mby, .minicard .mtag { font-size: .6rem; color: var(--bone-dim); text-shadow: 0 1px 2px #000; }
 .minicard .mtag.go { color: var(--brass); }
-.minicard.draggable { cursor: grab; border-color: var(--research); }
+.minicard.draggable { cursor: grab; border: 2px solid #e0b03c; animation: slotGlow 2.8s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .minicard.draggable { animation: none; box-shadow: 0 0 8px 2px rgba(240,200,80,.7); } }
+.uslot.pointed { background: rgba(240,200,80,.22); box-shadow: 0 0 14px 4px rgba(255,216,102,.9); }
 .minicard.picked, .techrow.picked { outline: 2px solid var(--brass); }
 .minicard.used { opacity: .55; }
 .minicard .uout { position: absolute; top: 1px; right: 1px; padding: 0 .3rem; z-index: 2; }

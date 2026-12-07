@@ -1,5 +1,9 @@
 # Changes
 
+## v1.118.0 (combined app)
+- **Dawn of Mankind: unbuilt buildings show what a worker would make.** A building the land has room for but you haven't built yet (such as the Farm after Agriculture, or the Mine after Metalworking) is listed with "+2 food per worker" etc., technologies included, and "no slots yet: build it to put workers here".
+- **Cards that can go into a bonus slot flash gold**, like the slots do. Hover one and a gold arrow points to every slot it fits (and those slots light up).
+
 ## v1.117.0 (combined app)
 - **Dawn of Mankind: every bonus-slot card says which slots it fits.** All techs and minor wonders with a bonus slot now state it on the card, and split what is always on from what needs the slot: "Bonus slot (Hunters or Gatherers only)", "Bonus slot (Farm only)", "Bonus slot (Mine only)", "Bonus slot (Village only)", "Bonus slot (Warriors only)" or "Bonus slot (any building)". Cards whose bonus names one building (Writing and Mathematics: village workers; Iron Working: miners; Irrigation Canals: farmers; The First Farms: farm) now only fit that building. A test checks every bonus-slot card.
 
