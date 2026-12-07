@@ -1680,4 +1680,33 @@ class GameTest {
         assertThrows(GameException.class, () -> g.act(0, Map.of("type", "slot", "card", "first_mine", "building", p.buildings.get(0).id)));
         assertTrue(C.cards.get("first_mine").text.contains("Mine only"));
     }
+
+    @Test
+    void aNewPlayerCanJoinAGameThatIsGoing() {
+        Game g = game(2, 80);
+        Player a = g.players.get(0);
+        a.leader = null;
+        g.act(a.seat, Map.of("type", "endTurn"));      // one of the two is already done: the newcomer still gets a full turn
+        Player n = g.addPlayer("Late");
+        assertEquals(2, n.seat);
+        assertEquals(3, g.players.size());
+        assertFalse(n.done);
+        assertTrue(n.actions > 0);
+        assertTrue(n.population() > 0, "the starting workers");
+        assertEquals(C.rules.startResources.get(Res.FOOD), n.res.get(Res.FOOD));
+        // everyone must be done before the events come: the newcomer counts
+        g.act(g.players.get(1).seat, Map.of("type", "endTurn"));
+        assertEquals(Game.Phase.TURNS, g.phase);
+        int round = g.round;
+        g.act(n.seat, Map.of("type", "endTurn"));
+        assertTrue(g.round > round || g.phase != Game.Phase.TURNS, "the round ended with all three done");
+        g.phase = Game.Phase.EVENTS;
+        assertThrows(GameException.class, () -> g.addPlayer("Too late"), "the events are being resolved");
+    }
+
+    @Test
+    void aGameHasRoomForSixPlayersAtMost() {
+        Game g = game(6, 81);
+        assertThrows(GameException.class, () -> g.addPlayer("Seventh"));
+    }
 }

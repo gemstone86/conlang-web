@@ -1,5 +1,8 @@
 # Changes
 
+## v1.114.0 (combined app)
+- **Dawn of Mankind: you can join a game that is already going.** Use the room code on the join page as before. The newcomer starts with the normal starting resources, buildings and workers and a full turn, and the round waits for them like for everyone else. Up to 6 players in all. Joining is possible during the players' turns (and while the starting lands are chosen); if the events are being resolved at that moment, the join says to try again once the next round begins. The queue grows with the new player count at the next refill.
+
 ## v1.113.0 (combined app)
 - **Dawn of Mankind: a great wonder under construction now shows what remains** ("Remaining 3 food, 2 production") instead of "Paid x of y". The progress bar and who gave what are unchanged.
 

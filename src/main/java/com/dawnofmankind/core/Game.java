@@ -243,16 +243,7 @@ public final class Game {
             for (int i = 0; i < r.startTerritories && !worldDeck.isEmpty(); i++) realm.add(worldDeck.remove(0));
             refillLands();
         }
-        for (int i = 0; i < names.size(); i++) {
-            Player p = new Player(i, names.get(i));
-            r.startResources.forEach((k, v) -> p.res.put(k, v));
-            r.startWorkers.forEach((bid, workers) -> {
-                Building b = addBuilding(p, content.buildings.get(bid));
-                b.workers = Math.min(b.slots, workers);
-                p.idle += workers - b.workers;
-            });
-            players.add(p);
-        }
+        for (int i = 0; i < names.size(); i++) players.add(newPlayer(i, names.get(i)));
         stability = r.startStability;
         health = r.startHealth;
         for (String id : content.crisisCards) crisisPile.add(inst(content.cards.get(id)));
@@ -276,6 +267,43 @@ public final class Game {
             return;
         }
         beginGame();
+    }
+
+    /** A player with the starting resources, buildings and workers. */
+    private Player newPlayer(int seat, String name) {
+        Content.Rules r = content.rules;
+        Player p = new Player(seat, name);
+        r.startResources.forEach((k, v) -> p.res.put(k, v));
+        r.startWorkers.forEach((bid, workers) -> {
+            Building b = addBuilding(p, content.buildings.get(bid));
+            b.workers = Math.min(b.slots, workers);
+            p.idle += workers - b.workers;
+        });
+        return p;
+    }
+
+    /**
+     * A new player joins a game that is already going, with the starting resources, buildings and workers, at the
+     * start of the table's turns (or while the lands are chosen). While the events are being resolved there is no room
+     * for a newcomer: they can join once the next round begins.
+     */
+    public Player addPlayer(String name) {
+        if (result != null) throw new GameException("The game is over.");
+        if (players.size() >= 6) throw new GameException("This game is full (6 players).");
+        if (phase != Phase.TURNS && phase != Phase.SETUP) throw new GameException("The events are being resolved. Try again in a moment, when the next round begins.");
+        Player p = newPlayer(players.size(), name);
+        players.add(p);
+        if (phase == Phase.SETUP) {
+            List<Territory> offer = new ArrayList<>();
+            for (int i = 0; i < 2 && !worldDeck.isEmpty(); i++) offer.add(worldDeck.remove(0));
+            setupOffers.put(p.seat, offer);
+        } else {
+            p.actions = Math.max(1, content.rules.actionsPerTurn + mods(p).actionsPerTurn);
+            p.turnSeq++;
+        }
+        log(name + " joins the game" + (phase == Phase.SETUP ? "." : " in round " + round + ", with a fresh start: the starting resources, buildings and workers."));
+        version++;
+        return p;
     }
 
     private void beginGame() {
