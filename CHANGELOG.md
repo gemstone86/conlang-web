@@ -1,5 +1,9 @@
 # Changes
 
+## v1.125.0 (combined app)
+- **Dawn of Mankind: the Expand button is always next to a building you own.** When it can't be used (no room on your land, made obsolete, or needing a technology to unlock it) it stays there greyed out with the reason on hover.
+- **Hover "Train 1 troop" to see the military strength it gives** (your strength now and after, with Bronze Working, leaders and similar bonuses counted).
+
 ## v1.124.0 (combined app)
 - **Dawn of Mankind: a red arrow for slots that are taken.** When you hover a card that can go into a bonus slot, the arrow is still gold for free slots it fits, and now also red, to slots of a fitting kind that already hold another card (it can't go in until that one is taken out).
 

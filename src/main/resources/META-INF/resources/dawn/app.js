@@ -768,7 +768,7 @@ function renderCiv() {
       <button class="tiny" ${act && b.workers > 0 ? '' : 'disabled'} data-move-out="${b.id}" title="Make a worker idle (1 action)">− worker</button>`;
     const bd = b.id != null ? (s.buildable || []).find(x => x.id === b.type) : null;
     const expand = bd ? (() => { const full = bd.capacity != null && bd.slots >= bd.capacity, add = bd.capacity != null ? Math.min(bd.slotsAdded, bd.capacity - bd.slots) : bd.slotsAdded;
-      return `<button class="tiny" ${act && !full && affordable(bd.cost) ? '' : 'disabled'} data-build="${bd.id}" title="${full ? 'No room on your land: settle more territory' : 'Add worker slots (+' + add + '); each level costs 1 more production'}">${full ? 'Expand: no room' : `Expand (+${add}) — ${resList(bd.cost)}`}</button>`; })() : '';
+      return `<button class="tiny" ${act && !full && affordable(bd.cost) ? '' : 'disabled'} data-build="${bd.id}" title="${full ? 'No room on your land: settle more territory' : 'Add worker slots (+' + add + '); each level costs 1 more production'}">${full ? 'Expand: no room' : `Expand (+${add}) — ${resList(bd.cost)}`}</button>`; })() : (b.id != null ? `<button class="tiny" disabled title="Can\'t be expanded now: a technology has made it obsolete, or a technology must unlock it first">Expand: unavailable</button>` : '');
     return `<div class="bld"><span class="bname">${esc(b.name)}${b.level > 1 ? ` <span class="chip">level ${b.level}</span>` : ''}</span>${expand}
       <span class="slots">${dots}</span>${controls}
       ${b.unbuilt ? `<span class="makes muted" title="What each worker here would make every round, once you build it">${eachText(b)}</span>` : ''}
@@ -807,7 +807,7 @@ function renderCiv() {
     <div class="row">${build}</div>
     <div class="row">
       <button ${act && affordable(s.rules.growthCost) ? '' : 'disabled'} data-grow>Grow +1 Population — ${resList(s.rules.growthCost)}</button>
-      <button ${(act || (p.freeRecruit && myTurn())) && affordable(s.rules.recruitCost) ? '' : 'disabled'} data-recruit title="${p.freeRecruit ? 'Your leader trains the first troop each round without an action; it is used first' : ''}">Train 1 troop${p.freeRecruit ? ' (free: no action)' : ''} — ${resList(s.rules.recruitCost)}</button>
+      <button ${(act || (p.freeRecruit && myTurn())) && affordable(s.rules.recruitCost) ? '' : 'disabled'} data-recruit title="${(p.freeRecruit ? 'Your leader trains the first troop each round without an action; it is used first. ' : '') + 'One more troop adds ' + (p.troopGain ?? 1) + ' military strength (now ' + p.strength + ' → ' + (p.strength + (p.troopGain ?? 1)) + ')'}">Train 1 troop${p.freeRecruit ? ' (free: no action)' : ''} — ${resList(s.rules.recruitCost)}</button>
       ${state.phase === 'turns' && me().done
         ? '<button class="primary" data-resume title="You can keep playing your turn until the next round begins (until everyone is done)">Stop being done — keep playing</button>'
         : `<button class="primary" ${myTurn() ? '' : 'disabled'} data-end>Done for the round</button>`}

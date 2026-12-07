@@ -188,6 +188,7 @@ public final class View {
             pm.put("committed", p.committed);
             pm.put("raidDefense", m.raidDefense);
             pm.put("strength", g.fighting(p, p.army));
+            pm.put("troopGain", g.fighting(p, p.army + 1) - g.fighting(p, p.army));      // what one more troop adds
             pm.put("handSize", p.hand.size());
             pm.put("handLimit", g.handLimit(p));
             pm.put("giveCards", m.giveCards);

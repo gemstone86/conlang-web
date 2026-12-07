@@ -1684,6 +1684,15 @@ class GameTest {
     }
 
     @Test
+    void theViewSaysHowMuchStrengthOneMoreTroopGives() {
+        Game g = game(2, 81);
+        Player a = g.players.get(0);
+        Map<String, Object> me = (Map<String, Object>) ((java.util.List<?>) View.of(g, 0).get("players")).get(0);
+        assertEquals(g.fighting(a, a.army + 1) - g.fighting(a, a.army), me.get("troopGain"));
+        assertTrue((Integer) me.get("troopGain") >= 1);
+    }
+
+    @Test
     void aNewPlayerCanJoinAGameThatIsGoing() {
         Game g = game(2, 80);
         Player a = g.players.get(0);
