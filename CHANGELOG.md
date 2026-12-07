@@ -1,5 +1,8 @@
 # Changes
 
+## v1.110.0 (combined app)
+- **Dawn of Mankind: every event card is worded the same way.** All 67 event cards (raids, invasions, losses, gains, era ends, crises, land finds) now start "When this event happens, ..." and use the same phrases: "a raid strikes", "an invasion strikes", "a crisis begins that lasts N rounds", "the era ends (good/bad/neutral)", "Stability drops by N". Great Work now reads: "When this event happens, choose one resource: 6 of it go into the great wonder nearest completion that needs it, and excess resources are lost. If no Great Wonder is being built, each player gets +1 production instead and the card goes back into the future events deck."
+
 ## v1.109.0 (combined app)
 - **Root and Rune: the Check tab says more** (from a review of the Elven languages).
   - **Sound changes that change nothing now say why**: no word exists yet at that year, no word has that sound ("No word has m before -3000"), words had it but an earlier change took it away (and which), the pattern matches but gives the same text, or the sounds exist but never in the surroundings the pattern asks for.
