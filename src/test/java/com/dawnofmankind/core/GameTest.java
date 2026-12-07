@@ -1709,4 +1709,22 @@ class GameTest {
         Game g = game(6, 81);
         assertThrows(GameException.class, () -> g.addPlayer("Seventh"));
     }
+
+    @Test
+    void theFirstMineLetsYouBuildOneMineBeforeMetalworking() {
+        Game g = game(1, 82);
+        Player p = g.players.get(0);
+        p.leader = null;
+        p.res.put(Res.PRODUCTION, 50);
+        p.actions = 9;
+        assertThrows(GameException.class, () -> g.act(0, Map.of("type", "build", "building", "mine")), "locked until Metalworking");
+        p.minorWonders.add(C.cards.get("first_mine"));
+        g.act(0, Map.of("type", "build", "building", "mine"));
+        assertEquals(1, p.ofType("mine").level());
+        assertThrows(GameException.class, () -> g.act(0, Map.of("type", "build", "building", "mine")), "no more than the one");
+        // the card goes into that mine
+        g.act(0, Map.of("type", "slot", "card", "first_mine", "building", p.ofType("mine").id));
+        // and nobody else got the mine unlocked
+        assertFalse(g.canBuild(C.buildings.get("mine")));
+    }
 }

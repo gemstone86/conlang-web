@@ -45,7 +45,7 @@ public final class Effects {
             "wonderGift", "threat", "enemyCard", "invadeIfStronger", "raidAll", "invasion", "healthTest", "trade");
     static final Set<String> LASTING = Set.of("income", "perWorker", "handLimit", "actionsPerTurn", "raidDefense",
             "mitigate", "buildDiscount", "sharedPool", "victoryPoints", "invasionDefense", "faceUpLands", "settleDiscount", "freeSettlers", "strengthPerTwoTroops", "giveCards", "freeRecruit", "strengthBonus", "ownStrengthPerTwoTroops", "maxSlots", "buildCost", "wonderGrowth", "eventUnder", "actionsToHand",
-            "growthDiscount", "wonderDouble", "incomePerTerritory", "noEnemy", "halveEnemy", "healthMod", "troopStrength", "recruitExtra", "troopUpkeep", "freeTech", "buildingDiscount", "halveWonderUpkeep", "unlockBuilding", "retireBuilding", "invasionStrength", "settlerCost", "raidDraw", "idleIncome", "eraDeckAdd");
+            "growthDiscount", "wonderDouble", "incomePerTerritory", "noEnemy", "halveEnemy", "healthMod", "troopStrength", "recruitExtra", "troopUpkeep", "freeTech", "buildingDiscount", "halveWonderUpkeep", "unlockBuilding", "unlockBuildingOnce", "retireBuilding", "invasionStrength", "settlerCost", "raidDraw", "idleIncome", "eraDeckAdd");
     static final Set<String> RESPONSE = Set.of("defense", "halve", "cancel", "healthBonus");
 
     static String key(Map<String, Object> e) {
@@ -97,6 +97,8 @@ public final class Effects {
         public boolean halveWonderUpkeep;
         /** Buildings a tech makes available (Markets). */
         public final Set<String> unlocked = new HashSet<>();
+        /** Buildings this player alone may build once, at level 1, before the tech unlocks them for everyone (The First Farms, The First Mine). */
+        public final Set<String> unlockedOnce = new HashSet<>();
         /** Buildings nobody may build or expand any more (the gatherers once Agriculture is known). */
         public final Set<String> retired = new HashSet<>();
 
@@ -154,6 +156,7 @@ public final class Effects {
                 }
                 case "halveWonderUpkeep" -> halveWonderUpkeep = true;
                 case "unlockBuilding" -> unlocked.add(String.valueOf(v));
+                case "unlockBuildingOnce" -> unlockedOnce.add(String.valueOf(v));
                 case "retireBuilding" -> retired.add(String.valueOf(v));
                 case "settleDiscount" -> Res.parse(v).forEach((r, n) -> settleDiscount.merge(r, n, Integer::sum));
                 case "victoryPoints" -> victoryPoints += Y.toInt(v);

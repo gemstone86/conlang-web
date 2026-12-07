@@ -1103,6 +1103,12 @@ public final class Game {
         return v;
     }
 
+    /** Whether {@code p} may build the building now: as for everyone, or once at level 1 through a minor wonder (The First Mine gives the Mine, The First Farms the Farm). */
+    public boolean canBuild(Player p, BuildingDef b) {
+        if (canBuild(b)) return true;
+        return b.buildable && b.locked && !civMods().retired.contains(b.id) && mods(p).unlockedOnce.contains(b.id) && p.ofType(b.id) == null;
+    }
+
     /** Whether a building may be built now: locked ones (the market) wait for the tech that unlocks them. */
     public boolean canBuild(BuildingDef b) {
         return b.buildable && (!b.locked || civMods().unlocked.contains(b.id)) && !civMods().retired.contains(b.id);
@@ -1112,7 +1118,11 @@ public final class Game {
         String id = Y.s(a, "building", "");
         BuildingDef b = content.buildings.get(id);
         if (b == null || !b.buildable) throw new GameException("You can't build that.");
-        if (!canBuild(b)) throw new GameException(civMods().retired.contains(b.id) ? "No more " + b.name.toLowerCase() + "s can be built: a technology has made them obsolete." : "The " + b.name + " isn't available yet: a technology must unlock it first.");
+        if (!canBuild(p, b)) {
+            if (b.locked && !canBuild(b) && mods(p).unlockedOnce.contains(b.id) && p.ofType(b.id) != null)
+                throw new GameException("Your minor wonder gave you one " + b.name + " but no more: a technology must unlock it first to expand it.");
+            throw new GameException(civMods().retired.contains(b.id) ? "No more " + b.name.toLowerCase() + "s can be built: a technology has made them obsolete." : "The " + b.name + " isn't available yet: a technology must unlock it first.");
+        }
         Building existing = p.ofType(b.id);
         int cap = capacity(p, b.id);
         if ((existing == null ? 0 : existing.slots) >= cap) {

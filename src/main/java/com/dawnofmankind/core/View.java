@@ -274,7 +274,7 @@ public final class View {
             Player me = g.players.get(seat);
             List<Object> build = new ArrayList<>();
             for (BuildingDef b : g.content.buildings.values()) {
-                if (!g.canBuild(b)) continue;
+                if (!g.canBuild(me, b)) continue;
                 Map<String, Object> bm = new LinkedHashMap<>();
                 bm.put("id", b.id);
                 bm.put("name", b.name);
