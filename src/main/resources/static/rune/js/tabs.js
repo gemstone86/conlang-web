@@ -17,7 +17,9 @@ async function renderPanel() {
   let h = `<h2>${esc(l.name)} <span class="badge">${LEVELS[l.level]}</span>${l.is_public ? ' <span class="badge public">public</span>' : ''}${l.owner_name && l.level < 3 ? ` <span class="small muted">by ${esc(l.owner_name)}</span>` : ''}</h2>
   ${publishRow(l)}
   <div class="row">${canEdit() ? '<button data-act="undo">↶ Undo</button><button data-act="redo">↷ Redo</button>' : ''}
-  <a href="/rune/api/languages/${l.id}/export.xlsx"><button>Export Excel</button></a></div><div class="tabs">` +
+  <button data-act="copyLink" title="Copy a link that opens this language (people need access to it: it is public, or shared with them)">🔗 Copy link</button>
+  <a href="/rune/api/languages/${l.id}/export.xlsx"><button>Export Excel</button></a>
+  <a href="/rune/api/languages/${l.id}/export.json" title="All the words of the language as a JSON file"><button>Export JSON</button></a></div><div class="tabs">` +
     TABS.filter(t => (isOwner() || !['share', 'settings'].includes(t[0])) && (S.me || !['changes', 'log'].includes(t[0])) && (canEdit() || !['bulk', 'compound'].includes(t[0]))).map(t => `<button data-act="tab" data-t="${t[0]}" class="${S.tab === t[0] ? 'on' : ''}">${t[1]}</button>`).join('') +
     '</div><div id="tabbody">Loading…</div>';
   $('#panelbody').innerHTML = h;
@@ -49,14 +51,14 @@ const TAB = {
     let h = '';
     if (canSuggest()) h += `<div class="card"><div class="row">
       <input id="w_gloss" placeholder="gloss" size="14"><input id="w_pos" placeholder="type" size="8"><input id="w_build" placeholder="build" size="8">
-      <input id="w_form" placeholder="form" size="14" class="form"><input id="w_ref" list="w_refs" placeholder="refers to which word?" size="22" hidden><datalist id="w_refs">${S.words.filter(x => !x.ref_to).map(x => `<option value="${esc(x.gloss)} #${x.id}">${esc(x.form)}</option>`).join('')}</datalist><label style="display:inline;margin:0" title="The word has no form of its own: it shows the forms of another word"><input type="checkbox" id="w_isref" data-isref="1"> reference to another word</label>
+      <input id="w_form" placeholder="form" size="14" class="form"><input id="w_ref" list="w_refs" placeholder="refers to which word?" size="22" hidden><datalist id="w_refs"></datalist><label style="display:inline;margin:0" title="The word has no form of its own: it shows the forms of another word"><input type="checkbox" id="w_isref" data-isref="1"> reference to another word</label>
       <label style="display:inline;margin:0" title="Take the word from another language, as it sounded there in the year you give"><input type="checkbox" id="w_isloan" data-isloan="1"> borrow</label>
       <select id="w_loanlang" data-loanlang="1" hidden><option value="">from which language?</option>${loanLangs().map(l => `<option value="${l.id}">${esc(l.name)}</option>`).join('')}</select><input id="w_loanword" list="w_loanwords" placeholder="search by meaning or form" size="28" hidden><datalist id="w_loanwords"></datalist><input id="w_year" placeholder="year" size="6" type="number">
-      <input id="w_notes" placeholder="notes" size="20"><input id="w_id" type="hidden">
+      <input id="w_romanization" placeholder="romanization" size="14" title="The word in the Latin alphabet; the sound changes still work on the form"><input id="w_notes" placeholder="notes" size="20"><input id="w_tags" list="tag_list" placeholder="tags" size="14" title="Comma-separated tags"><input id="w_id" type="hidden">
       <button class="primary" data-act="saveWord" id="w_btn">Add word</button></div>
-      <div class="row"><button data-act="suggestRoots">Suggest new roots</button> <input id="sg_n" type="number" value="10" min="1" max="40" size="3" title="how many">
+      <div class="row"><button data-act="suggestRoots">Suggest new roots</button> <input id="sg_n" type="number" value="10" min="1" max="40" size="3" title="how many"> <input id="sg_year" type="number" placeholder="year" size="6" data-sgyear="1" title="Suggest roots for this year: the syllable shape in force then is used (empty: the latest shape)">
         <select id="sg_syl"><option value="1-1">1 syllable</option><option value="2-2" selected>2 syllables</option><option value="2-3">2-3 syllables</option><option value="3-4">3-4 syllables</option></select>
-        <span class="muted small">New forms that sound like this language and are not close to any existing word. Click one to use it.</span></div><div id="sg_out" class="row"></div>
+        <span class="muted small">New forms that sound like this language and are not close to any existing word. Click one to use it.</span></div><div class="row"><span id="sg_shape" class="small muted"></span></div><div id="sg_out" class="row"></div>
       <div class="muted small">Words get their forms from the rules on the Word forms tab (only irregular forms are stored). Click a word to see and edit all its forms.</div></div>`;
     const fromWhere = {};
     S.words.filter(w => w.inherited).forEach(w => { fromWhere[w.origin_lang] = (fromWhere[w.origin_lang] || 0) + 1; });
@@ -67,9 +69,10 @@ const TAB = {
       <button data-act="toggleProblems" id="probbtn"></button>
       <label style="display:inline;margin:0"><input type="checkbox" data-inh="1" ${S.showInherited === false ? '' : 'checked'}> Show inherited words</label>
       <label style="display:inline;margin:0 0 0 10px">Per page</label> <select data-psize="1">${[25, 50, 100, 250].map(n => `<option ${n === S.pageSize ? 'selected' : ''}>${n}</option>`).join('')}</select>
+      <details class="colpick"><summary title="Choose which columns of the table are shown (only on this computer)">Columns</summary><div class="small">${DICT_COLS.map(([n, name]) => n === 2 ? '' : `<label style="display:inline;margin:0 .6rem 0 0"><input type="checkbox" data-col="${n}" ${hiddenCols().has(n) ? '' : 'checked'}> ${name}</label>`).join('')}</div></details>
       <span class="pager"></span></div>
-    <table id="wt"><thead><tr><th>ID</th><th>Gloss</th><th>Type</th><th>Build</th><th>Year</th><th>Form</th><th>Definite</th><th>Len</th><th>IPA</th><th>Also in</th><th>Latest per branch</th><th></th></tr>
-      <tr class="filters">${['id', 'gloss', 'pos', 'build', 'year', 'form'].map(k => `<th><input data-wf="${k}" value="${esc((S.wf || {})[k] || '')}" placeholder="${k === 'year' ? 'year, a..b, <a, >a' : k === 'id' ? 'id' : 'filter'}" style="width:100%;min-width:${k === 'id' ? 3 : 6}rem"></th>`).join('')}<th colspan="6"><button data-act="clearFilters" class="small">Clear filters</button></th></tr></thead><tbody id="wbody"></tbody></table>
+    <table id="wt" class="${hideClasses()}"><thead><tr><th>ID</th><th>Gloss</th><th>Type</th><th>Build</th><th>Year</th><th>Form</th><th>Romanization</th><th>Definite</th><th>Len</th><th>IPA</th><th>Also in</th><th>Latest per branch</th><th></th></tr>
+      <tr class="filters">${['id', 'gloss', 'pos', 'build', 'year', 'form', 'romanization'].map(k => `<th><input data-wf="${k}" value="${esc((S.wf || {})[k] || '')}" placeholder="${k === 'year' ? 'year, a..b, <a, >a' : k === 'id' ? 'id' : 'filter'}" style="width:100%;min-width:${k === 'id' ? 3 : 6}rem"></th>`).join('')}<th colspan="6"><input data-wf="tag" list="tag_list" value="${esc((S.wf || {}).tag || '')}" placeholder="tag filter" size="12" title="Only words with these tags (comma-separated)"> <button data-act="clearFilters" class="small">Clear filters</button><datalist id="tag_list">${wordTagList().map(t => `<option value="${esc(t)}">`).join('')}</datalist></th></tr></thead><tbody id="wbody"></tbody></table>
     <div class="row"><span class="pager"></span></div>`;
     return h;
   },
@@ -118,7 +121,10 @@ const TAB = {
       <p class="muted small">Leave empty and the language is spelled as it sounds. With years here, the spelling lags behind: a word is spelled the way it sounded at the latest reform (or when it was coined, if that was later), until the next reform catches up with the pronunciation. The dictionary then shows the spelling under a word's form when it differs, and the word window lists the spelling after each reform.</p></div>
       <div class="card"><div class="row"><strong>Syllable shape</strong>
       ${isOwner() ? `<input id="gr_shape" value="${esc(S.lang.syllable_shape || '')}" placeholder="e.g. (V)C(C)V(C)" size="20" class="form"><button data-act="saveShape">Save</button>` : `<span class="form">${esc(S.lang.syllable_shape || 'not set')}</span>`}</div>
-      <p class="muted small">C = consonant, V = vowel, brackets = optional. A leading (V) is an optional vowel at the start of a word only. sh, ch, gh, ng and diphthongs (ai, ou) count as one sound. "Suggest new roots" only proposes forms of this shape, and a language without its own shape uses its parent's.</p></div>`;
+      <p class="muted small">C = consonant, V = vowel, brackets = optional. A leading (V) is an optional vowel at the start of a word only. sh, ch, gh, ng and diphthongs (ai, ou) count as one sound. "Suggest new roots" only proposes forms of this shape, and a language without its own shape uses its parent's.</p>
+      <div class="row"><strong>Other shapes by year</strong></div>
+      ${isOwner() ? `<textarea id="gr_shapeyears" rows="3" placeholder="one per line, e.g.&#10;500: CV(C)&#10;1200: (C)V(C)(C)" class="form">${esc(S.lang.syllable_years || '')}</textarea><button data-act="saveShape">Save</button>` : `<pre class="form small">${esc(S.lang.syllable_years || 'none')}</pre>`}
+      <p class="muted small">A shape from a year is in force from that year until the next one; the shape above is the one from the start. A word must fit the shape in force in the year it was coined (the nearest one in time); a word that does not is marked as a problem in the dictionary.</p></div>`;
     if (canSuggest()) h += `<div class="card"><div class="row"><select id="gr_cat" data-grcat="1">${cats.map(c => `<option>${esc(c)}</option>`).join('')}</select>
       <input id="gr_name" placeholder="name" size="26"><input id="gr_year" type="number" placeholder="from year" size="8"><input id="gr_id" type="hidden"></div>
       <div class="row">${[1, 2, 3, 4, 5, 6].map(k => `<input id="gr_c${k}" placeholder="column ${k}" size="22">`).join('')}</div>
@@ -143,7 +149,7 @@ const TAB = {
     let h = `<p class="muted small">A form rule says: words of these types get this prefix or suffix, and the result is a form of the word (definite, plural, past ...).
       Every form then goes through the sound changes by itself, as a whole. If a label has several rules (for example two plural prefixes), the first one whose condition fits the word is used.
       New words get their forms automatically.<br><strong>Linking the affix to a dictionary word</strong> (for example the word "definite" = tou) makes each form use that word as it was in the year the form begins:
-      if a sound change turns tou into toe in year 300, words from then on get -toe, while older words change through the same sound change. <br><strong>Regular forms are not stored</strong>: they are worked out from the rules when shown (marked <em>by rule</em> in the word window). A form is stored when it is
+      if a sound change turns tou into toe in year 300, words from then on get -toe, while older words change through the same sound change. <br><strong>First remove from the end of the word</strong> (optional, a pattern like a sound change's) takes the old ending off the word before the ending is added: a form built on <em>ēþmijaną</em> + <em>-ida</em> becomes <em>ēþmijida</em> with <code>(aną|ą)$</code>, not <em>ēþmijanąida</em> whose old ending the sound changes could no longer reach. <br><strong>Regular forms are not stored</strong>: they are worked out from the rules when shown (marked <em>by rule</em> in the word window). A form is stored when it is
       <strong>irregular</strong>: made or changed by hand, or when a sound change has made it something else than its word plus its ending, each going through the sound changes on its own
       (im + tou: <em>imtou</em> becomes <em>imbou</em> by "t &gt; b between m and a vowel", while <em>akatou</em> stays regular). In the word window an irregular form can be <em>levelled out</em> from a year: it becomes regular again then.
       ${isOwner() ? '<button data-act="storeIrregular" title="Goes through every word: stores the forms the sound changes have made irregular, and takes away stored forms that are just what the rules give. Forms made by hand are left alone.">Store irregular forms</button>' : ''}</p>`;
@@ -156,21 +162,24 @@ const TAB = {
       <div class="row"><label style="display:inline;margin:0" title="A derivation: the result is a different word (seal → to seal) with its own type and endings. It isn't stored on every word; sentences build it, and you can save it as a word"><input type="checkbox" id="fr_derive" data-frderive="1"> Makes a new word of another type</label>
         <span id="fr_derivebox" hidden><input id="fr_newpos" list="fr_poslist" placeholder="new type, e.g. verb" size="16"><datalist id="fr_poslist">${[...new Set(S.wordnames.map(w => w.pos).concat(rules.map(r => r.pos), rules.map(r => r.new_pos)).filter(Boolean).flatMap(p => String(p).split(',')).map(p => p.trim()).filter(Boolean))].map(p => `<option value="${esc(p)}">`).join('')}</datalist>
         <input id="fr_newgloss" placeholder="meaning, e.g. to {gloss}" size="22" title="{gloss} is the old word's meaning"></span></div>
+      <div class="row"><input id="fr_strip" placeholder="first remove from the end of the word (regex, optional; e.g. (aną|ą|az)$)" size="52" class="form" title="The old ending of the word that its sound changes would take off, but cannot once the ending stands behind it: take it off the word before the ending is added (from the start of the word for a prefix). Written as a sound change's pattern; only a match at the edge counts."></div>
       <div class="row"><input id="fr_cond" placeholder="only if the word matches (regex, optional; e.g. ^a  or  {V}$)" size="44" class="form">
       <label style="display:inline;margin:0"><input type="checkbox" id="fr_hiatus"> drop the first vowel when two vowels meet</label>
       <input id="fr_year" type="number" placeholder="from year" size="8" data-yearcheck="rule"><span id="fr_warn" class="gap small"></span><input id="fr_ord" type="number" placeholder="order" size="5" value="0"><input id="fr_id" type="hidden"></div>
       <div class="row"><button class="primary" data-act="saveFormRule" id="fr_btn">Add form rule</button><button data-act="cancelFormRule" id="fr_cancel" hidden>Cancel edit</button></div></div>`;
     if (isOwner()) h += '<div class="row"><button data-act="genForms">Add missing forms to all existing words</button></div>';
-    h += '<table><tr><th>Form</th><th>Applies to</th><th>Affix</th><th>Condition</th><th>Vowel clash</th><th>From</th><th>Order</th><th></th></tr>';
+    h += '<table><tr><th>Form</th><th>Applies to</th><th>Affix</th><th>Condition / removes</th><th>Vowel clash</th><th>From</th><th>Order</th><th></th></tr>';
     const order = []; for (const r of rules) { const g = r.grp || ''; if (!order.includes(g)) order.push(g); }
     order.sort((x, y) => (x === '') - (y === ''));
-    const rowOf = r => `<tr><td><strong>${esc(r.label)}</strong>${r.new_pos ? `<div class="small"><span class="badge" title="Derivation: makes a new word">→ ${esc(r.new_pos)}</span> ${esc((r.new_gloss || '{gloss}'))}</div>` : ''}</td><td>${esc(r.pos) || 'all types'}</td><td class="form">${r.affix_word_id ? `⛓ <span class="small">${esc(r.affix_gloss ?? '(deleted word)')}</span> ${r.affix_form ? esc(r.placement === 'prefix' ? r.affix_form + '-' : '-' + r.affix_form) : ''}` : (r.placement === 'prefix' ? esc(r.affix) + '-' : '-' + esc(r.affix))}</td>
-      <td class="form">${esc(r.cond_re)}</td><td>${r.hiatus ? 'drop first vowel' : ''}</td><td>${r.year ?? ''}</td><td>${r.ord}</td>
+    const rowOf = (r, i, n) => `<tr><td>${canEdit() && n > 1 ? `<span class="movers"><button class="arrow" data-act="moveFormRule" data-id="${r.id}" data-dir="up" title="Show this rule one place higher in its group (display only)" ${i === 0 ? 'disabled' : ''}>▲</button><button class="arrow" data-act="moveFormRule" data-id="${r.id}" data-dir="down" title="Show this rule one place lower in its group (display only)" ${i === n - 1 ? 'disabled' : ''}>▼</button></span> ` : ''}<strong>${esc(r.label)}</strong>${r.new_pos ? `<div class="small"><span class="badge" title="Derivation: makes a new word">→ ${esc(r.new_pos)}</span> ${esc((r.new_gloss || '{gloss}'))}</div>` : ''}</td><td>${esc(r.pos) || 'all types'}</td><td class="form">${r.affix_word_id ? `⛓ <span class="small">${esc(r.affix_gloss ?? '(deleted word)')}</span> ${r.affix_form ? esc(r.placement === 'prefix' ? r.affix_form + '-' : '-' + r.affix_form) : ''}` : (r.placement === 'prefix' ? esc(r.affix) + '-' : '-' + esc(r.affix))}</td>
+      <td class="form">${esc(r.cond_re)}${r.strip_re ? `<div class="small" title="Taken off the end of the word before the ending is added"><span class="badge">remove</span> <span class="form">${esc(r.strip_re)}</span></div>` : ''}</td><td>${r.hiatus ? 'drop first vowel' : ''}</td><td>${r.year ?? ''}</td><td>${r.ord}</td>
       <td>${canSuggest() ? `<button data-act="editFormRule" data-id="${r.id}">Edit</button> <button class="danger" data-act="delFormRule" data-id="${r.id}">✕</button>` : ''}
       ${isOwner() && !r.new_pos ? `<button data-act="rebuildForm" data-l="${esc(r.label)}" title="Recompute this form for every word (overwrites hand edits)">Rebuild all</button>` : ''}</td></tr>`;
     for (const g of order) {
       if (order.length > 1 || g) h += `<tr class="grouprow"><th colspan="8">${g ? esc(g) : 'Ungrouped'} ${isOwner() ? `<button data-act="rebuildGroup" data-g="${esc(g)}" title="Recompute every form in this group for every word (overwrites hand edits)">Rebuild group</button>` : ''}</th></tr>`;
-      for (const r of rules.filter(x => (x.grp || '') === g)) h += rowOf(r);
+      // inside a group the rules are shown in the order set with the arrows (only how they are shown; the rules' own order, which decides which one is used, is not touched)
+      const inGroup = rules.filter(x => (x.grp || '') === g).sort(showOrder);
+      inGroup.forEach((r, i) => { h += rowOf(r, i, inGroup.length); });
     }
     return h + '</table>';
   },
@@ -187,6 +196,7 @@ const TAB = {
     let h = `<div class="row"><label style="margin:0">Show inventory as of year</label><input type="number" id="s_year" data-soundyear="1" value="${yr ?? ''}" placeholder="now" size="8">
       <span class="muted small">Blank = sounds currently in the language. Give a sound a "from" / "until" year to make the table change over time.</span></div>
       <h3>Consonants</h3>${grid('consonant')}<h3>Vowels</h3>${grid('vowel')}`;
+    if (!ph.length && canEdit()) h += '<div class="card pending"><p>The sound table is empty, so the sound checks can\'t run. <button class="primary" data-act="autoSoundsQuick">Fill it in from the words</button> (you can adjust it afterwards).</p></div>';
     h += `<h3>Build from the word list</h3><div class="card"><p class="muted small">Reads the forms of this language's words at every year one of its own sound changes starts, and lists the sounds they use. Letters you have already placed in the table above keep their place; digraphs (sh, ch, th, ng) and diphthongs (ai, ou) count as one sound.</p>
       <div class="row"><label style="margin:0">Up to year</label><input type="number" id="as_to" value="${S.autoTo ?? 900}" size="6"><button data-act="autoSoundsLoad">Build table</button></div><div id="as_out"></div></div>`;
     if (canSuggest()) h += `<h3>Add / edit a sound</h3><div class="card"><div class="row"><input id="ph_symbol" placeholder="symbol" size="6" class="form">
@@ -219,7 +229,7 @@ const TAB = {
     const filled = r.entries.filter(e => e.word);
     let h = `<div class="card"><p class="muted small">Meanings ${esc(S.lang.name)} has no word for yet. Mark them here as a to-do list;
       <strong>Coin word</strong> opens the dictionary with the meaning filled in. An entry is ticked off once the language has a word
-      for it (its own or inherited). Below the list are the meanings your saved sentences need but can't find.</p>`;
+      for it (its own or inherited). Below the list are the meanings your saved sentences and texts need but can't find.</p>`;
     if (canEdit()) h += `<div class="row"><input id="m_gloss" placeholder="meaning, e.g. to forgive" size="24"><input id="m_pos" placeholder="type" size="8">
       <input id="m_notes" placeholder="note (optional)" size="30"><button class="primary" data-act="missAdd">Mark as missing</button></div>
       <details><summary class="small">Add several at once</summary>
@@ -242,6 +252,13 @@ const TAB = {
         <td class="small">${g.sentences.map(x => esc(x.translation || x.source)).join('<br>')}</td>
         <td>${canEdit() ? `<button class="primary" data-act="missCoin" data-g="${esc(g.meaning)}" data-p="">Coin word</button> <button data-act="missRoot" data-g="${esc(g.meaning)}" data-p="" title="Root forms that sound like the language; click one to add it as the word">Suggest root</button> <button data-act="missMark" data-g="${esc(g.meaning)}">Mark as missing</button>` : ''}</td></tr>`).join('') + '</table>'
       : '<p class="muted">Every word in the saved sentences is in the dictionary.</p>';
+    const texts = r.fromTexts || [];
+    h += `<h3>Needed by texts (${texts.length})</h3>`;
+    h += texts.length ? `<table><tr><th>Meaning</th><th>Why</th><th>Used in</th><th></th></tr>` +
+      texts.map(g => `<tr><td><strong>${esc(g.meaning)}</strong></td><td class="small muted">${esc(g.reason)}</td>
+        <td class="small">${g.texts.map(x => esc(x.title) + ': ' + esc(x.line) + (x.years && x.years.length ? ' <span class="muted">(' + x.years.join(', ') + ')</span>' : '')).join('<br>')}</td>
+        <td>${canEdit() ? `<button class="primary" data-act="missCoin" data-g="${esc(g.meaning)}" data-p="">Coin word</button> <button data-act="missRoot" data-g="${esc(g.meaning)}" data-p="" title="Root forms that sound like the language; click one to add it as the word">Suggest root</button> <button data-act="missMark" data-g="${esc(g.meaning)}">Mark as missing</button>` : ''}</td></tr>`).join('') + '</table>'
+      : '<p class="muted">Every word in the texts is in the dictionary.</p>';
     return h;
   },
   async sentences() {
@@ -278,7 +295,8 @@ const TAB = {
   },
   async bulk() {
     if (!canEdit()) return '<p class="muted">Editors only.</p>';
-    return excelImportCard() + `<p class="muted small">One word per line: <code>gloss;type;form;year;notes</code> (tab-separated also works). Nothing is added if any line has an error.</p>
+    return excelImportCard() + `<p class="muted small">One word per line: <code>gloss;type;form;year;notes;tags;romanization</code> (tab-separated also works; tags and romanization are optional, tags comma-separated). Nothing is added if any line has an error.</p>
+    <div class="row"><input id="b_tags" list="tag_list" placeholder="tag for all these words (optional)" size="34" title="Every word added gets this tag, besides any tags on its own line. Several tags: separate with commas."><datalist id="tag_list">${wordTagList().map(t => `<option value="${esc(t)}">`).join('')}</datalist></div>
     <textarea id="b_text" rows="12"></textarea><div class="row"><label style="display:inline;margin:0"><input type="checkbox" id="b_skip"> skip words that already exist here (same gloss)</label></div><div class="row"><button data-act="bulkCheck">Check only</button><button class="primary" data-act="bulkGo">Add all</button></div><div id="b_out"></div>`;
   },
   async changes() {
@@ -301,10 +319,12 @@ const TAB = {
   },
   async share() {
     const l = S.lang;
-    const [a, b] = await Promise.all([api('GET', '/rune/api/shares?scope=LANGUAGE&targetId=' + l.id), api('GET', '/rune/api/shares?scope=WORLD&targetId=' + l.world_id).catch(() => [])]);
+    const [a, b, reqs] = await Promise.all([api('GET', '/rune/api/shares?scope=LANGUAGE&targetId=' + l.id), api('GET', '/rune/api/shares?scope=WORLD&targetId=' + l.world_id).catch(() => []), api('GET', base() + '/access-requests').catch(() => [])]);
+    const asking = reqs.length ? `<div class="card pending"><h3>Asking for access</h3><p class="small muted">They followed a link to this language and have an account. Let them in as a viewer or an editor, or say no.</p><table>${reqs.map(r => `<tr><td>${esc(r.username)}</td><td class="small">${esc(String(r.created).slice(0, 16).replace('T', ' '))}</td>
+      <td><button class="primary" data-act="answerAccess" data-id="${r.id}" data-a="viewer">Let in as viewer</button> <button data-act="answerAccess" data-id="${r.id}" data-a="editor">as editor</button> <button class="danger" data-act="answerAccess" data-id="${r.id}" data-a="deny">Deny</button></td></tr>`).join('')}</table></div>` : '';
     const list = rows => rows.length ? rows.map(s => `<tr><td>${esc(s.username)}</td><td>${s.level.toLowerCase()}</td><td>${s.auto_approve ? 'auto-approved' : ''}</td>
       <td><button class="danger" data-act="revoke" data-id="${s.id}">Revoke</button></td></tr>`).join('') : '<tr><td class="muted" colspan="4">Nobody.</td></tr>';
-    return `<div class="card"><div class="row"><input id="s_user" placeholder="username">
+    return `${asking}<div class="card"><div class="row"><input id="s_user" placeholder="username">
       <select id="s_scope"><option value="LANGUAGE">this language</option><option value="WORLD">the whole world</option></select>
       <select id="s_level"><option value="VIEWER">viewer</option><option value="EDITOR">editor</option></select>
       <label style="display:inline;margin:0"><input type="checkbox" id="s_auto"> auto-approve their changes</label>
@@ -331,6 +351,20 @@ function applyHeadings() {
   const t = val('gr_cat'), sec = (S.grammar.sections || []).find(x => x.title === t), hd = sec && sec.headings ? sec.headings.split('\t') : [];
   for (let k = 1; k <= 6; k++) { const e = $('#gr_c' + k); if (e) e.placeholder = hd[k - 1] || 'column ' + k; }
 }
-const AFTER = { dict: () => drawDict(), grammar: () => { if ($('#gr_cat')) applyHeadings(); } };
+const AFTER = { dict: () => { drawDict(); shapeNote(); }, grammar: () => { if ($('#gr_cat')) applyHeadings(); } };
 const lines = obj => Object.entries(obj || {}).map(([k, v]) => `<span class="small">${esc(k)}:</span> <span class="form">${esc(v)}</span>${sayBtn(v, langIdByName(k))}`).join('<br>');
+// the dictionary's columns: number (as in the table), name. The gloss always stays. Which are hidden is remembered in the browser.
+const DICT_COLS = [[1, 'ID'], [2, 'Gloss'], [3, 'Type'], [4, 'Build'], [5, 'Year'], [6, 'Form'], [7, 'Romanization'], [8, 'Definite'], [9, 'Len'], [10, 'IPA'], [11, 'Also in'], [12, 'Latest per branch'], [13, 'Edit']];
+function hiddenCols() {
+  if (!S.hiddenCols) { try { S.hiddenCols = new Set(JSON.parse(localStorage.getItem('rune.dictHidden') || '[]')); } catch (e) { S.hiddenCols = new Set(); } }
+  return S.hiddenCols;
+}
+const hideClasses = () => [...hiddenCols()].map(n => 'hc' + n).join(' ');
+function setColHidden(n, hide) {
+  const h = hiddenCols(); if (hide) h.add(n); else h.delete(n);
+  try { localStorage.setItem('rune.dictHidden', JSON.stringify([...h])); } catch (e) { /* remembered only for this visit */ }
+  const t = $('#wt'); if (t) t.className = hideClasses();
+}
+// a group's form rules as the arrows have put them: moved ones first by their place, the others after them in the rules' own order
+const showOrder = (a, b) => (a.show_ord ?? 1e9) - (b.show_ord ?? 1e9) || a.ord - b.ord || a.id - b.id;
 const defForm = w => (w.forms || []).find(f => f.label.toLowerCase() === 'definite');

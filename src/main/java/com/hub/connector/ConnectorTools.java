@@ -31,10 +31,13 @@ import org.springframework.stereotype.Service;
 public class ConnectorTools {
     /** One tool: its description for Claude and what it does. */
     record Tool(String name, String title, String description, Map<String, Object> inputSchema,
-                BiFunction<Ctx, JsonNode, Object> run) {}
+                BiFunction<Ctx, JsonNode, Object> run, String scope) {}
 
-    /** Who is calling: the account and a session logged in as it. */
-    record Ctx(long uid, String username, ConnectorSession session) {}
+    /** Who is calling: the account, a session logged in as it, and the extra grants of the key ("edit", "delete"). */
+    record Ctx(long uid, String username, ConnectorSession session, java.util.Set<String> scopes, String keyLabel) {
+        /** Read tools (scope null) are for every key; a write tool needs its grant. */
+        boolean allows(Tool t) { return t.scope() == null || scopes.contains(t.scope()); }
+    }
 
     private static final int MAX_WORDS = 500;
 
@@ -185,8 +188,68 @@ public class ConnectorTools {
         add("rune_suggest_roots", "Suggest new roots",
                 "Root and Rune: new root words that sound like the language (built from its syllable shape and existing words), "
                         + "for coining words.",
-                schema(Map.of("language_id", lang, "count", prop("integer", "How many (default 10).")), "language_id"),
-                (c, a) -> rune.suggestRoots(id(a, "language_id"), (int) a.path("count").asLong(10), 2, 3, null, c.session()));
+                schema(Map.of("language_id", lang, "count", prop("integer", "How many (default 10)."),
+                        "year", prop("integer", "Suggest roots for this year (uses the syllable shape in force then); default: the latest.")), "language_id"),
+                (c, a) -> rune.suggestRoots(id(a, "language_id"), (int) a.path("count").asLong(10), 2, 3, null, a.hasNonNull("year") ? (Integer) a.path("year").asInt() : null, c.session()));
+
+        // ---- write tools (only for keys with the edit / delete grant); each acts as the key's account, with its rights ----
+        Map<String, Object> editSchemaProps = new LinkedHashMap<>();
+        editSchemaProps.put("language_id", lang);
+        editSchemaProps.put("entity", Map.of("type", "string", "enum", List.of("word", "rule", "override", "form", "gsection", "grammar", "phoneme", "formrule", "meaning", "loss"),
+                "description", "What to change: word (dictionary entry), rule (sound change), override (a locked form of a word in a language), form (a word's inflected form), "
+                        + "gsection (grammar section), grammar (a grammar table row), phoneme (sounds tab), formrule (word form rule), meaning (a meaning change), loss (a word falling out of use)."));
+        editSchemaProps.put("action", Map.of("type", "string", "enum", List.of("CREATE", "UPDATE", "DELETE"), "description", "CREATE, UPDATE or DELETE (DELETE needs the delete grant)."));
+        editSchemaProps.put("entity_id", prop("integer", "The id of the row to UPDATE or DELETE (not for CREATE)."));
+        editSchemaProps.put("payload", Map.of("type", "object", "description", "The fields to set (for UPDATE only the ones that change). "
+                + "word: gloss, pos, form, year, notes, tags, romanization, build, ref_word_id, loan_word_id, derived_from, derived_label. "
+                + "rule: year, ord, name, pattern, replacement, note, tags. override: word_id, lang_id, year, form. form: word_id, label, form, year. "
+                + "gsection: title, headings, ord. grammar: category, name, c1..c6, year, ord. phoneme: symbol, kind, row_label, col_label, notes, year, year_to. "
+                + "formrule: grp, label, pos, placement, affix, affix_word_id, cond_re, strip_re, hiatus, year, ord, new_pos, new_gloss. "
+                + "meaning: word_id, lang_id, year, mode, meaning, pos. loss: word_id, lang_id, year, note."));
+        addWrite("edit", "rune_edit", "Add or change a dictionary row",
+                "Root and Rune: add, change or delete one row (a word, sound change, grammar row, sound, word form rule...) in a language, exactly as the account would "
+                        + "in the page. An owner's change applies at once; an editor's may wait as pending for the owner's approval (the answer says status applied or pending). "
+                        + "Look at the existing data first (rune_words, rune_sound_changes...), change one thing at a time, and check the result. Every change is in the edit log and rune_undo takes the last one back.",
+                schema(editSchemaProps, "language_id", "entity", "action"), (c, a) -> {
+                    String action = text(a, "action", "").toUpperCase(Locale.ROOT);
+                    if (!List.of("CREATE", "UPDATE", "DELETE").contains(action)) throw new ApiException(400, "action must be CREATE, UPDATE or DELETE.");
+                    if (action.equals("DELETE") && !c.scopes().contains("delete")) throw new ApiException(403, "This connector may add and change, but not delete. Tick 'delete' when making its address.");
+                    Map<String, Object> body = new LinkedHashMap<>();
+                    body.put("entity", text(a, "entity", ""));
+                    body.put("action", action);
+                    if (a.hasNonNull("entity_id")) body.put("entityId", a.get("entity_id").asLong());
+                    @SuppressWarnings("unchecked") Map<String, Object> payload = a.hasNonNull("payload") ? json.convertValue(a.get("payload"), Map.class) : Map.of();
+                    body.put("payload", payload);
+                    return rune.edit(id(a, "language_id"), body, c.session());
+                });
+        Map<String, Object> sentProps = new LinkedHashMap<>();
+        sentProps.put("language_id", lang);
+        sentProps.put("sentence_id", prop("integer", "Give this to change a saved sentence; leave it out to save a new one."));
+        sentProps.put("source", prop("string", "The sentence as written for the sentence builder (see rune_build_sentence)."));
+        sentProps.put("year", prop("integer", "The year it is written in."));
+        sentProps.put("translation", prop("string", "Its translation (optional)."));
+        sentProps.put("notes", prop("string", "Notes (optional)."));
+        sentProps.put("kind", prop("string", "The kind of sentence, as on the Sentences tab (optional)."));
+        addWrite("edit", "rune_save_sentence", "Save or change a sentence",
+                "Root and Rune: save a new sentence in a language, or change a saved one (give sentence_id). Try it first with rune_build_sentence.",
+                schema(sentProps, "language_id", "source", "year"), (c, a) -> {
+                    Map<String, Object> b = new LinkedHashMap<>();
+                    b.put("source", text(a, "source", ""));
+                    b.put("year", a.path("year").asLong());
+                    if (a.hasNonNull("translation")) b.put("translation", text(a, "translation", ""));
+                    if (a.hasNonNull("notes")) b.put("notes", text(a, "notes", ""));
+                    if (a.hasNonNull("kind")) b.put("kind", text(a, "kind", ""));
+                    if (a.hasNonNull("sentence_id")) return rune.sentenceUpdate(id(a, "sentence_id"), b, c.session());
+                    return rune.sentenceSave(id(a, "language_id"), b, c.session());
+                });
+        addWrite("edit", "rune_undo", "Undo the last change",
+                "Root and Rune: take back the account's last change in a language (the same as the page's Undo). The edit log is shared by everything done as this account, "
+                        + "so it may be a change made by hand; check rune_edit_log first.",
+                schema(Map.of("language_id", lang), "language_id"), (c, a) -> rune.undo(id(a, "language_id"), c.session()));
+        addWrite("delete", "rune_delete_sentence", "Delete a sentence",
+                "Root and Rune: delete a saved sentence.",
+                schema(Map.of("sentence_id", prop("integer", "The sentence's id (from rune_sentences).")), "sentence_id"),
+                (c, a) -> rune.sentenceDelete(id(a, "sentence_id"), c.session()));
 
         add("weather_world", "Weather: regions and calendars",
                 "Weather generator (Eon): every region with its base climate (temperature, rain, wind), the calendars, religions, "
@@ -227,7 +290,12 @@ public class ConnectorTools {
     }
 
     private void add(String name, String title, String description, Map<String, Object> schema, BiFunction<Ctx, JsonNode, Object> run) {
-        tools.put(name, new Tool(name, title, description, schema, run));
+        tools.put(name, new Tool(name, title, description, schema, run, null));
+    }
+
+    /** A tool that changes data; only keys with the grant (edit or delete) see it. */
+    private void addWrite(String scope, String name, String title, String description, Map<String, Object> schema, BiFunction<Ctx, JsonNode, Object> run) {
+        tools.put(name, new Tool(name, title, description, schema, run, scope));
     }
 
     private static Map<String, Object> prop(String type, String description) {

@@ -35,13 +35,14 @@ public class ConnectorAdminController {
         return keys.list();
     }
 
-    /** {username, label} → {id, url, username, label}: the url (with the key) is shown only now. */
+    /** {username, label, scopes: ["edit", "delete"]} → {id, url, username, label, scopes}: the url (with the key) is shown only now. */
     @PostMapping
     public Map<String, Object> create(@RequestBody Map<String, Object> b, HttpSession s) {
         long admin = auth.requireAdmin(s);
         Map<String, Object> k = keys.create(b.get("username") == null ? null : b.get("username").toString(),
-                b.get("label") == null ? null : b.get("label").toString());
-        applog.info("connector", admin, "Made Claude connector key #" + k.get("id") + " ('" + k.get("label") + "') for account '" + k.get("username") + "'");
+                b.get("label") == null ? null : b.get("label").toString(), b.get("scopes"));
+        applog.info("connector", admin, "Made Claude connector key #" + k.get("id") + " ('" + k.get("label") + "') for account '" + k.get("username") + "'"
+                + (k.get("scopes").toString().isEmpty() ? " (read only)" : " (may also: " + k.get("scopes") + ")"));
         Map<String, Object> out = new LinkedHashMap<>(k);
         out.remove("key");
         out.put("url", ServletUriComponentsBuilder.fromCurrentContextPath().path("/mcp/" + k.get("key")).toUriString());

@@ -1,0 +1,1844 @@
+# Dawn of Mankind — game content and rule numbers.
+#
+# Technologies are global: once anyone researches one, its lasting effects help every player.
+# Effects are one-key maps. See com.dawnofmankind.core.Effects for the full list:
+#   immediate: gain, lose, population, army, stability, health, draw, extraActions, addCrisis, destroyBuilding, freeBuilding
+#   lasting:   income, perWorker, handLimit, actionsPerTurn, raidDefense, mitigate, buildDiscount, sharedPool
+#   response:  defense, halve, cancel, healthBonus
+# Resources: food, production, culture, influence, research.
+
+rules:
+  actionsPerTurn: 4
+  handLimit: 7
+  startWorkers: {gatherer: 2, hunter: 1}  # start with Gatherers and Hunters; 3 Population: 2 gatherers, 1 hunter
+  startResources: {food: 3, production: 2}
+  growthCost: {food: 6}                   # action "grow": +1 Population (Agriculture takes 3 off) ...
+  growthPerPerson: 2                      # ... +2 food for every person beyond the first
+  buildingEscalation: 2                   # each level a building already has adds 2 production to the next
+  unitSlots: {warriors: 1, population: 0}   # bonus slots of the army and of the idle people
+  homeSlots: {farm: 2, mine: 2}           # farm and mine worker slots each player has before any territory
+  startTerritories: 2                     # territories drawn from the world deck at the start
+  faceUpLands: 2                          # face-up lands, paid off over time with Settle cards; replaced when settled
+  # lands found by events must be settled at once, during the event (anyone, free), or they are discarded
+  colonize:                               # the resource cost of an ordinary land
+    costPerPlayer: {food: 2, production: 2}
+    extraPerTerritoryPerPlayer: {production: 1}   # for each territory beyond the first 2
+    territoriesBeforeExtra: 2
+    settlersPerPlayer: 1                          # people who move to the new land (idle people first, then workers)
+    # each point of colonization value (coasts, oceans) takes 1 per player off: production first, then food
+  recruitCost: {production: 2}            # action "recruit": +1 troop
+  foodUpkeepPerPop: 1
+  startStability: 10
+  startHealth: 2
+  queueExtra: 4                           # queue size = players + 4
+  removedPerRound: {1: 1, 2: 1, 3: 1, 4: 1, 5: 1, 6: 1}       # one card leaves the queue each round, whatever the number of players
+  startingEventsPerPlayer: 2
+  # what an era deck holds: base + perPlayer × players cards of each kind, drawn at random from that era's list below
+  eraDeck:
+    leader: {base: 2, perPlayer: 1}
+    great_wonder: {base: 1, perPlayer: 1}
+    minor_wonder: {base: 1, perPlayer: 1}
+    hostility: {base: 0, perPlayer: 2}
+    tech: {base: 6, perPlayer: 1}
+    city_state: {base: 1, perPlayer: 0}
+    action: {base: 20, perPlayer: 2}
+    response: {base: 2, perPlayer: 1}
+    event: {base: 12, perPlayer: 1}
+    era_trigger: {base: 1, perPlayer: 0}       # the last era only: one end card at the bottom of the deck; when it is turned up the game is won
+  # the enemy deck at the start (strength: number of cards); raids and invasions draw from it, the cards go back after
+  enemyDeck: {"1": 6, "2": 4}
+  eraTriggerBottomPercent: 0              # the end card goes at the very bottom of the era deck
+  # fights: troops spent (up to the enemy's strength) must reach that strength (response cards add to it);
+  # the troops spent settling a land are all lost; in invasions half of them, rounded up
+
+# A player has one building of each type. Building it again adds a level: 2 more worker slots.
+buildings:
+  gatherer:
+    upgradeSlots: 1
+    name: Gatherers
+    cost: {production: 2}
+    slots: 2
+    slotKey: farm                        # uses the same land slots as farms
+    perWorker: {food: 2}
+    text: Each gatherer produces 2 food. No more can be built once Agriculture is known.
+  hunter:
+    upgradeSlots: 1
+    name: Hunters
+    cost: {production: 2}
+    slots: 2
+    slotKey: mine                        # uses the same land slots as mines
+    perWorker: {food: 1, production: 1}
+    text: Each hunter produces 1 food and 1 production. No more can be built once Metalworking is known.
+  farm:
+    upgradeSlots: 2
+    name: Farm
+    locked: true                         # built only after the Agriculture tech
+    cost: {production: 2}
+    slots: 2
+    perWorker: {food: 2}
+    text: Each farmer produces 2 food.
+  mine:
+    upgradeSlots: 2
+    name: Mine
+    locked: true                         # built only after the Metalworking tech
+    cost: {production: 2}
+    slots: 2
+    perWorker: {production: 2}
+    text: Each miner produces 2 production.
+  temple:
+    upgradeSlots: 1
+    name: Temple
+    cost: {production: 3}
+    slots: 2
+    perWorker: {culture: 2}
+    text: Each worker produces 2 culture (and 1 happiness, coming later).
+  market:
+    upgradeSlots: 1
+    name: Market
+    locked: true                         # built only after the Markets tech
+    cost: {production: 4, culture: 2}
+    slots: 2
+    perWorker: {influence: 1, culture: 1}
+    upkeep: {food: 1, production: 1}    # paid every round while you own one
+    text: Each worker produces 1 influence and 1 culture. Upkeep 1 food and 1 production every round. Available once Markets has been researched.
+  village:
+    upgradeSlots: 1
+    name: Village
+    cost: {production: 3}
+    slots: 2
+    perWorker: {research: 1, culture: 1}
+    text: Each worker produces 1 research and 1 culture.
+
+# Great wonders are the measure of a game: the final score is the sum of their victory points, +1 per territory held.
+# Each is also a card (same id) listed in an era below: when a player picks or draws it, it goes on the board.
+# Bonuses and points are placeholders, to be reworked.
+# Cost is per player, sized so a wonder takes the whole team 4-5 rounds of its output (a player makes roughly
+# 3-4 production and some culture per round in the Prehistoric era, a little more in the Ancient era).
+# The world deck: the shared realm's land. "slots" are extra worker slots for every player's buildings of that type;
+# lose the territory and the slots (and any great wonder standing there) are lost. Effects apply to every player.
+territories:
+  plains:
+    name: Plains
+    copies: 3
+    slots: {farm: 2}
+    text: +2 max farm slots.
+  mountains:
+    name: Mountains
+    copies: 3
+    slots: {mine: 2}
+    text: +2 mine worker slots.
+  steppe:
+    name: Steppe
+    copies: 2
+    slots: {farm: 1}
+    effects: [{raidDefense: 2}, {invasionDefense: 2}]
+    text: +1 farm worker slot. +2 military strength (against raids and invasions).
+  jungle:
+    name: Jungle
+    copies: 2
+    slots: {farm: 1}
+    effects: [{income: {research: 1}}, {healthMod: -2}]
+    text: "+1 farm worker slot. +1 research per turn. Unhealthy: -2 Health while you hold it."
+  coast:
+    name: Coast
+    copies: 3
+    slots: {farm: 1}
+    colonization: 1
+    text: +1 farm worker slot. +1 colonization value.
+  forest:
+    name: Forest
+    copies: 3
+    slots: {mine: 1}
+    effects: [{income: {production: 1}}]
+    text: +1 mine worker slot (lumber). +1 production per turn.
+  ocean:
+    name: Ocean
+    copies: 2
+    colonization: 1
+    effects: [{income: {food: 1}}]
+    text: +1 food per turn (fishing). +1 colonization value.
+  # special lands: not in the world deck, found by events, with their own (higher) cost per player
+  rich_land:
+    name: Rich Land
+    special: true
+    slots: {farm: 2, mine: 2}
+    effects: [{income: {culture: 1}}]
+    costPerPlayer: {population: 2, army: 2}
+    text: +2 farm and +2 mine worker slots, +1 culture per turn.
+  fortified_land:
+    name: Fortified Land
+    special: true
+    slots: {mine: 2}
+    effects: [{raidDefense: 1}, {invasionDefense: 3}]
+    costPerPlayer: {production: 3, army: 4}
+    text: +2 mine worker slots. +1 raid defense for every player, +3 against invasions.
+  city_state:
+    name: City State
+    special: true
+    slots: {village: 2}
+    effects: [{income: {culture: 1}}]
+    costPerPlayer: {influence: 3}
+    text: A city state joins your realm for influence alone (3 per player). +2 village slots and +1 culture per turn.
+  wondrous_land:
+    name: Wondrous Land
+    special: true
+    hasWonder: true                      # a great wonder of the era that is not in the game stands here; it is built when the land is settled
+    enemy: 4
+    costPerPlayer: {food: 6, production: 6, population: 1}
+    text: "A land with a great wonder on it (one not yet in the game): the wonder is built the moment the land is settled. Costly: 4 extra food and production per player, and +4 enemy strength."
+  fertile_delta:
+    name: Fertile Delta
+    special: true
+    slots: {farm: 4}
+    effects: [{income: {food: 1}}, {healthMod: -2}]
+    costPerPlayer: {food: 4, production: 2, population: 1}
+    text: "+4 farm worker slots, +1 food per turn. Unhealthy: -2 Health while you hold it."
+
+greatWonders:
+  stonehenge:
+    name: Stonehenge
+    era: prehistoric
+    costPerPlayer: {production: 3, culture: 1}
+    effects: [{actionsPerTurn: 1}]
+    victoryPoints: 2
+    text: Every player gets +1 action per turn.
+  gobekli_tepe:
+    name: Göbekli Tepe
+    era: prehistoric
+    costPerPlayer: {production: 3, culture: 2, research: 1}
+    effects: [{income: {culture: 2}}, {growthDiscount: 1}, {maxSlots: {farm: 1}}]
+    victoryPoints: 2
+    text: Every player gets +2 culture per turn, growing costs 1 less food, and +1 farm slot.
+  ggantija_temples:
+    name: Ġgantija Temples
+    era: prehistoric
+    costPerPlayer: {production: 3, culture: 1}
+    effects: [{wonderDouble: 1}, {maxSlots: {mine: 1}}]
+    victoryPoints: 2
+    text: Resources given to other great wonders count double. Every player gets +1 mine slot.
+  skara_brae:
+    name: Skara Brae
+    era: prehistoric
+    costPerPlayer: {production: 3, food: 4}
+    effects: [{incomePerTerritory: {food: 1}}]
+    victoryPoints: 2
+    text: Every player gets +1 food per turn for each territory in the realm.
+  pyramids:
+    name: The Pyramids
+    era: ancient
+    costPerPlayer: {production: 13, culture: 4}
+    effects: [{stability: 2}, {income: {culture: 2}}, {coreTerritory: 1}]
+    victoryPoints: 2
+    text: +2 Stability, every player +2 culture per turn, +2 victory points. Cores a territory (the one it stands in).
+  hanging_gardens:
+    name: The Hanging Gardens
+    era: ancient
+    costPerPlayer: {production: 9, food: 9}
+    effects: [{perWorker: {building: farm, food: 1}}, {income: {culture: 1}}]
+    victoryPoints: 2
+    text: Every farmer +1 food, every player +1 culture per turn.
+  great_library:
+    name: The Great Library
+    era: classical
+    costPerPlayer: {production: 9, culture: 4, research: 3}
+    effects: [{income: {research: 4}}, {handLimit: 1}]
+    victoryPoints: 2
+    text: Every player +4 research per turn and +1 max hand size.
+  parthenon:
+    name: The Parthenon
+    era: classical
+    costPerPlayer: {production: 11, culture: 5}
+    effects: [{income: {culture: 2}}, {stability: 1}]
+    victoryPoints: 2
+    text: Every player gets +2 culture per turn and +1 Stability.
+  colosseum:
+    name: The Colosseum
+    era: classical
+    costPerPlayer: {production: 12, culture: 3}
+    effects: [{stability: 2}, {raidDefense: 2}]
+    victoryPoints: 2
+    text: +2 Stability and +2 defense against raids for everyone.
+  knossos:
+    name: The Palace of Knossos
+    era: ancient
+    costPerPlayer: {production: 9, culture: 3, influence: 2}
+    effects: [{income: {influence: 1}}, {settleDiscount: {production: 1}}]
+    victoryPoints: 2
+    text: Every player gets +1 influence per turn. Settling any land costs 1 production less.
+  ziggurat_of_ur:
+    name: The Ziggurat of Ur
+    era: ancient
+    costPerPlayer: {production: 9, culture: 3, research: 2}
+    effects: [{income: {research: 1}}, {handLimit: 1}]
+    victoryPoints: 2
+    text: Every player gets +1 research per turn and +1 max hand size.
+  karnak:
+    name: The Temple of Karnak
+    era: ancient
+    costPerPlayer: {production: 11, culture: 4}
+    effects: [{income: {culture: 2}}, {buildingDiscount: {building: temple, production: 1}}]
+    victoryPoints: 2
+    text: Every player gets +2 culture per turn, and temples cost 1 production less.
+  pantheon:
+    name: The Pantheon
+    era: classical
+    costPerPlayer: {production: 11, culture: 4}
+    effects: [{income: {culture: 1}}, {perWorker: {building: temple, culture: 1}}]
+    victoryPoints: 2
+    text: Every player gets +1 culture per turn, and each temple worker produces +1 culture.
+  great_wall:
+    name: The Great Wall
+    era: classical
+    costPerPlayer: {production: 13, food: 2}
+    effects: [{invasionDefense: 4}, {raidDefense: 1}]
+    victoryPoints: 2
+    text: +4 defense for the whole team against invasions and +1 against raids.
+  nomadic_living:
+    name: Nomadic Living
+    era: prehistoric
+    costPerPlayer: {production: 3, food: 3}       # cheap: about 2.5 rounds of the team's output
+    effects: [{freeSettlers: 1}]
+    victoryPoints: 1
+    obsoleteAfter: prehistoric
+    text: Settling any land takes 1 settler less. Obsolete once the Prehistoric era is over.
+  great_lighthouse:
+    name: The Great Lighthouse
+    era: classical
+    costPerPlayer: {production: 10, food: 3}
+    effects: [{faceUpLands: 1}, {settleDiscount: {production: 2}}, {freeSettlers: 1}, {coreTerritory: 1}]
+    victoryPoints: 2
+    text: One more land lies face up. Settling any land costs 2 production and 1 settler less. Cores a territory (the one it stands in).
+  colossus:
+    name: The Colossus
+    era: classical
+    costPerPlayer: {production: 13, influence: 3}
+    effects: [{perWorker: {building: mine, production: 1}}]
+    victoryPoints: 2
+    text: Every miner +1 production.
+
+# Keywords: words in card texts and panels that show a rules box when hovered. "match" lists the spellings that count
+# (whole words, any case; the longest match wins). Only the first appearance in a card or panel is marked.
+keywords:
+  stability:
+    name: "Stability"
+    match: [stability, happiness]
+    text: "The tribe's shared mood. It starts at 10 and the game is lost if it reaches 0. Raids, invasions, revolts, crises and starvation lower it; techs, wonders and some events raise it."
+  health_test:
+    name: "Health test"
+    match: [health test]
+    text: "The tribe's Health is compared with the test's number. Every point short costs the tribe 1 Population (or what the card says)."
+  health:
+    name: "Health"
+    match: [health]
+    text: "How well the tribe resists sickness; it starts at 2. Health tests compare it with a number. Unhealthy lands (jungle, river delta) lower it while you hold them."
+  population:
+    name: "Population"
+    match: [population]
+    text: "Your people. Each eats 1 food every round. Workers fill building slots and produce; idle people produce nothing. Grow with the Grow action; if food runs short people starve (you choose who)."
+  raid:
+    name: "Raid"
+    match: [raid, raids]
+    text: "A strike on one player. Their defense (troops they have not committed elsewhere, plus raid defense and response cards) must reach the raid's strength. Each point short repeats the raid's losses and costs 1 Stability. Half the troops that fought (rounded up) are lost."
+  invasion:
+    name: "Invasion"
+    match: [invasion, invasions]
+    text: "A strike on the whole tribe. Players send troops; their combined military strength plus invasion defense must reach the invasion's strength. Half the troops sent (rounded up) are lost. If it breaks through, the losses repeat, a random territory is lost (one more for every whole time its strength is the defense: 20 against 10 takes 2, 30 against 10 takes 3) and Stability drops by 2. Massing enemies join it."
+  defense:
+    name: "Defense"
+    match: [defense, raid defense, invasion defense]
+    text: "Added to your military strength when you face a raid or an invasion. Raid defense helps against raids, invasion defense against invasions."
+  strength:
+    name: "Military strength"
+    match: [military strength, strength]
+    text: "What your troops are worth in a fight or when settling. Each troop counts for 1; techs and great people can add more, for example +1 for every 2 troops."
+  troops:
+    name: "Troops"
+    match: [troop, troops, army]
+    text: "Trained with the Recruit action (production). Troops sent against a raid, an invasion or an enemy on a land are spent; half the troops in a fight (rounded up) are lost, all troops sent to settle a land are lost."
+  enemy:
+    name: "Enemy strength"
+    match: [enemy strength, enemies]
+    text: "The military strength your troops must reach to settle a land. Events can raise it; some great people lower it. Massing enemies add to the next invasion."
+  settle:
+    name: "Settle"
+    match: [settle, settling, settled]
+    text: "To settle a land, pay its whole cost: resources, troops against its enemy strength and settlers (people). A Settle card opens a face-up land as a colony; a land found by an event must be paid for at once or it is lost."
+  settlers:
+    name: "Settlers"
+    match: [settlers, settler]
+    text: "People who move to a new land when it is settled. Idle people go first, then workers."
+  colony:
+    name: "Colony"
+    match: [colony, colonies]
+    text: "A land opened for settling. Anyone can send resources, troops and settlers to it (free, on their turn) until its whole cost is paid; then it joins the realm."
+  core_territory:
+    name: "Core territory"
+    match: [core territory, core territories, core status]
+    text: "A core territory survives an invasion or a civil war: it only loses its core status instead of being lost."
+  territory:
+    name: "Territory"
+    match: [territory, territories]
+    text: "A land of the shared realm. It gives every player worker slots and its bonus, and counts 1 point at the end. Lose a territory and its slots, bonus and any great wonder on it are lost; with none left the game is lost."
+  great_wonder:
+    name: "Great wonder"
+    match: [great wonder, great wonders]
+    text: "A wonder the whole tribe builds by giving resources (free, no action). Everyone gets its bonus and the tribe its victory points. An unfinished one is lost when the era ends (half of what was given comes back)."
+  minor_wonder:
+    name: "Minor wonder"
+    match: [minor wonder, minor wonders]
+    text: "A personal wonder one player builds; its bonus is theirs. Some fade after an era. You can drop one with Remove in the Bonuses panel."
+  great_person:
+    name: "Great person"
+    match: [great person, great people]
+    text: "Goes to your hand. Play it for 1 action and 4 resources of any kind per era (4 in the Prehistoric era, 8 in the Ancient); it replaces your current great person. A great person leaves when the era ends."
+  upkeep:
+    name: "Upkeep"
+    match: [upkeep]
+    text: "A cost paid every round. Great wonders of earlier eras cost 1 production per era they are removed from (wonders of the current era are free; minor wonders never cost upkeep). Some techs add food upkeep for troops."
+  obsolete:
+    name: "Fades"
+    match: [fades, obsolete]
+    text: "After the named era ends the bonus stops working (and costs no upkeep)."
+  crisis:
+    name: "Crisis"
+    match: [crisis, crises]
+    text: "A disaster that lasts for several rounds, striking again in every events phase until its time runs out or its end condition is met."
+  response:
+    name: "Response"
+    match: [response, responses]
+    text: "A card played during an event, before you press \"Done\". It helps against the event (more defense, less loss, cancelling a curse) and may cost resources."
+  future_deck:
+    name: "Future deck"
+    match: [future deck]
+    text: "Events that left the queue go face down here. After everyone's turn, as many events as it holds are drawn from the event deck and resolve."
+  idle:
+    name: "Idle"
+    match: [idle]
+    text: "People who have no building slot to work in. They eat but do not produce, and are the first to move away as settlers."
+  slots:
+    name: "Worker slots"
+    match: [worker slots, slots, slot]
+    text: "Room for workers in a building. Farms and mines have 2 slots per level; land and territories raise how many levels may work. A building above what your land allows is inactive until there is room."
+  hand_limit:
+    name: "Hand size"
+    match: [max hand size, hand size, hand limit]
+    text: "The most cards you may keep in your hand at the end of your turn."
+  lasting:
+    name: "Lasting event"
+    match: [lasting event, lasting events, lifted, lift]
+    text: "An event that stays in play with an ongoing effect until someone pays the cost to lift it (and 1 action)."
+
+eras:
+  - id: prehistoric
+    name: Prehistoric
+    cards:
+      # great wonders (taking one puts it on the board for the team to build)
+      stonehenge: 1
+      nomadic_living: 1
+      gobekli_tepe: 1
+      ggantija_temples: 1
+      skara_brae: 1
+      first_farms: 1
+      first_mine: 1
+      oral_tradition: 1
+      first_religion: 1
+      first_ruler: 1
+      first_conqueror: 1
+      first_architect: 1
+      # leaders (play themselves; replace the current leader; leave with the era)
+      first_shaman: 1
+      great_hunter: 1
+      storyteller: 1
+      great_mother: 1
+      # hostility: triggers when revealed, adding enemies to the next invasion
+      hostility_1: 4
+      hostility_2: 4
+      # technologies
+      fire: 1
+      stone_tools: 1
+      lithic_art: 1
+      agriculture: 1
+      hunting: 1
+      animal_husbandry: 1
+      pottery: 1
+      mysticism: 1
+      spear_men: 1
+      herbalism: 1
+      wanderlust: 1
+      the_wheel: 1
+      city_state: 1
+      # actions
+      foraging: 3
+      great_hunt: 2
+      flint_quarry: 2
+      cave_paintings: 2
+      arm_the_hunters: 2
+      storytelling: 1
+      shamans_vision: 2
+      shell_trading: 2
+      gather_the_tribe: 2
+      long_day: 1
+      send_scouts: 1
+      settle_land: 4
+      core_territory: 1
+      new_trading_route: 2
+      # responses
+      rally_the_hunters: 2
+      hide_in_the_caves: 1
+      tribal_healer: 1
+      offering_to_the_spirits: 1
+      # events
+      wolf_pack: 2
+      legendary_predator: 1
+      rival_tribe: 2
+      wandering_horde: 1
+      harsh_winter: 1
+      flash_flood: 1
+      fever: 1
+      tribal_quarrel: 1
+      bad_omen: 1
+      bountiful_season: 2
+      great_work: 1
+      wandering_sage: 1
+      strangers_at_the_fire: 1
+      scouts_return: 1
+      free_colony: 1
+      rich_land_found: 1
+      fertile_delta_found: 1
+      wondrous_land_found: 1
+      hostile_tribes: 2
+      rivals_claim: 1
+    # one of these is the bottom card of the era deck; when it is turned up the era ends and its effects last through the next era
+    endEvents: [dawn_of_agriculture, plough_and_spear, unstable_climate]      # good, neutral, bad
+  - id: ancient
+    name: Ancient
+    cards:
+      pyramids: 1
+      hanging_gardens: 1
+      great_tomb: 1
+      epic_wall: 1
+      great_trade_route: 1
+      knossos: 1
+      ziggurat_of_ur: 1
+      karnak: 1
+      hatshepsut: 1
+      sargon: 1
+      minos: 1
+      imhotep: 1
+      gilgamesh: 1
+      hammurabi: 1
+      ramses: 1
+      hostility_2: 4
+      hostility_3: 3
+      metalworking: 1
+      bronze_working: 1
+      writing: 1
+      masonry: 1
+      medicine: 1
+      currency: 1
+      calendar: 1
+      horseback_riding: 1
+      ancients_customs: 1
+      irrigation_canals: 1
+      sailing: 1
+      markets: 1
+      city_state: 1
+      irrigation: 2
+      harvest_festival: 2
+      conscription: 2
+      scribes: 2
+      merchants: 2
+      stone_quarry: 2
+      census: 2
+      festival: 1
+      long_day: 1
+      foraging: 1
+      send_scouts: 1
+      settle_land: 3
+      core_territory: 2
+      new_trading_route: 3
+      city_walls: 2
+      bronze_levy: 1
+      quarantine: 1
+      priests: 1
+      granary_reserve: 1
+      epic: 1
+      barbarian_raid: 2
+      chariot_raiders: 1
+      hill_tribes: 1
+      nomad_empire: 1
+      sea_peoples: 1
+      drought: 1
+      earthquake: 1
+      plague: 1
+      revolt: 1
+      civil_war: 1
+      wrath_of_the_gods: 1
+      golden_age: 1
+      great_scientist: 1
+      refugees: 1
+      rumbling_mountain: 1
+      comet_sighted: 1
+      failing_rains: 1
+      explorers: 1
+      free_colony: 1
+      great_expedition: 1
+      rich_land_found: 1
+      fortified_land_found: 1
+      fertile_delta_found: 1
+      wondrous_land_found: 1
+      hostile_tribes: 1
+      warlord: 2
+      rivals_claim: 1
+      pharaohs_curse: 1
+      great_work: 1
+      volcano_of_thera: 1
+    # when the third end card is turned up, one of these strikes; its effects last through the next era
+    endEvents: [iron_age_dawns, age_of_philosophers, bronze_age_collapse]      # good, neutral, bad
+  - id: classical
+    name: Classical
+    cards:
+      # great wonders
+      great_library: 1
+      great_lighthouse: 1
+      colossus: 1
+      parthenon: 1
+      colosseum: 1
+      roman_roads: 1
+      # leaders
+      pantheon: 1
+      great_wall: 1
+      aqueducts: 1
+      forum: 1
+      cleopatra: 1
+      cyrus: 1
+      augustus: 1
+      tomyris: 1
+      alexander_the_great: 1
+      julius_caesar: 1
+      archimedes: 1
+      pericles: 1
+      hannibal: 1
+      # hostility
+      hostility_3: 3
+      hostility_5: 3
+      # technologies
+      code_of_laws: 1
+      iron_working: 1
+      philosophy: 1
+      mathematics: 1
+      roman_concrete: 1
+      legion_tactics: 1
+      engineering: 1
+      city_state: 1
+      # actions
+      irrigation: 1
+      harvest_festival: 1
+      conscription: 2
+      scribes: 1
+      merchants: 2
+      stone_quarry: 1
+      census: 1
+      festival: 1
+      long_day: 1
+      foraging: 1
+      send_scouts: 1
+      settle_land: 3
+      core_territory: 2
+      new_trading_route: 2
+      # responses
+      city_walls: 2
+      quarantine: 1
+      priests: 1
+      granary_reserve: 1
+      # events
+      barbarian_raid: 2
+      gallic_warband: 2
+      chariot_raiders: 1
+      goths_invade: 1
+      hill_tribes: 1
+      nomad_empire: 1
+      drought: 1
+      earthquake: 1
+      plague: 1
+      revolt: 1
+      civil_war: 1
+      golden_age: 1
+      great_scientist: 1
+      refugees: 1
+      comet_sighted: 1
+      explorers: 1
+      free_colony: 1
+      great_expedition: 1
+      rich_land_found: 1
+      fortified_land_found: 1
+      fertile_delta_found: 1
+      wondrous_land_found: 1
+      hostile_tribes: 1
+      warlord: 2
+      rivals_claim: 1
+      hannibal_at_the_gates: 1
+      pax_romana: 1
+      great_work: 1
+      end_of_classical: 1
+# The starting event deck: 2 per player, drawn from these (number = copies in the pool).
+startingEvents:
+  wolf_pack: 2
+  cold_night: 2
+  fever: 1
+  tribal_quarrel: 1
+  good_hunt: 2
+  strangers_at_the_fire: 1
+  rival_tribe: 1
+  small_fire: 1
+  wandering_sage: 1
+  scouts_return: 1
+
+# Crisis cards: kept apart, added to the future deck only by other events or when a player's Population hits 0.
+crisisCards: [black_plague, supervolcano, meteor_impact, climate_change]
+# (Rise of a Nomad Empire and the Sea Peoples are crisis cards in the Ancient era deck.)
+
+cards:
+  # ---- city states: wait in the era decks; when picked they go among the lands to settle (3 influence per player)
+  city_state:
+    name: City State
+    type: city_state
+    land: city_state
+    text: A city state goes among the lands to settle. Settling it costs 3 influence per player.
+  # ---- leaders: drawn leaders play themselves at once, replace your current leader, and leave when the era ends
+  # Prehistoric leaders
+  first_shaman:
+    name: The First Shaman
+    type: leader
+    effects: [{income: {culture: 1}}, {buildCost: {building: temple, production: 1}}]
+    text: +1 culture per turn. Temples cost only 1 production to build.
+  great_hunter:
+    name: The Great Hunter
+    type: leader
+    effects: [{income: {food: 2}}, {maxSlots: {farm: 1}}]
+    text: +2 food per turn and +1 max farm slot.
+  storyteller:
+    name: The Storyteller
+    type: leader
+    effects: [{eventUnder: 1}]
+    text: When an event leaves the queue unpicked, you get the face-down card under it.
+  great_mother:
+    name: The Great Mother
+    type: leader
+    effects: [{handLimit: -2}, {actionsToHand: 1}]
+    text: Hand size -2. Action cards that leave the queue go into your hand instead.
+  first_ruler:
+    name: The First Ruler
+    type: leader
+    effects: [{income: {culture: 1}}, {income: {production: 1}}]
+    text: +1 culture and +1 production per turn.
+  first_conqueror:
+    name: The First Conqueror
+    type: leader
+    effects: [{halveEnemy: 1}]
+    text: Enemy strength on lands to settle is halved (rounded up).
+  first_architect:
+    name: The First Architect
+    type: leader
+    effects: [{actionsPerTurn: 1}]
+    text: +1 action per turn.
+  # Ancient leaders
+  tomyris:
+    name: Tomyris
+    type: leader
+    effects: [{invasionDefense: 4}]
+    text: +4 defense for the whole team against invasions.
+  alexander_the_great:
+    name: Alexander the Great
+    type: leader
+    effects: [{noEnemy: 1}]
+    text: Enemy strength is always 0 on new lands and colonies.
+  julius_caesar:
+    name: Julius Caesar
+    type: leader
+    effects: [{ownStrengthPerTwoTroops: 1}]
+    text: Your military strength is +1 for every 2 troops.
+  gilgamesh:
+    name: Gilgamesh
+    type: leader
+    effects: [{freeRecruit: 1}, {strengthBonus: 2}]
+    text: The first troop you train each round takes no action (it still costs resources). +2 military strength.
+  archimedes:
+    name: Archimedes
+    type: leader
+    effects: [{income: {research: 1}}, {freeTech: 1}]
+    text: +1 research per turn, and your next technology is played for free.
+  hammurabi:
+    name: Hammurabi
+    type: leader
+    effects: [{income: {research: 1}}, {handLimit: 1}]
+    text: +1 research per turn and +1 hand size.
+  ramses:
+    name: Ramses
+    type: leader
+    effects: [{wonderGrowth: 1}]
+    text: Every great wonder under construction gains 1 of each resource it needs, every round.
+  # ------------------------------------------------------------------ technologies (cost research + resources)
+  fire:
+    name: Fire
+    type: tech
+    cost: {research: 2}
+    effects: [{army: 1}]
+    bonus: [{healthMod: 2}, {raidDefense: 2}]
+    slotIn: [hunter, gatherer]
+    text: "When played: you gain 1 troop. Bonus slot (Hunters or Gatherers only): +2 Health and +2 defense against raids."
+  stone_tools:
+    name: Stone Tools
+    type: tech
+    cost: {research: 2, production: 1}
+    bonus: [{perWorker: {building: hunter, production: 1}}]
+    slotIn: [hunter, gatherer]
+    text: "Bonus slot (Hunters or Gatherers only): your hunters produce +1 production."
+    required: true                       # always in the Prehistoric era deck
+  lithic_art:
+    name: Lithic Art
+    type: tech
+    cost: {research: 2, production: 1}
+    effects: [{gain: {influence: 2}}]
+    bonus: [{perWorker: {building: hunter, culture: 1}}]
+    slotIn: [hunter, gatherer]
+    text: "When played: +2 influence. Bonus slot (Hunters or Gatherers only): your hunters produce +1 culture."
+  hunting:
+    name: Hunting
+    type: tech
+    cost: {research: 2}
+    effects: [{army: 1}]
+    global: [{income: {food: 1}}]
+    text: "When played: you gain 1 troop. Always on: +1 food per turn."
+  animal_husbandry:
+    name: Animal Husbandry
+    type: tech
+    cost: {research: 3, food: 2}
+    effects: [{gain: {production: 2}}]
+    bonus: [{perWorker: {building: farm, food: 1}}]
+    slotIn: [farm]
+    text: "When played: +2 production. Bonus slot (Farm only): your farmers produce +1 food."
+  pottery:
+    name: Pottery
+    type: tech
+    cost: {research: 3, production: 1}
+    effects: [{gain: {food: 2}}]
+    global: [{income: {food: 1}}, {handLimit: 1}]
+    bonus: [{perWorker: {building: gatherer, food: 1}}]
+    slotIn: [hunter, gatherer]
+    text: "When played: +2 food. Always on: +1 food per turn and +1 max hand size. Bonus slot (Hunters or Gatherers only): your gatherers produce +1 food."
+  mysticism:
+    name: Mysticism
+    type: tech
+    cost: {research: 3, culture: 1}
+    global: [{income: {culture: 1}}]
+    text: "Always on: +1 culture per turn."
+  wanderlust:
+    name: Wanderlust
+    type: tech
+    cost: {research: 2}
+    effects: [{faceUpLands: 1}]
+    text: One more land lies face up among the lands to settle.
+  the_wheel:
+    name: The Wheel
+    type: tech
+    cost: {research: 3, production: 1}
+    effects: [{freeSettlers: 1}]
+    text: Settling new territories costs 1 less population.
+  spear_men:
+    name: Spearmen
+    type: tech
+    cost: {research: 2, production: 2}
+    effects: [{troopStrength: 1}, {recruitExtra: {production: 1}}, {troopUpkeep: 0.5}]
+    text: Every troop counts for +1 more strength, but training one costs +1 production and each troop eats half a food per round. Put it in the Warriors bonus slot; take it out if your economy needs the relief.
+  herbalism:
+    name: Herbalism
+    type: tech
+    cost: {research: 3}
+    effects: [{health: 2}, {income: {research: 1}}]
+    text: +2 Health and +1 research per turn.
+  agriculture:
+    name: Agriculture
+    type: tech
+    required: true                       # always in the Prehistoric era deck
+    cost: {research: 4, food: 2}
+    effects: [{unlockBuilding: farm}, {retireBuilding: gatherer}, {growthDiscount: 3}]
+    text: Unlocks the Farm for everyone and ends the building of more Gatherers (those you have stay). Growing costs 3 less food.
+  metalworking:
+    name: Metalworking
+    type: tech
+    required: true                       # always in the Ancient era deck
+    cost: {research: 4, production: 3}
+    effects: [{unlockBuilding: mine}, {retireBuilding: hunter}]
+    text: Unlocks the Mine for everyone and ends the building of more Hunters (those you have stay).
+  bronze_working:
+    name: Bronze Working
+    type: tech
+    cost: {research: 4, production: 3}
+    effects: [{strengthPerTwoTroops: 1}]
+    text: Every player's military strength is +1 for every 2 troops (raids, invasions and enemy strength on lands).
+  writing:
+    name: Writing
+    type: tech
+    cost: {research: 4}
+    effects: [{perWorker: {building: village, research: 1}}]
+    text: Your village workers produce +1 research.
+  masonry:
+    name: Masonry
+    type: tech
+    cost: {research: 4, production: 2}
+    effects: [{buildDiscount: {production: 1}}]
+    text: Your buildings cost 1 production less.
+  medicine:
+    name: Medicine
+    type: tech
+    cost: {research: 5}
+    effects: [{mitigate: plague}, {health: 1}]
+    text: +1 Health. Plagues (including the Black Plague) do half the harm, for everyone.
+  currency:
+    name: Currency
+    type: tech
+    cost: {research: 5, influence: 1}
+    effects: [{sharedPool: {income: {influence: 1}}}, {income: {influence: 1}}]
+    text: Creates the shared pool (+1 influence per turn into it). +1 influence per turn for you.
+  calendar:
+    name: Calendar
+    type: tech
+    cost: {research: 4, culture: 1}
+    effects: [{income: {food: 1, culture: 1}}]
+    text: +1 food and +1 culture per turn.
+  markets:
+    name: Markets
+    type: tech
+    required: true                       # always in the Ancient era deck
+    cost: {research: 4, culture: 1}
+    effects: [{unlockBuilding: market}]
+    text: Unlocks a new building for everyone, the Market (4 production and 2 culture; upkeep 1 food and 1 production per round). Each worker in it produces 1 influence and 1 culture.
+  ancients_customs:
+    name: Ancients Customs
+    type: tech
+    cost: {research: 4, culture: 2}
+    effects: [{halveWonderUpkeep: true}]
+    text: The upkeep of wonders from earlier eras is halved (rounded up).
+  code_of_laws:
+    name: Code of Laws
+    type: tech
+    cost: {research: 5, culture: 2}
+    effects: [{stability: 2}]
+    text: +2 Stability.
+  horseback_riding:
+    name: Horseback Riding
+    type: tech
+    cost: {research: 4, food: 2}
+    effects: [{army: 2}, {raidDefense: 1}]
+    text: 2 troops and +1 defense against raids.
+
+  # ------------------------------------------------------------------ actions
+  foraging:
+    name: Foraging
+    type: action
+    effects: [{gain: {food: 3}}]
+    text: "+3 food (times the era number)."
+  great_hunt:
+    name: Great Hunt
+    type: action
+    effects: [{gain: {food: 2}}, {army: 1}]
+    text: "+2 food (times the era number) and 1 troop."
+  flint_quarry:
+    name: Flint Quarry
+    type: action
+    effects: [{gain: {production: 3}}]
+    text: "+3 production (times the era number)."
+  cave_paintings:
+    name: Cave Paintings
+    type: action
+    effects: [{gain: {culture: 2, research: 1}}]
+    text: +2 culture, +1 research.
+  arm_the_hunters:
+    name: Arm the Hunters
+    type: action
+    cost: {production: 2}
+    effects: [{army: 2}]
+    text: Pay 2 production for 2 troops.
+  storytelling:
+    name: Storytelling
+    type: action
+    effects: [{draw: 2}, {gain: {culture: 1}}]
+    text: Draw 2 cards, +1 culture.
+  shamans_vision:
+    name: Shaman's Vision
+    type: action
+    effects: [{gain: {research: 3}}]
+    text: +3 research.
+  shell_trading:
+    name: Shell Trading
+    type: action
+    effects: [{gain: {influence: 2, food: 1}}]
+    text: "+2 influence, +1 food (times the era number)."
+  gather_the_tribe:
+    name: Gather the Tribe
+    type: action
+    cost: {food: 2}
+    effects: [{population: 1}]
+    text: Pay 2 food for +1 Population.
+  long_day:
+    name: A Long Day
+    type: action
+    effects: [{extraActions: 3}]
+    text: +3 actions this turn (it costs 1 to play, so +2 in all).
+  irrigation:
+    name: Irrigation
+    type: action
+    effects: [{gain: {food: 4}}]
+    text: "+4 food (times the era number)."
+  harvest_festival:
+    name: Harvest Festival
+    type: action
+    effects: [{gain: {food: 2}}, {stability: 1}]
+    text: "+2 food (times the era number), +1 Stability."
+  conscription:
+    name: Conscription
+    type: action
+    cost: {production: 2}
+    effects: [{army: 3}]
+    text: Pay 2 production for 3 troops.
+  scribes:
+    name: Scribes
+    type: action
+    effects: [{gain: {research: 4}}]
+    text: +4 research.
+  merchants:
+    name: Merchants
+    type: action
+    effects: [{gain: {influence: 2, food: 2}}]
+    text: "+2 influence, +2 food (times the era number)."
+  stone_quarry:
+    name: Stone Quarry
+    type: action
+    effects: [{gain: {production: 4}}]
+    text: "+4 production (times the era number)."
+  census:
+    name: Census
+    type: action
+    cost: {food: 1}
+    effects: [{population: 1}]
+    text: Pay 1 food for +1 Population.
+  festival:
+    name: Festival
+    type: action
+    cost: {food: 2}
+    effects: [{stability: 2}, {gain: {culture: 1}}]
+    text: Pay 2 food for +2 Stability and +1 culture.
+
+  send_scouts:
+    name: Send Scouts
+    type: action
+    cost: {food: 1}
+    effects: [{discover: 1}]
+    text: Pay 1 food. Turn another land from the world deck face up; it stays until settled (with Settle cards).
+  settle_land:
+    name: Settle
+    type: action
+    effects: [{settle: true}]
+    text: "Open a face-up land for settling (you may pay toward it at once). From then on anyone can send it resources, troops against its enemy strength (all of them are lost) and settlers, free on their turn, until its whole cost is paid."
+  core_territory:
+    name: Fortify the Heartland
+    type: action
+    cost: {production: 2, culture: 1}
+    effects: [{core: true}]
+    text: Make a territory of the realm a core territory. If an invasion would take it, it loses its core status instead.
+
+  # ------------------------------------------------------------------ responses (played when an event resolves)
+  rally_the_hunters:
+    name: Rally the Hunters
+    type: response
+    respondsTo: [raid, invasion]
+    effects: [{defense: 3}]
+    text: +3 defense against this raid or invasion.
+  hide_in_the_caves:
+    name: Hide in the Caves
+    type: response
+    respondsTo: [raid, catastrophe]
+    effects: [{halve: true}]
+    text: Halve the losses from this raid or catastrophe.
+  tribal_healer:
+    name: Tribal Healer
+    type: response
+    respondsTo: [plague]
+    effects: [{healthBonus: 3}]
+    text: +3 Health against this plague.
+  offering_to_the_spirits:
+    name: Offering to the Spirits
+    type: response
+    respondsTo: [curse, unrest]
+    effects: [{cancel: true}]
+    text: Cancel this curse or unrest.
+  city_walls:
+    name: City Walls
+    type: response
+    cost: {production: 1}
+    respondsTo: [raid, invasion]
+    effects: [{defense: 5}]
+    text: Pay 1 production for +5 defense against this raid or invasion.
+  bronze_levy:
+    name: Bronze Levy
+    type: response
+    cost: {food: 1}
+    respondsTo: [raid, invasion]
+    effects: [{defense: 4}]
+    text: Pay 1 food for +4 defense against this raid or invasion.
+  quarantine:
+    name: Quarantine
+    type: response
+    respondsTo: [plague]
+    effects: [{halve: true}]
+    text: Halve the losses from this plague.
+  priests:
+    name: Priests
+    type: response
+    cost: {culture: 1}
+    respondsTo: [curse, unrest]
+    effects: [{cancel: true}]
+    text: Pay 1 culture to cancel this curse or unrest.
+  granary_reserve:
+    name: Granary Reserve
+    type: response
+    respondsTo: [catastrophe]
+    effects: [{halve: true}]
+    text: Halve the losses from this catastrophe.
+
+  # ------------------------------------------------------------------ minor wonders (built by one player)
+  epic:
+    name: Epic
+    type: minor_wonder
+    cost: {culture: 3, production: 2}
+    effects: [{income: {culture: 1}}, {handLimit: 1}]
+    text: +1 culture per turn, +1 max hand size.
+
+  # ---- minor wonders (a card you play for its cost; the bonus is yours)
+  first_farms:
+    name: The First Farms
+    type: minor_wonder
+    cost: {production: 3, food: 2}
+    obsoleteAfter: ancient
+    effects: [{maxSlots: {farm: 2}}, {income: {food: 1}}]
+    text: +2 farm slots and +1 food per turn. Fades after the Ancient era.
+  first_mine:
+    name: The First Mine
+    type: minor_wonder
+    cost: {production: 4}
+    effects: [{maxSlots: {mine: 2}}, {income: {production: 1}}]
+    text: +2 mine slots and +1 production per turn.
+  oral_tradition:
+    name: Oral Tradition
+    type: minor_wonder
+    cost: {culture: 2, production: 2}
+    effects: [{income: {culture: 1}}, {income: {research: 1}}, {freeBuilding: village}]
+    text: +1 culture and +1 research per turn, and a free village level (more village slots).
+  first_religion:
+    name: The First Religion
+    type: minor_wonder
+    cost: {culture: 2}
+    obsoleteAfter: prehistoric
+    effects: [{income: {culture: 2}}, {buildingDiscount: {building: temple, production: 1}}]
+    text: +2 culture per turn, temples cost 1 less production. Fades after the Prehistoric era.
+  great_tomb:
+    name: The Great Tomb
+    type: minor_wonder
+    cost: {production: 5, culture: 3}
+    effects: [{stability: 1}, {actionsPerTurn: 1}]
+    text: +1 stability (happiness) and +1 action per turn.
+  epic_wall:
+    name: The Epic Wall
+    type: minor_wonder
+    cost: {production: 6, culture: 1}
+    effects: [{raidDefense: 2}, {army: 3}]
+    text: +2 defense against raids and 3 troops.
+  great_trade_route:
+    name: The Great Trade Route
+    type: minor_wonder
+    cost: {production: 5, food: 3, culture: 2}
+    effects: [{income: {food: -2}}, {income: {production: 4}}, {maxSlots: {farm: 1}}, {maxSlots: {mine: 1}}]
+    text: -2 food and +4 production per turn, +1 farm slot and +1 mine slot.
+
+  new_trading_route:
+    name: New Trading Route
+    type: action
+    minPlayers: 2                      # needs a teammate: not in the deck in solo games
+    effects:
+      - trade:
+          - {give: {food: 1}, get: {production: 2}}
+          - {give: {production: 1}, get: {food: 2}}
+    text: Choose a teammate. Every round you pay 1 food and they get 2 production, or you pay 1 production and they get 2 food.
+  roman_roads:
+    name: Roman Roads
+    type: minor_wonder
+    cost: {production: 4, culture: 2, influence: 1}
+    effects: [{giveCards: 2}]
+    text: You may give up to 2 cards to a teammate for 1 action. (Without roads, cards can't be given.)
+
+  # ------------------------------------------------------------------ events
+  # kind: raid (one player defends alone), invasion (everyone may send troops), test (a stat against a threshold),
+  #       opportunity (the target may pay for a benefit), effects (just happens). target: one | each | civ.
+  wolf_pack:
+    name: Wolf Pack
+    type: event
+    category: raid
+    kind: raid
+    draws: {base: 0, perEra: 1}
+    perShortfall: [{lose: {food: 1}}]
+    text: "Raid: draw the Era number of enemy cards (Prehistoric 1, Ancient 2). Each point you fall short costs 1 food."
+  legendary_predator:
+    name: Legendary Predator
+    type: event
+    category: raid
+    kind: raid
+    strength: {base: 2, perPlayer: 1}
+    perShortfall: [{lose: {food: 2}}]
+    text: "Raid, strength = players + 2 (a fixed strength, no enemy cards are drawn). Each point you fall short costs 2 food."
+  rival_tribe:
+    name: Rival Tribe
+    type: event
+    category: raid
+    kind: raid
+    draws: {base: 1, perEra: 1}
+    perShortfall: [{lose: {food: 1, production: 1}}]
+    text: "Raid: draw the Era number + 1 enemy cards. Each point short costs 1 food and 1 production."
+  wandering_horde:
+    name: Wandering Horde
+    type: event
+    category: invasion
+    kind: invasion
+    strength: {perPlayerPerTerritory: 1}
+    perShortfall: [{lose: {food: 1}}]
+    text: Invasion, strength = players × territories + the massed enemies, drawn from the enemy deck. If it breaks through, a territory is lost (more if it is far stronger than the defense) and each point short costs every player 1 food.
+  harsh_winter:
+    name: Harsh Winter
+    type: event
+    category: catastrophe
+    target: each
+    effects: [{lose: {food: 2}}]
+    text: Every player loses 2 food.
+  cold_night:
+    name: Cold Night
+    type: event
+    category: catastrophe
+    target: each
+    effects: [{lose: {food: 1}}]
+    text: Every player loses 1 food.
+  flash_flood:
+    name: Flash Flood
+    type: event
+    category: catastrophe
+    target: one
+    effects: [{destroyBuilding: 1}, {lose: {food: 1}}]
+    text: One player's building with the fewest workers loses a level (2 worker slots), and they lose 1 food.
+  small_fire:
+    name: Camp Fire Spreads
+    type: event
+    category: catastrophe
+    target: one
+    effects: [{lose: {production: 2}}]
+    text: One player loses 2 production.
+  fever:
+    name: Fever
+    type: event
+    category: plague
+    kind: test
+    stat: health
+    threshold: 2
+    target: civ
+    perShortfall: [{population: -1}]
+    text: Health test 2. Each point short costs the civilization 1 Population.
+  tribal_quarrel:
+    name: Tribal Quarrel
+    type: event
+    category: unrest
+    effects: [{stability: -1}]
+    text: -1 Stability.
+  bad_omen:
+    name: Bad Omen
+    type: event
+    category: curse
+    persistent:
+      ongoing: [{income: {culture: -1}}, {stability: -1}]
+      cleanse: {culture: 3}
+    text: Until lifted (3 culture, 1 action), every player produces 1 less culture per turn and Stability drops by 1 each round.
+  great_work:
+    name: Great Work
+    type: event
+    category: boon
+    target: civ
+    required: true
+    requiredCopies: 2                    # two copies in every era deck
+    effects: [{wonderGift: 6}]
+    text: "Choose one resource when it strikes: 6 of it go into the great wonder nearest completion that needs it. What the wonder does not need is lost. With no great wonder being built, every player gets +1 production instead, and the card goes back into the future events."
+  bountiful_season:
+    name: Bountiful Season
+    type: event
+    category: boon
+    target: each
+    effects: [{gain: {food: 2}}]
+    text: Every player gains 2 food.
+  good_hunt:
+    name: Good Hunt
+    type: event
+    category: boon
+    target: each
+    effects: [{gain: {food: 1}}]
+    text: Every player gains 1 food.
+  wandering_sage:
+    name: Wandering Sage
+    type: event
+    category: boon
+    target: one
+    effects: [{gain: {research: 3}}]
+    text: One player gains 3 research.
+  strangers_at_the_fire:
+    name: Strangers at the Fire
+    type: event
+    category: opportunity
+    kind: opportunity
+    offer:
+      cost: {food: 2}
+      effects: [{population: 1}]
+    text: One player may pay 2 food to take them in (+1 Population).
+  dawn_of_agriculture:
+    name: Dawn of Agriculture
+    type: event
+    category: era
+    tone: good
+    effects: [{maxSlots: {farm: 1}}, {income: {food: 1}}]
+    text: "Era end (good). For the whole next era: +1 farm slot and every player gets +1 food per turn."
+  unstable_climate:
+    name: Unstable Climate
+    type: event
+    category: era
+    tone: bad
+    effects: [{buildingDiscount: {building: farm, production: -2}}]
+    text: "Era end (bad). For the whole next era: every farm costs 2 more production to build."
+  plough_and_spear:
+    name: Plough and Spear
+    type: event
+    category: era
+    tone: neutral
+    effects: [{troopStrength: 1}, {raidDraw: 1}, {eraDeckAdd: {nomad_raiders: 2}}]
+    text: "Era end (neutral). The settled and the wild come to blows. For the whole next era: every troop is worth +1 strength, but every raid draws 1 more enemy card, and 2 Nomad Raiders are shuffled into the era deck."
+  cult_of_ancestors:
+    name: Cult of the Ancestors
+    type: event
+    category: era
+    tone: neutral
+    effects: [{income: {culture: 1}}, {handLimit: -1}]
+    text: "Era end (neutral). For the whole next era: every player gets +1 culture per turn, but hand size is 1 smaller."
+  iron_working:
+    name: Iron Working
+    type: tech
+    cost: {research: 5, production: 3}
+    effects: [{perWorker: {building: mine, production: 1}}]
+    text: Your miners produce +1 production.
+  philosophy:
+    name: Philosophy
+    type: tech
+    cost: {research: 5, culture: 2}
+    effects: [{income: {research: 1, culture: 1}}]
+    text: +1 research and +1 culture per turn.
+  mathematics:
+    name: Mathematics
+    type: tech
+    cost: {research: 5}
+    effects: [{perWorker: {building: village, research: 1}}]
+    text: Your village workers produce +1 research.
+  engineering:
+    name: Engineering
+    type: tech
+    cost: {research: 5, production: 2}
+    effects: [{buildDiscount: {production: 1}}]
+    text: Buildings cost 1 less production.
+  pericles:
+    name: Pericles
+    type: leader
+    effects: [{income: {culture: 2}}]
+    text: +2 culture per turn.
+  hannibal:
+    name: Hannibal
+    type: leader
+    effects: [{strengthBonus: 3}]
+    text: +3 military strength.
+  bronze_age_collapse:
+    name: Bronze Age Collapse
+    type: event
+    category: era
+    tone: bad
+    effects: [{settlerCost: 1}, {invasionStrength: 2}]
+    text: "Era end (bad). For the whole next era: every colony costs 1 more settler and every invasion is 2 stronger."
+  iron_age_dawns:
+    name: The Iron Age Dawns
+    type: event
+    category: era
+    tone: good
+    effects: [{maxSlots: {mine: 1}}, {income: {production: 1}}]
+    text: "Era end (good). For the whole next era: +1 mine slot and every player gets +1 production per turn."
+  age_of_philosophers:
+    name: Age of Philosophers
+    type: event
+    category: era
+    tone: neutral
+    effects: [{income: {research: 1, food: -1}}, {idleIncome: {research: 1}}, {handLimit: -1}]
+    text: "Era end (neutral). For the whole next era: every player gets +1 research per turn and every idle person produces +1 research, but hand size is 1 smaller and food is 1 less per turn."
+  end_of_classical:
+    name: End of an Era
+    type: era_end
+    text: "The Classical era is coming to an end. This card can't be taken. It is the last card of the deck. When it is turned up, the civilization has endured and the game is won at the end of the round."
+  gallic_warband:
+    name: Tribal Warband
+    type: event
+    category: raid
+    kind: raid
+    draws: {base: 3, perEra: 1}
+    perShortfall: [{lose: {food: 1, production: 1, culture: 1}}]
+    text: "Raid: draw the Era number + 3 enemy cards. Each point short costs 1 food, 1 production and 1 culture."
+  goths_invade:
+    name: Barbarian Invasion
+    type: event
+    category: invasion
+    kind: invasion
+    strength: {perPlayerPerTerritory: 1}
+    perShortfall: [{lose: {food: 1, production: 1}}]
+    text: Invasion, strength = players × territories + the massed enemies, drawn from the enemy deck. If it breaks through, a territory is lost (more if it is far stronger than the defense) and each point short costs every player 1 food and 1 production.
+  hatshepsut:
+    name: Hatshepsut
+    type: leader
+    effects: [{income: {influence: 1, food: 1, production: 1}}]
+    text: "+1 influence, +1 food and +1 production per turn. A trade queen."
+  sargon:
+    name: Sargon of Akkad
+    type: leader
+    effects: [{strengthBonus: 2}, {raidDefense: 2}]
+    text: +2 military strength and +2 defense against raids.
+  minos:
+    name: King Minos
+    type: leader
+    effects: [{raidDefense: 2}, {income: {influence: 1}}]
+    text: +2 defense against raids and +1 influence per turn. A sea power.
+  imhotep:
+    name: Imhotep
+    type: leader
+    effects: [{buildDiscount: {production: 1}}, {income: {production: 2}}]
+    text: Buildings cost 1 production less, and +2 production per turn.
+  cleopatra:
+    name: Cleopatra
+    type: leader
+    effects: [{income: {influence: 2}}]
+    text: +2 influence per turn.
+  cyrus:
+    name: Cyrus the Great
+    type: leader
+    effects: [{troopStrength: 1}]
+    text: Each of your troops counts for +1 strength.
+  augustus:
+    name: Augustus
+    type: leader
+    effects: [{actionsPerTurn: 1}, {raidDefense: 1}]
+    text: +1 action per turn and +1 defense against raids.
+  irrigation_canals:
+    name: Irrigation Canals
+    type: tech
+    cost: {research: 4, food: 1}
+    effects: [{perWorker: {building: farm, food: 1}}]
+    text: Your farmers produce +1 food.
+  sailing:
+    name: Sailing
+    type: tech
+    cost: {research: 4, production: 1}
+    effects: [{faceUpLands: 1}, {income: {influence: 1}}]
+    text: One more land lies face up, and +1 influence per turn.
+  roman_concrete:
+    name: Roman Concrete
+    type: tech
+    cost: {research: 6, production: 2}
+    effects: [{wonderDouble: 1}]
+    text: Resources you give to great wonders count double.
+  legion_tactics:
+    name: Professional Armies
+    type: tech
+    cost: {research: 5, production: 2}
+    effects: [{troopStrength: 1}]
+    text: Every troop counts for +1 more strength. Put it in the Warriors bonus slot.
+  aqueducts:
+    name: Aqueducts
+    type: minor_wonder
+    cost: {production: 5, culture: 2}
+    effects: [{growthDiscount: 1}, {health: 1}]
+    text: Growing costs 1 less food, and +1 Health.
+  forum:
+    name: The Forum
+    type: minor_wonder
+    cost: {production: 4, culture: 2}
+    effects: [{income: {influence: 1, culture: 1}}]
+    text: +1 influence and +1 culture per turn.
+  clintonian_salt_mines:
+    # DISABLED: not in any era's card list. Theme: jealousy. Needs two players (never in a solo game).
+    # The "something happens when another player draws a minor or great wonder" part is not decided yet.
+    name: The Clintonian Salt Mines
+    type: minor_wonder
+    minPlayers: 2
+    cost: {production: 6, culture: 2}
+    effects: [{income: {production: 2, culture: 2}}, {buildingDiscount: {building: mine, production: 2}}]
+    text: "+2 production and +2 culture per turn, and mines cost 2 less production (at least 1)."
+  pharaohs_curse:
+    name: The Pharaoh's Curse
+    type: event
+    category: unrest
+    target: each
+    effects: [{lose: {culture: 2}}]
+    text: Every player loses 2 culture.
+  volcano_of_thera:
+    name: Volcano of Thera
+    type: event
+    category: unrest
+    effects: [{stability: -1}, {health: -1}]
+    text: -1 Stability and -1 Health.
+  pax_romana:
+    name: Pax Romana
+    type: event
+    category: boon
+    effects: [{stability: 2}]
+    text: +2 Stability.
+  hannibal_at_the_gates:
+    name: Hannibal at the Gates
+    type: event
+    crisis: true
+    category: invasion
+    lasts:
+      rounds: 2
+      everyRound: [{enemyCard: 5}]
+      stages:
+        - [{raidAll: {card: hannibal_raid}}]
+        - [{invasion: hannibal_invasion}]
+    text: "CRISIS, 2 rounds. Every round a strength-5 card is added to the enemy deck for good. First a raid on every player, then an invasion. If a player has Hannibal as leader, the card is cancelled and that player gets +4 influence instead."
+  hannibal_raid:
+    name: Hannibal's Raid
+    type: event
+    helper: true
+    category: raid
+    kind: raid
+    draws: {base: 0, perEra: 2}
+    perShortfall: [{lose: {food: 1, production: 1}}]
+    text: "Raid: draw 2 enemy cards for every Era number. Each point short costs 1 food and 1 production."
+  hannibal_invasion:
+    name: Hannibal's Army
+    type: event
+    helper: true
+    category: invasion
+    kind: invasion
+    strength: {perPlayerPerTerritory: 1}
+    perShortfall: [{lose: {food: 1, production: 1}}]
+    text: Invasion by Hannibal's army, strength = players × territories + the massed enemies, drawn from the enemy deck.
+  barbarian_raid:
+    name: Barbarian Raid
+    type: event
+    category: raid
+    kind: raid
+    draws: {base: 2, perEra: 1}
+    perShortfall: [{lose: {food: 1, production: 1}}]
+    text: "Raid: draw the Era number + 2 enemy cards. Each point short costs 1 food and 1 production."
+  nomad_raiders:
+    name: Nomad Raiders
+    type: event
+    category: raid
+    kind: raid
+    draws: {base: 2, perEra: 1}
+    perShortfall: [{lose: {food: 1, production: 1}}]
+    text: "Raid: draw the Era number + 2 enemy cards. Each point short costs 1 food and 1 production. Only in the deck when Plough and Spear was drawn."
+  chariot_raiders:
+    name: Chariot Raiders
+    type: event
+    category: raid
+    kind: raid
+    draws: {base: 3, perEra: 1}
+    perShortfall: [{lose: {food: 1, production: 1, culture: 1}}]
+    text: "Raid: draw the Era number + 3 enemy cards. Each point short costs 1 food, 1 production and 1 culture."
+  hill_tribes:
+    name: The Hill Tribes Invade
+    type: event
+    category: invasion
+    kind: invasion
+    strength: {perPlayerPerTerritory: 1}
+    perShortfall: [{lose: {food: 1, production: 1}}]
+    text: Invasion, strength = players × territories + the massed enemies, drawn from the enemy deck. If it breaks through, a territory is lost (more if it is far stronger than the defense) and each point short costs every player 1 food and 1 production.
+  drought:
+    name: Drought
+    type: event
+    category: catastrophe
+    target: each
+    effects: [{lose: {food: 3}}]
+    text: Every player loses 3 food.
+  earthquake:
+    name: Earthquake
+    type: event
+    category: catastrophe
+    target: one
+    effects: [{destroyBuilding: 1}, {lose: {production: 2}}]
+    text: One player's building with the fewest workers loses a level (2 worker slots), and they lose 2 production.
+  plague:
+    name: Plague
+    type: event
+    category: plague
+    kind: test
+    stat: health
+    threshold: 4
+    target: civ
+    perShortfall: [{population: -1}]
+    text: Health test 4. Each point short costs the civilization 1 Population.
+  revolt:
+    name: Revolt
+    type: event
+    category: unrest
+    effects: [{stability: -2}]
+    text: -2 Stability.
+  civil_war:
+    name: Civil War
+    type: event
+    category: unrest
+    effects: [{civilWar: 1}]
+    text: A random core territory loses its core status. With no core territory, a random territory is lost instead.
+  wrath_of_the_gods:
+    name: Wrath of the Gods
+    type: event
+    category: curse
+    persistent:
+      ongoing: [{income: {food: -1}}, {stability: -1}]
+      cleanse: {culture: 4}
+    text: Until lifted (4 culture, 1 action), every player produces 1 less food per turn and Stability drops by 1 each round.
+  golden_age:
+    name: Golden Age
+    type: event
+    category: boon
+    target: each
+    effects: [{gain: {culture: 2, research: 1}}]
+    text: Every player gains 2 culture and 1 research.
+  great_scientist:
+    name: Great Scientist
+    type: event
+    category: boon
+    target: one
+    effects: [{gain: {research: 5}}]
+    text: One player gains 5 research.
+  refugees:
+    name: Refugees
+    type: event
+    category: opportunity
+    kind: opportunity
+    offer:
+      cost: {food: 3}
+      effects: [{population: 2}]
+    text: One player may pay 3 food to take them in (+2 Population).
+  rumbling_mountain:
+    name: Rumbling Mountain
+    type: event
+    category: catastrophe
+    target: each
+    effects: [{lose: {production: 1}}, {addCrisis: supervolcano}]
+    text: Every player loses 1 production. The Supervolcano crisis is added to the future deck.
+  comet_sighted:
+    name: Comet Sighted
+    type: event
+    category: unrest
+    effects: [{stability: -1}, {addCrisis: meteor_impact}]
+    text: -1 Stability. The Meteor Impact crisis is added to the future deck.
+  failing_rains:
+    name: Failing Rains
+    type: event
+    category: catastrophe
+    target: each
+    effects: [{lose: {food: 1}}, {addCrisis: climate_change}]
+    text: Every player loses 1 food. The Climate Change crisis is added to the future deck.
+  scouts_return:
+    name: Scouts Return
+    type: event
+    category: discovery
+    effects: [{discover: 1}]
+    text: A land is found; settle it at once (anyone can pay, free) or lose it.
+  free_colony:
+    name: Free Colony
+    type: event
+    category: discovery
+    effects: [{colony: 1}]
+    text: A land from the territory deck becomes a colony at once, with nothing paid yet; anyone can settle it (free, on their turn) as usual.
+  explorers:
+    name: Explorers
+    type: event
+    category: discovery
+    effects: [{discover: 1}]
+    text: A land is found; settle it at once (anyone can pay, free) or lose it.
+  great_expedition:
+    name: Great Expedition
+    type: event
+    category: discovery
+    effects: [{discover: 2}]
+    text: Two lands are found; settle them at once (anyone can pay, free) or lose them.
+  hostile_tribes:
+    name: Hostile Tribes
+    type: event
+    category: frontier
+    effects: [{enemy: {each: 2}}]
+    text: Every land waiting to be settled gains 2 enemy strength.
+  rivals_claim:
+    name: Rivals Claim the Land
+    type: event
+    category: frontier
+    effects: [{removeLand: 1}]
+    text: A random face-up land is taken by others, with everything sent toward it. A new one is turned up.
+  warlord:
+    name: A Warlord Rises
+    type: event
+    category: frontier
+    effects: [{enemy: {one: 4}}]
+    text: A random land waiting to be settled gains 4 enemy strength.
+  rich_land_found:
+    name: Rich Land
+    type: event
+    category: discovery
+    effects: [{discover: rich_land}]
+    text: "A Rich Land is found: settling it takes 2 settlers and 2 troops per player, at once."
+  fortified_land_found:
+    name: Fortified Land
+    type: event
+    category: discovery
+    effects: [{discover: fortified_land}]
+    text: "A Fortified Land is found: settling it takes 3 production and 4 troops per player, at once."
+  wondrous_land_found:
+    name: Wondrous Land
+    type: event
+    category: discovery
+    effects: [{discover: wondrous_land}]
+    text: "A Wondrous Land is found, with a great wonder (one not in the game yet) on it: settling it takes 6 food, 6 production and 1 settler per player, and +4 enemy strength. Settle it at once, and the wonder is built."
+  fertile_delta_found:
+    name: Fertile Delta
+    type: event
+    category: discovery
+    effects: [{discover: fertile_delta}]
+    text: "A Fertile Delta is found: settling it takes 4 food, 2 production and 1 settler per player, at once."
+
+  # ------------------------------------------------------------------ hostility (trigger at once when revealed)
+  hostility_1:
+    name: Raiding Parties Gather
+    type: hostility
+    effects: [{hostility: 1}]
+    text: +1 enemy massing. The next invasion brings them.
+  hostility_2:
+    name: Warbands Gather
+    type: hostility
+    effects: [{hostility: 2}]
+    text: +2 enemies massing. The next invasion brings them.
+  hostility_3:
+    name: An Army Masses
+    type: hostility
+    effects: [{hostility: 3}]
+    text: +3 enemies massing. The next invasion brings them.
+  hostility_5:
+    name: A Great Horde Gathers
+    type: hostility
+    effects: [{hostility: 5}]
+    text: +5 enemies massing. The next invasion brings them.
+
+  # ------------------------------------------------------------------ crisis cards
+  # Crises last: they act when they resolve and again in each following events phase ("lasts"), until their rounds
+  # run out or their end condition is met.
+  black_plague:
+    name: Black Plague
+    type: event
+    crisis: true
+    category: plague
+    target: civ
+    lasts:
+      rounds: 3
+      endWhen: {health: 8}
+      everyRound: [{healthTest: {threshold: 8, populationLoss: 1}}]
+    text: "CRISIS, up to 3 rounds. Each round: health test 8, each point short costs the civilization 1 Population. Ends early once Health reaches 8. Medicine halves it."
+  supervolcano:
+    name: Supervolcano Eruption
+    type: event
+    crisis: true
+    category: catastrophe
+    target: each
+    lasts:
+      rounds: 3
+      stages:
+        - [{lose: {food: 4, production: 4}}, {destroyBuilding: 1}, {stability: -2}]
+        - [{lose: {food: 2}}]
+        - [{lose: {food: 2}}]
+    text: "CRISIS, 3 rounds. First: every player loses 4 food, 4 production and a building level, -2 Stability. Then two rounds of ash winter: every player loses 2 food."
+  meteor_impact:
+    name: Meteor Impact
+    type: event
+    crisis: true
+    category: catastrophe
+    target: civ
+    lasts:
+      rounds: 2
+      stages:
+        - [{population: -4}, {lose: {production: 3}}, {stability: -2}]
+        - [{stability: -1}, {lose: {food: 1}}]
+    text: "CRISIS, 2 rounds. First: the civilization loses 4 Population, every player 3 production, -2 Stability. Then: -1 Stability, every player loses 1 food."
+  nomad_empire:
+    name: Rise of a Nomad Empire
+    type: event
+    crisis: true
+    category: invasion
+    lasts:
+      rounds: 10
+      everyRound: [{threat: 2}, {invadeIfStronger: nomad_invasion}]
+    text: "CRISIS, 10 rounds. Each round +2 enemies mass. Whenever they outnumber the tribe's military strength, they invade at once."
+  sea_peoples:
+    name: The Sea Peoples
+    type: event
+    crisis: true
+    category: invasion
+    lasts:
+      rounds: 2
+      everyRound: [{enemyCard: 4}]
+      stages:
+        - [{raidAll: {card: sea_peoples_raid}}]
+        - [{invasion: sea_peoples_invasion}]
+    text: "CRISIS, 2 rounds. Every round a strength-4 card is added to the enemy deck for good. First a double raid on every player, then an invasion."
+  # the raids and invasions crises send (not in any deck)
+  nomad_invasion:
+    name: Nomad Horde
+    type: event
+    helper: true
+    category: invasion
+    kind: invasion
+    strength: {perPlayerPerTerritory: 1}
+    perShortfall: [{lose: {food: 1, production: 1}}]
+    text: Invasion by the nomad empire, strength = players × territories + the massed enemies, drawn from the enemy deck.
+  sea_peoples_raid:
+    name: Sea Peoples' Raid
+    type: event
+    helper: true
+    category: raid
+    kind: raid
+    draws: {base: 0, perEra: 4}
+    perShortfall: [{lose: {food: 1, production: 1}}]
+    text: "Raid: draw 4 enemy cards for every Era number (8 in the Ancient era). Each point short costs 1 food and 1 production."
+  sea_peoples_invasion:
+    name: Sea Peoples' Landing
+    type: event
+    helper: true
+    category: invasion
+    kind: invasion
+    strength: {perPlayerPerTerritory: 1}
+    perShortfall: [{lose: {food: 1, production: 1}}]
+    text: Invasion by the Sea Peoples, strength = players × territories + the massed enemies, drawn from the enemy deck.
+  climate_change:
+    name: Climate Change
+    type: event
+    crisis: true
+    category: catastrophe
+    target: each
+    effects: [{stability: -1}]
+    persistent:
+      ongoing: [{income: {food: -2}}]
+      cleanse: {culture: 6, research: 4}
+    text: CRISIS. -1 Stability. Until lifted (6 culture + 4 research, 1 action), every player produces 2 less food per turn.

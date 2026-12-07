@@ -76,13 +76,27 @@ public class ProofreadService {
             byForm.computeIfAbsent(f.trim().toLowerCase(Locale.ROOT), k -> new ArrayList<>()).add(w);
         }
         List<Map<String, Object>> homophones = new ArrayList<>();
+        List<Map<String, Object>> duplicates = new ArrayList<>();
         for (Map.Entry<String, List<Map<String, Object>>> e : byForm.entrySet()) {
             if (e.getValue().size() < 2) continue;
+            // the same meaning written two ways ("plural" and "(plural)") is a duplicate, not a merger of two meanings
+            Map<String, List<Map<String, Object>>> byMeaning = new LinkedHashMap<>();
+            for (Map<String, Object> w : e.getValue()) byMeaning.computeIfAbsent(RuleInsights.norm((String) w.get("gloss")), k -> new ArrayList<>()).add(w);
+            if (byMeaning.size() == 1) {
+                List<String> gl = new ArrayList<>();
+                for (Map<String, Object> w : e.getValue()) gl.add("'" + w.get("gloss") + "' #" + w.get("id"));
+                duplicates.add(item(e.getKey() + ": " + String.join(" and ", gl), e.getValue().get(0).get("id")));
+                continue;
+            }
             List<String> gl = new ArrayList<>();
-            for (Map<String, Object> w : e.getValue()) gl.add("'" + w.get("gloss") + "'" + (Boolean.TRUE.equals(w.get("inherited")) ? " (from " + w.get("origin_lang") + ")" : ""));
+            for (List<Map<String, Object>> same : byMeaning.values()) {
+                Map<String, Object> w = same.get(0);
+                gl.add("'" + w.get("gloss") + "'" + (same.size() > 1 ? " (x" + same.size() + ")" : "") + (Boolean.TRUE.equals(w.get("inherited")) ? " (from " + w.get("origin_lang") + ")" : ""));
+            }
             homophones.add(item(e.getKey() + ": " + String.join(", ", gl), e.getValue().get(0).get("id")));
         }
-        checks.add(check("homophones", "Words that sound the same", "Different words with the same form today in " + name + ". Sometimes wanted; often a sound change merged them.", homophones));
+        checks.add(check("homophones", "Words that sound the same", "Different meanings with the same form today in " + name + ". Sometimes wanted; often a sound change merged them. Words that are the same meaning written twice are listed under Probable duplicates instead.", homophones));
+        checks.add(check("duplicates", "Probable duplicates", "Words with the same form whose meanings are the same apart from spaces, brackets and capitals (\"plural\" and \"(plural)\"). Probably one word entered twice.", duplicates));
 
         // 3. sound changes of this language that change no word (or word form) passing through it
         Evolver ev = dict.evolverFor(Db.num(lang.get("world_id")), null);
@@ -91,6 +105,7 @@ public class ProofreadService {
         path.add(langId);
         Set<Long> only = new HashSet<>(path);
         Set<String> used = new HashSet<>();
+        List<RuleInsights.Run> runs = new ArrayList<>();
         for (long src : path) {
             if (src != langId && access.level(uid, src) < Access.VIEWER) continue;
             // the stored forms, and the ones the rules give without being stored
@@ -100,22 +115,47 @@ public class ProofreadService {
                 collect(ev.evolve(src, (String) f.get("form"), ((Number) f.get("year")).intValue(), FormMath.level(f, src), only), langId, used);
             }
             FormGenerator.Ctx fc = formGen.prepare(src, ev);
-            for (Map<String, Object> w : db.rows("select id, pos, form, year from words where language_id=?", src)) {
+            for (Map<String, Object> w : db.rows("select id, gloss, pos, form, year from words where language_id=?", src)) {
                 List<Evolver.Row> rows = ev.evolve(src, (String) w.get("form"), ((Number) w.get("year")).intValue(), List.of(), only);
                 collect(rows, langId, used);
+                List<Evolver.Row> mine = new ArrayList<>();
+                for (Evolver.Row rr : rows) if (rr.langId() == langId) mine.add(rr);
+                if (!mine.isEmpty() && !Evolver.isLiteral((String) w.get("form"))) runs.add(new RuleInsights.Run(Db.num(w.get("id")), String.valueOf(w.get("gloss")), mine.get(0).year(), mine));
                 if (fc.hasRules()) for (Map<String, Object> f : formGen.virtualFor(fc, w, rows, have.getOrDefault(Db.num(w.get("id")), Set.of())))
                     collect(ev.evolve(src, (String) f.get("form"), f.get("year") == null ? ((Number) w.get("year")).intValue() : ((Number) f.get("year")).intValue(), List.of(), only), langId, used);
             }
         }
         Map<Long, Map<String, String>> off = RuleTags.effectiveOff(db, Db.num(lang.get("world_id")));
-        List<Map<String, Object>> unused = new ArrayList<>();
+        Map<String, String> classes = new LinkedHashMap<>();
+        for (long l : path) classes.putAll(Patterns.parseClasses((String) access.language(l).get("classes")));
+        List<RuleInsights.Rule> liveRules = new ArrayList<>(), unusedRules = new ArrayList<>();
+        int lastYear = 0;
         for (Map<String, Object> r : db.rows("select * from rules where language_id=? order by year, ord, id", langId)) {
+            lastYear = Math.max(lastYear, ((Number) r.get("year")).intValue());
             if (RuleTags.offTag((String) r.get("tags"), off.getOrDefault(langId, Map.of())) != null) continue;   // switched off on purpose
             String label = r.get("name") == null || r.get("name").toString().isBlank() ? r.get("pattern") + " > " + r.get("replacement") : r.get("name").toString();
-            if (!used.contains(((Number) r.get("year")).intValue() + "|" + label))
-                unused.add(item(r.get("year") + ": " + label + "  (" + r.get("pattern") + " > " + r.get("replacement") + ")", null));
+            RuleInsights.Rule ri = new RuleInsights.Rule(Db.num(r.get("id")), ((Number) r.get("year")).intValue(), label, String.valueOf(r.get("pattern")), r.get("replacement") == null ? "" : r.get("replacement").toString());
+            liveRules.add(ri);
+            if (!used.contains(ri.year() + "|" + label)) unusedRules.add(ri);
         }
-        checks.add(check("unused", "Sound changes that change nothing", "Sound changes of " + name + " that don't change any word or word form passing through it. A typo in the pattern, a missing class, or a change that comes too early or too late.", unused));
+        Map<String, String> whyNot = RuleInsights.whyUnused(unusedRules, runs, classes, name);
+        List<Map<String, Object>> unused = new ArrayList<>();
+        for (RuleInsights.Rule r : unusedRules)
+            unused.add(item(r.year() + ": " + r.label() + "  (" + r.pattern() + " > " + r.replacement() + ")  Why: " + whyNot.getOrDefault(r.year() + "|" + r.label(), "not found."), null));
+        checks.add(check("unused", "Sound changes that change nothing", "Sound changes of " + name + " that don't change any word or word form passing through it, with the likely reason: no word exists yet, no word has the sound, an earlier change took it away, or it only occurs in other surroundings.", unused));
+
+        List<Map<String, Object>> back = new ArrayList<>();
+        for (String t : RuleInsights.returningSounds(runs)) back.add(item(t, null));
+        checks.add(check("returning", "Sounds that come back", "A sound that no word in " + name + " had any more, which a later sound change puts back. Sometimes intended (a new sound from a merger or a loan); often a rule that is too wide or in the wrong place.", back));
+
+        String vowelClass = classes.get("V");
+        List<Map<String, Object>> crowded = new ArrayList<>();
+        for (String t : RuleInsights.overload(runs, vowelClass == null || vowelClass.isBlank() ? "aeiouyäöüáéíóúàèìòùâêîôûāēīōūɑɛɪɔʊəæ" : vowelClass, lastYear)) crowded.add(item(t, null));
+        checks.add(check("overload", "Meanings per form and words without vowels, by century", "How many meanings share a form in " + name + " at each century (duplicates counted once), and how many words have no vowel. Only centuries where a form carries 3 or more meanings, a word has no vowel, or the average is above 1.3 are listed. Rising numbers mean the sound changes are wearing words down too far.", crowded));
+
+        List<Map<String, Object>> byHand = new ArrayList<>();
+        for (String t : RuleInsights.handWrittenClasses(liveRules, classes)) byHand.add(item(t, null));
+        checks.add(check("classes", "Sound classes written out by hand", "Sound changes that list the sounds of a class in brackets instead of using the class name. They won't follow if the class changes.", byHand));
 
         // 4. sounds in today's forms that aren't on the Sounds tab
         List<Map<String, Object>> phonemes = db.rows("select symbol from phonemes where language_id=?", langId);
@@ -143,6 +183,11 @@ public class ProofreadService {
             }
             for (Map.Entry<String, List<String>> e : where.entrySet())
                 unknown.add(item(e.getKey() + ": " + String.join(", ", e.getValue()), firstWord.get(e.getKey())));
+        }
+        if (phonemes.isEmpty() && !words.isEmpty() && access.level(uid, langId) >= Access.EDITOR) {
+            Map<String, Object> fill = item("The Sounds tab is empty, so the sound checks can't run. It can be filled in from the words.", null);
+            fill.put("action", "autoSounds");
+            unknown.add(fill);
         }
         checks.add(check("sounds", "Sounds missing from the Sounds tab", phonemes.isEmpty()
                 ? "The Sounds tab is empty, so this can't be checked yet."

@@ -98,10 +98,10 @@ public class ApiController {
     }
 
     @PostMapping("/admin/import-elven")
-    public Map<String, Object> importElven(@RequestParam("file") MultipartFile file, @RequestParam("languageId") long languageId, HttpSession s) throws Exception {
+    public Map<String, Object> importElven(@RequestParam("file") MultipartFile file, @RequestParam("languageId") long languageId, @RequestParam(value = "tags", required = false) String tags, HttpSession s) throws Exception {
         long uid = auth.requireAdmin(s);
         access.need(uid, languageId, Access.OWNER);
-        Map<String, Object> res = imports.importDictionary(file.getInputStream(), languageId, uid);
+        Map<String, Object> res = imports.importDictionary(file.getInputStream(), languageId, uid, tags);
         applog.info("import", uid, "Dictionary import into language " + languageId + ": " + res.get("imported") + " words, " + res.get("skippedCount") + " skipped",
                 "per group: " + res.get("perGroup") + "\nskipped (first 50): " + res.get("skipped"));
         return res;
@@ -350,6 +350,10 @@ public class ApiController {
         String shapeText = b.containsKey("syllableShape") ? str(b, "syllableShape") : (String) l.get("syllable_shape");
         String shapeErr = SyllableShape.check(shapeText);
         if (shapeErr != null) throw new ApiException(400, "Syllable shape: " + shapeErr);
+        if (b.containsKey("syllableYears")) {
+            try { db.update("update languages set syllable_years=? where id=?", SyllableShapes.normalize(str(b, "syllableYears")), id); }
+            catch (IllegalArgumentException e) { throw new ApiException(400, "Syllable shapes by year: " + e.getMessage()); }
+        }
         Long target = b.containsKey("erosionTarget") ? lng(b, "erosionTarget") : null;
         if (b.containsKey("spellingYears")) db.update("update languages set spelling_years=? where id=?", FormMath.yearsText(str(b, "spellingYears")), id);
         db.update("update languages set name=?, parent_id=?, split_year=?, classes=?, erosion=?, erosion_target=?, ipa_map=?, grammar=?, def_suffix=?, syllable_shape=? where id=?",
@@ -436,11 +440,77 @@ public class ApiController {
         return Map.of("ok", true);
     }
 
+    // ---------------- asking for access with a link ----------------
+
+    /**
+     * Someone logged in who followed a link to a language they cannot see asks its owner for access. One open request per
+     * person and language, and at most 20 open ones per person.
+     */
+    @PostMapping("/languages/{id}/access-request")
+    public Map<String, Object> requestAccess(@PathVariable long id, HttpSession s) {
+        long uid = auth.requireUid(s);
+        Map<String, Object> lang = access.language(id);
+        if (access.level(uid, lang) >= Access.VIEWER) return Map.of("status", "has");
+        if (db.count("select count(*) from access_requests where language_id=? and user_id=?", id, uid) > 0) return Map.of("status", "already");
+        if (db.count("select count(*) from access_requests where user_id=?", uid) >= 20)
+            throw new ApiException(400, "You have 20 requests waiting already. Wait for some of them to be answered.");
+        db.insert("insert into access_requests(language_id, user_id) values (?,?)", id, uid);
+        applog.info("share", uid, "Asked for access to language #" + id);
+        notifications.accessRequested(lang, uid);
+        return Map.of("status", "requested");
+    }
+
+    @GetMapping("/languages/{id}/access-requests")
+    public List<Map<String, Object>> accessRequests(@PathVariable long id, HttpSession s) {
+        access.need(auth.requireUid(s), id, Access.OWNER);
+        return db.rows("select r.id, r.created, u.username from access_requests r join users u on u.id=r.user_id where r.language_id=? order by r.id", id);
+    }
+
+    /** The owner lets the person in (as viewer or editor) or turns the request down. */
+    @PostMapping("/languages/{id}/access-requests/{rid}")
+    public Map<String, Object> answerAccessRequest(@PathVariable long id, @PathVariable long rid, @RequestBody Map<String, Object> b, HttpSession s) {
+        long uid = auth.requireUid(s);
+        access.need(uid, id, Access.OWNER);
+        Map<String, Object> r = db.one("select * from access_requests where id=? and language_id=?", rid, id);
+        if (r == null) throw new ApiException(404, "That request is gone (already answered?).");
+        long who = Db.num(r.get("user_id"));
+        String answer = str(b, "answer");
+        if ("deny".equals(answer)) {
+            db.update("delete from access_requests where id=?", rid);
+            notifications.accessDenied(who, uid, id);
+            applog.info("share", uid, "Denied access request #" + rid + " for language #" + id);
+            return Map.of("ok", true);
+        }
+        if (!"viewer".equals(answer) && !"editor".equals(answer)) throw new ApiException(400, "answer must be viewer, editor or deny.");
+        String level = "editor".equals(answer) ? "EDITOR" : "VIEWER";
+        db.update("delete from shares where scope='LANGUAGE' and target_id=? and user_id=?", id, who);
+        db.insert("insert into shares(scope, target_id, user_id, level, auto_approve) values ('LANGUAGE',?,?,?,false)", id, who, level);
+        db.update("delete from access_requests where id=?", rid);
+        applog.info("share", uid, "Approved access request #" + rid + " for language #" + id + " as " + level.toLowerCase());
+        notifications.shared(who, uid, "LANGUAGE", id, level);
+        return Map.of("ok", true);
+    }
+
     // ---------------- dictionary, rules, edits ----------------
 
-    @GetMapping("/languages/{id}/words")
-    public List<Map<String, Object>> words(@PathVariable long id, HttpSession s) {
+    public List<Map<String, Object>> words(long id, HttpSession s) {
         return dict.words(auth.viewerUid(s), id);
+    }
+
+    @GetMapping("/languages/{id}/words")
+    public ResponseEntity<List<Map<String, Object>>> wordsHttp(@PathVariable long id, HttpSession s, org.springframework.web.context.request.WebRequest req) {
+        return etagged(req, "w", id, s, () -> dict.words(auth.viewerUid(s), id));
+    }
+
+    /**
+     * Big read-only answers carry an ETag made of the data version and the viewer, so a browser that already has the
+     * answer gets a 304 with no body while nothing has changed. The access check runs first (the work does it).
+     */
+    private <T> ResponseEntity<T> etagged(org.springframework.web.context.request.WebRequest req, String what, long id, HttpSession s, java.util.function.Supplier<T> work) {
+        String tag = "\"" + what + "-" + db.version() + "-" + auth.viewerUid(s) + "-" + id + "\"";
+        if (req.checkNotModified(tag)) return null;   // rights changes are writes too, so they change the version
+        T body = work.get();
+        return ResponseEntity.ok().eTag(tag).header("Cache-Control", "private, no-cache").body(body);
     }
 
     @GetMapping("/words/{id}/history")
@@ -510,6 +580,40 @@ public class ApiController {
                 + "where f.language_id=? order by f.ord, f.id", id);
     }
 
+    /**
+     * Moves a form rule one place up or down among the rules of its group, as the Word forms tab shows them. This is only
+     * how they are displayed (form_rules.show_ord): which rule is used for a word goes by the rules' own order, which is
+     * not touched. Editors and owners.
+     */
+    @PostMapping("/languages/{id}/formrules/move")
+    public Map<String, Object> moveFormRule(@PathVariable long id, @RequestBody Map<String, Object> b, HttpSession s) {
+        long uidM = auth.requireUid(s);
+        access.need(uidM, id, Access.EDITOR);
+        if (!(b.get("id") instanceof Number rid)) throw new ApiException(400, "id is needed.");
+        String dir = str(b, "dir");
+        if (!"up".equals(dir) && !"down".equals(dir)) throw new ApiException(400, "dir must be up or down.");
+        List<Map<String, Object>> all = db.rows("select id, grp, ord, show_ord from form_rules where language_id=? order by ord, id", id);
+        Map<String, Object> me = null;
+        for (Map<String, Object> r : all) if (Db.num(r.get("id")) == rid.longValue()) me = r;
+        if (me == null) throw new ApiException(404, "No such form rule in this language.");
+        String grp = me.get("grp") == null ? "" : me.get("grp").toString().trim();
+        List<Map<String, Object>> group = new ArrayList<>();
+        for (Map<String, Object> r : all) if ((r.get("grp") == null ? "" : r.get("grp").toString().trim()).equals(grp)) group.add(r);
+        // the order as shown: the ones moved before (show_ord) first, the others after them in their own order
+        group.sort((x, y) -> {
+            long a = x.get("show_ord") == null ? Long.MAX_VALUE : Db.num(x.get("show_ord")), c = y.get("show_ord") == null ? Long.MAX_VALUE : Db.num(y.get("show_ord"));
+            return a != c ? Long.compare(a, c) : 0;   // equal keys: the stable sort keeps the rules' own order
+        });
+        int at = group.indexOf(me), to = "up".equals(dir) ? at - 1 : at + 1;
+        if (to >= 0 && to < group.size()) {
+            group.remove(at);
+            group.add(to, me);
+        }
+        for (int i = 0; i < group.size(); i++) db.update("update form_rules set show_ord=? where id=?", i, Db.num(group.get(i).get("id")));
+        applog.info("edit", uidM, "Moved form rule #" + rid.longValue() + " " + dir + " in its group, in language #" + id + " (display only)");
+        return Map.of("ok", true);
+    }
+
     /** Words of this language and its ancestors (for picking a dictionary word as an affix). */
     @GetMapping("/languages/{id}/wordnames")
     public List<Map<String, Object>> wordNames(@PathVariable long id, HttpSession s) {
@@ -558,8 +662,8 @@ public class ApiController {
         long uidB = auth.requireUid(s);
         boolean dry = Boolean.parseBoolean(String.valueOf(b.get("dryRun")));
         boolean skip = Boolean.parseBoolean(String.valueOf(b.get("skipExisting")));
-        Map<String, Object> res = dict.bulk(uidB, id, str(b, "text"), dry, skip);
-        applog.info("edit", uidB, "Bulk entry in language #" + id + ": " + res.get("count") + " words" + (dry ? " (check only)" : ""));
+        Map<String, Object> res = dict.bulk(uidB, id, str(b, "text"), dry, skip, str(b, "tags"));
+        applog.info("edit", uidB, "Bulk entry in language #" + id + ": " + res.get("count") + " words" + (res.get("tags") != null ? " tagged " + res.get("tags") : "") + (dry ? " (check only)" : ""));
         return res;
     }
 
@@ -657,9 +761,13 @@ public class ApiController {
 
     // ---------------- sentences ----------------
 
-    @GetMapping("/languages/{id}/sentences")
-    public List<Map<String, Object>> sentenceList(@PathVariable long id, HttpSession s) {
+    public List<Map<String, Object>> sentenceList(long id, HttpSession s) {
         return sentences.list(auth.viewerUid(s), id);
+    }
+
+    @GetMapping("/languages/{id}/sentences")
+    public ResponseEntity<List<Map<String, Object>>> sentenceListHttp(@PathVariable long id, HttpSession s, org.springframework.web.context.request.WebRequest req) {
+        return etagged(req, "s", id, s, () -> sentences.list(auth.viewerUid(s), id));
     }
 
     @PostMapping("/languages/{id}/sentences/build")
@@ -750,8 +858,29 @@ public class ApiController {
 
     @GetMapping("/languages/{id}/suggest-roots")
     public Map<String, Object> suggestRoots(@PathVariable long id, @RequestParam(defaultValue = "10") int count, @RequestParam(defaultValue = "2") int min,
-            @RequestParam(defaultValue = "3") int max, @RequestParam(required = false) Long seed, HttpSession s) {
-        return dict.suggestRoots(auth.viewerUid(s), id, count, min, max, seed);
+            @RequestParam(defaultValue = "3") int max, @RequestParam(required = false) Long seed, @RequestParam(required = false) Integer year, HttpSession s) {
+        return dict.suggestRoots(auth.viewerUid(s), id, count, min, max, seed, year);
+    }
+
+    /** The syllable shape in force in a year (the language's own, or its nearest ancestor's), for the form that suggests roots. */
+    @GetMapping("/languages/{id}/syllable-shape")
+    public Map<String, Object> syllableShapeAt(@PathVariable long id, @RequestParam(required = false) Integer year, HttpSession s) {
+        long uid = auth.viewerUid(s);
+        access.need(uid, id, Access.VIEWER);
+        return dict.shapeAt(id, year);
+    }
+
+    /** All the words of a language as a JSON file. */
+    @GetMapping("/languages/{id}/export.json")
+    public ResponseEntity<byte[]> exportJson(@PathVariable long id, HttpSession s) throws Exception {
+        long uid = auth.viewerUid(s);
+        Map<String, Object> l = access.need(uid, id, Access.VIEWER);
+        byte[] data = export.wordlistJson(uid, id);
+        String fn = ((String) l.get("name")).replaceAll("[^A-Za-z0-9_-]", "_") + "-words.json";
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + fn + "\"")
+                .contentType(MediaType.parseMediaType("application/json;charset=UTF-8"))
+                .body(data);
     }
 
     @GetMapping("/languages/{id}/tree-check")

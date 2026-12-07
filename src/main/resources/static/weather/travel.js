@@ -44,7 +44,7 @@
   const DEFAULTS = {
     pace: { slow: 3, normal: 4, fast: 5 },
     road: { path: 0.5, road: 1, highway: 1.5 },
-    offRoad: 0, riverHoursPerSize: 0.25, forestPer25: 0.5, marshPer25: 0.75, bad: 1, veryBad: 1, snow: 2, slopeUp: 1, slopeDown: 0.5, minSpeed: 1,
+    offRoad: 0, rangeArea: 1, rangeCrest: 3, riverHoursPerSize: 0.25, forestPer25: 0.5, marshPer25: 0.75, bad: 1, veryBad: 1, snow: 2, slopeUp: 1, slopeDown: 0.5, minSpeed: 1,
     badRain: 2, badWind: 14, veryBadRain: 6, veryBadWind: 20,
     hoursPerDay: 10, dayStart: 7, keepDays: 3,
     steep: { path: 5, road: 3, highway: 2 },
@@ -68,6 +68,10 @@
     landHours: 4,
     // how much routes off the roads and rivers wander (1 = normal, 0 = straight, 2 = twice as much)
     wiggle: 1,
+    // the rivers swell in the spring thaw of their region: the flow counts this much more (0.5 = +50 %) in the months 3–4 (north) or 9–10 (south)
+    springRise: 0.5,
+    // on foot, below this speed (km/h) the way counts as blocked (deep snow, storm): the journey asks about a new route (0 = never)
+    blockSpeed: 0.5,
     // Säkrast: off the roads the time counts (off + perKm × km from anything civilised, at most max) times as
     // much (nation: inside a nation's borders instead; path: on a path), plus forest × the share of trees;
     // the route is never allowed to take more than maxTimes the time of Snabbast
@@ -217,7 +221,14 @@
    * Hours to get across a river off the roads: fording (hours per size of the river there), or, for a journey
    * that uses ferries, the ferry where the river is big enough for boats (the boarding hours, if fewer).
    */
-  const fordHours = (cfg, flow, ferry) => {
+  /** The flow's factor in a month at a height on the map (y, 0–1): the rivers rise in their region's spring thaw. */
+  function springMul(fm, cfg, y, month) {
+    if (month == null || !(cfg.springRise > 0) || !fm.ctFloodDefault || y == null) return 1;
+    const [a, b] = fm.ctFloodDefault(y);
+    return month >= a && month <= b ? 1 + cfg.springRise : 1;
+  }
+  const fordHours = (cfg, flow, ferry, mul) => {
+    flow = flow * (mul || 1);
     const h = cfg.riverHoursPerSize * flow;
     return ferry && flow >= cfg.boatMinFlow ? Math.min(h, cfg.boardHours) : h;
   };
@@ -286,7 +297,8 @@
         const x = crossingAt(fm, (a.x + (b.x - a.x) * c.t) * W, (a.y + (b.y - a.y) * c.t) * H, reach);
         if (x && x.kind === "bridge") continue;
         if (x && !keepFords && fordOpen(x, planMonth)) continue;
-        out.push(x ? { km: km + c.t * L, flow: c.flow, ford: { floodFrom: x.floodFrom, floodTo: x.floodTo } } : { km: km + c.t * L, flow: c.flow });
+        const y = a.y + (b.y - a.y) * c.t;
+        out.push(x ? { km: km + c.t * L, flow: c.flow, y, ford: { floodFrom: x.floodFrom, floodTo: x.floodTo } } : { km: km + c.t * L, flow: c.flow, y });
       }
       km += L;
     }
@@ -323,7 +335,41 @@
       const ci = clamp(Math.floor(c.x * W / CELL), 0, gw - 1), cj = clamp(Math.floor(c.y * H / CELL), 0, gh - 1);
       for (let j = Math.max(0, cj - 2); j <= Math.min(gh - 1, cj + 2); j++) for (let i = Math.max(0, ci - 2); i <= Math.min(gw - 1, ci + 2); i++) harbour[j * gw + i] = 1;
     }
-    return { gw, gh, n, h, water, forest, marsh, snow, steep, harbour, hasHarbours, W, H, HG };
+    const rng = rangeCells(fm, gw, gh);
+    return { gw, gh, n, h, water, forest, marsh, snow, steep, harbour, hasHarbours, W, H, HG, rng };
+  }
+  /**
+   * The mountain ranges on the routing grid: 1 in a cell inside a range (its crest line with the width lines drawn to each side), 2 in a cell the
+   * crest line itself crosses. A range without width lines is only its crest.
+   */
+  function rangeCells(fm, gw, gh) {
+    const rng = new Uint8Array(gw * gh), W = fm.imgW, H = fm.imgH;
+    if (!fm._rgNormals) return rng;
+    const inside = (q, x, y) => { let c = false; for (let i = 0, j = q.length - 1; i < q.length; j = i++) if ((q[i][1] > y) !== (q[j][1] > y) && x < (q[j][0] - q[i][0]) * (y - q[i][1]) / (q[j][1] - q[i][1]) + q[i][0]) c = !c; return c; };
+    for (const r of fm.ranges || []) {
+      const pts = r.points;
+      if (!pts || pts.length < 2) continue;
+      const nm = fm._rgNormals(r), wl = fm._rgWidths(r, "l"), wr = fm._rgWidths(r, "r");
+      const P = pts.map((p, i) => {
+        const a = wl ? wl[i] : 0, b = wr ? wr[i] : 0, x = p.x * W, y = p.y * H;
+        return { x, y, L: [x + nm[i][0] * a, y + nm[i][1] * a], R: [x - nm[i][0] * b, y - nm[i][1] * b] };
+      });
+      for (let i = 0; i + 1 < P.length; i++) {
+        const q = [P[i].L, P[i + 1].L, P[i + 1].R, P[i].R];
+        const x0 = Math.max(0, Math.floor(Math.min(...q.map((v) => v[0])) / CELL)), x1 = Math.min(gw - 1, Math.floor(Math.max(...q.map((v) => v[0])) / CELL));
+        const y0 = Math.max(0, Math.floor(Math.min(...q.map((v) => v[1])) / CELL)), y1 = Math.min(gh - 1, Math.floor(Math.max(...q.map((v) => v[1])) / CELL));
+        for (let j = y0; j <= y1; j++) for (let k = x0; k <= x1; k++) if (rng[j * gw + k] < 1 && inside(q, (k + 0.5) * CELL, (j + 0.5) * CELL)) rng[j * gw + k] = 1;
+      }
+      for (let i = 0; i + 1 < P.length; i++) {
+        const len = Math.hypot(P[i + 1].x - P[i].x, P[i + 1].y - P[i].y), steps = Math.max(1, Math.ceil(len / (CELL * 0.4)));
+        for (let t = 0; t <= steps; t++) {
+          const x = P[i].x + (P[i + 1].x - P[i].x) * t / steps, y = P[i].y + (P[i + 1].y - P[i].y) * t / steps;
+          const k = Math.floor(x / CELL), j = Math.floor(y / CELL);
+          if (k >= 0 && k < gw && j >= 0 && j < gh) rng[j * gw + k] = 2;
+        }
+      }
+    }
+    return rng;
   }
   function cellSteepness(fm, HG, gw, gh, steep, water) {
     // half the steepest spot and half the average over the cell: a narrow ridge or cliff still shows, but
@@ -626,15 +672,17 @@
       if (mode === "short") return kind === 0 && sp < 0.5 ? km * 20 : km;
       // fording a river off the roads: hours per size of the river there (a road or path has its bridge)
       const ford = kind === 0 ? fordsOn(u, v) : 0;
+      // the easiest and the safest ways keep out of the mountain ranges: more cost in the range (rangeArea), more still on its crest (rangeCrest); roads and paths have their passes
+      const rgIn = kind === 0 && G.rng ? Math.max(u < n ? G.rng[u] : 0, v < n ? G.rng[v] : 0) : 0, mf = rgIn === 2 ? 1 + cfg.rangeCrest : rgIn === 1 ? 1 + cfg.rangeArea : 1;
       if (safe) {
         rc = km / sp + ford;
-        return (km / sp) * risk(u, v, kind, (fu + fv + mu + mv) / 2) + ford;
+        return (km / sp) * risk(u, v, kind, (fu + fv + mu + mv) / 2) * mf + ford;
       }
       if (mode === "easy") {
         // the easiest way: roads count as shorter than they are, open ground as longer (a path between),
         // and every 250 m up costs an hour more, so it keeps to roads and low ground even if that is slower
         const climb = Math.max(0, Math.max(0, hv) - Math.max(0, hu));
-        return km / sp * (kind >= 2 ? 1 : kind === 1 ? 1.25 : 1.6) + climb / 250 + ford;
+        return km / sp * (kind >= 2 ? 1 : kind === 1 ? 1.25 : 1.6) * mf + climb / 250 + ford;
       }
       return km / sp + ford;
     };
@@ -660,7 +708,7 @@
       for (const c of crossings(G.rivers, ux * W, uy * H, vx * W, vy * H)) {
         const x = crossingAt(fm, (ux + (vx - ux) * c.t) * W, (uy + (vy - uy) * c.t) * H, cfg.crossingReach);
         if (x && (x.kind === "bridge" || fordOpen(x, planMonth))) continue;
-        h += fordHours(cfg, c.flow, BT != null);
+        h += fordHours(cfg, c.flow, BT != null, springMul(fm, cfg, uy + (vy - uy) * c.t, planMonth));
       }
       return h;
     };
@@ -730,13 +778,27 @@
     });
     pts = [{ x: a.x, y: a.y, k: 0 }, ...pts, { x: b.x, y: b.y, k: 0 }];
     // rounded off, unless that makes it ford rivers more (a way along a river would weave across it)
+    // (nor that it cuts a corner of a mountain range that the easiest and the safest ways went round)
+    const rgHits = (q) => {
+      if (!G.rng || (mode !== "easy" && mode !== "safe")) return 0;
+      let c = 0;
+      for (let i = 0; i + 1 < q.length; i++) {
+        if (q[i].k !== 0) continue;
+        const len = Math.hypot((q[i + 1].x - q[i].x) * W, (q[i + 1].y - q[i].y) * H), st = Math.max(1, Math.ceil(len / (CELL * 0.5)));
+        for (let t2 = 0; t2 <= st; t2++) {
+          const x = (q[i].x + (q[i + 1].x - q[i].x) * t2 / st) * W, y = (q[i].y + (q[i + 1].y - q[i].y) * t2 / st) * H, ci = Math.floor(x / CELL), cj = Math.floor(y / CELL);
+          if (ci >= 0 && ci < gw && cj >= 0 && cj < gh && G.rng[cj * gw + ci] > 0) c++;
+        }
+      }
+      return c;
+    };
     const sm = smoothOffRoad(pts);
     if (G.rivers && G.rivers.seg.length) {
-      const fordH = (q) => routeCrossings(fm, q, G.rivers).reduce((t, c) => t + fordHours(cfg, c.flow, BT != null), 0);
-      if (fordH(sm) <= fordH(pts)) pts = sm;
-    } else pts = sm;
+      const fordH = (q) => routeCrossings(fm, q, G.rivers).reduce((t, c) => t + fordHours(cfg, c.flow, BT != null, springMul(fm, cfg, c.y, planMonth)), 0);
+      if (fordH(sm) <= fordH(pts) && rgHits(sm) <= rgHits(pts)) pts = sm;
+    } else if (rgHits(sm) <= rgHits(pts)) pts = sm;
     // nobody walks (or sails) in a straight line: a meander off the roads and rivers
-    pts = wiggle(fm, G, pts, cfg.wiggle, (q) => (G.rivers && G.rivers.seg.length ? routeCrossings(fm, q, G.rivers).reduce((t, c) => t + fordHours(cfg, c.flow, BT != null), 0) : 0));
+    if (!opt.straight) pts = wiggle(fm, G, pts, cfg.wiggle, (q) => (G.rivers && G.rivers.seg.length ? routeCrossings(fm, q, G.rivers).reduce((t, c) => t + fordHours(cfg, c.flow, BT != null, springMul(fm, cfg, c.y, planMonth)), 0) : 0) + rgHits(q) * 1000);   // (and not into a range that was gone round)
     let km = 0;
     for (let i = 1; i < pts.length; i++) km += Math.hypot((pts[i].x - pts[i - 1].x) * W, (pts[i].y - pts[i - 1].y) * H) * kmpx;
     return { pts, km, hours: tm[t] };
@@ -880,7 +942,7 @@
       if (dh > 0 && !MODE_OF(S[i - 1].k)) climb += dh;
     }
     return { km: S.length ? S[S.length - 1].km : 0, byKind, climb, fords: fords.length, fordSize: fords.reduce((a, c) => a + c.flow, 0), boards,
-      fordHours: cfg ? fords.reduce((a, c) => a + fordHours(cfg, c.flow, ferry), 0) : 0,
+      fordHours: cfg ? fords.reduce((a, c) => a + fordHours(cfg, c.flow, ferry, springMul(fm, cfg, c.y, planMonth)), 0) : 0,
       ferries: cfg && ferry ? fords.filter((c) => c.flow >= cfg.boatMinFlow && cfg.boardHours < cfg.riverHoursPerSize * c.flow).length : 0 };
   }
 
@@ -914,7 +976,8 @@
     // pend: travel hours to spend (fords, boarding, and delays made before 2.16); hold: clock hours the
     // party stands still whatever the hour (a delay: 24 is a whole day)
     let t = trip.startT, d = 0, i = 0, pend = 0, hold = 0, di = 0, h = 0, fi = 0;
-    const climCache = new Map();
+    const climCache = new Map(), blocks = [];
+    let inBlock = false;
     while (d < total - 1e-9 && t < trip.startT + 200) {
       while (di < delays.length && delays[di].at <= t + 1e-9) {
         const dl = delays[di++];
@@ -923,17 +986,19 @@
       const serial = Math.floor(t + 1e-9), hourG = (t - serial) * 24;
       const local = (((hourG + (trip.offset || 0)) % 24) + 24) % 24;
       // the journey's own hours a day (chosen when it started), else the rules'
-      const end = trip.dayStart + clamp(+trip.hoursPerDay || cfg.hoursPerDay, 0.5, 24);
+      // (a daily end time, else the start plus the hours; the first day may start at its own time)
+      const lo = (trip.offset || 0) / 24, first = trip.firstStart != null && Math.floor(t + lo + 1e-9) === Math.floor(trip.startT + lo + 1e-9), dayStart = first ? trip.firstStart : trip.dayStart;
+      const end = trip.dayEnd != null ? (trip.dayEnd > trip.dayStart + 1e-9 ? trip.dayEnd : trip.dayEnd + 24) : trip.dayStart + clamp(+trip.hoursPerDay || cfg.hoursPerDay, 0.5, 24);
       while (i + 1 < S.length && S[i + 1].km <= d) i++;
       // at sea a ship sails day and night (when the rules say so)
       const atSea = S[i] && S[i].k === 5 && cfg.seaAllDay;
-      let travelling = atSea || (end <= 24 ? local >= trip.dayStart - 1e-6 && local < end - 1e-6 : local >= trip.dayStart - 1e-6 || local < end - 24 - 1e-6);
+      let travelling = atSea || (end <= 24 ? local >= dayStart - 1e-6 && local < end - 1e-6 : local >= dayStart - 1e-6 || local < end - 24 - 1e-6);
       // nights in cities: resting in one until the next morning; and a city close ahead at the day's end is worth pushing on for
       const onFoot = S[i] && !MODE_OF(S[i].k);
       while (ti < towns.length && towns[ti].km <= d + 1e-6) ti++;
       let pushing = false;
       if (!atSea && t < restUntil - 1e-9) travelling = false;
-      else if (!travelling && onFoot && cfg.cityPush > 0 && ti < towns.length && end - trip.dayStart < 24 - cfg.cityPush) {
+      else if (!travelling && onFoot && cfg.cityPush > 0 && ti < towns.length && end - dayStart < 24 - cfg.cityPush) {
         const past = (((local - end) % 24) + 24) % 24;
         if (past < cfg.cityPush && towns[ti].km - d <= Math.max(1, lastV) * (cfg.cityPush - past)) { travelling = true; pushing = true; }
       }
@@ -956,12 +1021,14 @@
             const wx = weatherLevel(fm, cfg, s.x, s.y, F, hourG);
             v = speedAt(cfg, trip.pace, s.k, s.f, s.g, deepSnow(climCache.get(ck), s.h, s.ice), wx, s.m, mt);
             lastV = v;
+            // a blocked stretch: noted where it starts (a new one once the way is open again)
+            if (cfg.blockSpeed > 0 && v < cfg.blockSpeed) { if (!inBlock) blocks.push({ t: +t.toFixed(4), km: +d.toFixed(2) }); inBlock = true; } else inBlock = false;
           }
           let nd = Math.min(total, d + v * dt);
           if (fi < fords.length && fords[fi].km <= nd) {
             nd = Math.max(d, fords[fi].km);
             // a ford is crossed freely outside its flood months (by the date the party gets there)
-            if (!(fords[fi].ford && fordOpen(fords[fi].ford, monthOf(serial)))) pend += fordHours(cfg, fords[fi].flow, !!trip.ferry);
+            if (!(fords[fi].ford && fordOpen(fords[fi].ford, monthOf(serial)))) pend += fordHours(cfg, fords[fi].flow, !!trip.ferry, springMul(fm, cfg, fords[fi].y, monthOf(serial)));
             fi++;
           }
           // a city reached late in the day (or pushed on for): the night is spent there
@@ -989,7 +1056,7 @@
       if (h >= 1 - 1e-9) { km.push(d); h = 0; }
     }
     if (h > 0) km.push(d);
-    return { km, total, arriveT: t, nights };
+    return { km, total, arriveT: t, nights, blocks };
   }
 
   // ── journeys on the map ──
@@ -1007,6 +1074,44 @@
     const state = T < trip.startT ? "before" : T >= tl.arriveT ? "after" : "on";
     const p = pointAtKm(trip, km);
     return { ...p, km, state };
+  }
+  /** How far along (km) a journey is at the time t, delays included (the same reading as tripAt). */
+  function kmAtTime(trip, t) {
+    const tl = trip.timeline;
+    if (!tl || !tl.km || !tl.km.length) return 0;
+    if (t <= trip.startT) return 0;
+    const f = (t - trip.startT) * 24, i = Math.floor(f);
+    return i + 1 < tl.km.length ? tl.km[i] + (tl.km[i + 1] - tl.km[i]) * (f - i) : tl.km[tl.km.length - 1];
+  }
+  /** The list of a journey's stops in order — start, waypoints, end — with each delay (försening) in the place it happens. */
+  function stopItems(trip) {
+    const tl = trip.timeline, r = trip.route;
+    if (!tl || !r || r.length < 2) return [];
+    const cum = trip._cum || (trip._cum = cumulative(r)), top = cum[cum.length - 1] || 1, total = tl.total || 0;
+    const idxOf = (x, y) => { let bi = 0, bd = Infinity; r.forEach((q, i) => { const d = (q[0] - x) ** 2 + (q[1] - y) ** 2; if (d < bd) { bd = d; bi = i; } }); return bi; };
+    const items = [{ type: "start", km: 0 }];
+    (trip.via || []).forEach((v, i) => items.push({ type: v.ret ? "detour" : "via", n: i + 1, km: cum[idxOf(v.x, v.y)] / top * total }));
+    items.push({ type: "end", km: total });
+    // the waypoints keep their order whatever the nearest point of the route says
+    for (let i = 1; i < items.length; i++) items[i].km = Math.max(items[i].km, items[i - 1].km);
+    (trip.delays || []).forEach((d, i) => items.push({ type: "delay", d, i, km: kmAtTime(trip, d.at), after: true }));
+    // a delay goes after the stop it is past (and before the next): stable sort by km, stops first on ties
+    return items.map((it, k) => ({ it, k })).sort((a, b) => a.it.km - b.it.km || (a.it.after ? 1 : 0) - (b.it.after ? 1 : 0) || a.k - b.k).map((o) => o.it);
+  }
+  function stopList(trip, T, fmtT) {
+    const items = stopItems(trip);
+    if (items.length < 2 || !(trip.via && trip.via.length) && !(trip.delays && trip.delays.length)) return null;
+    const det = document.createElement("details"); det.className = "tr-stops";
+    const sm = document.createElement("summary"); sm.textContent = T("trStopsList", (trip.via || []).length, (trip.delays || []).length); det.append(sm);
+    const ol = document.createElement("ol");
+    for (const it of items) {
+      const li = document.createElement("li");
+      if (it.type === "delay") { li.className = "tr-stop-delay"; li.textContent = "⏱ " + T("trDelayChip", it.d.hours, fmtT(it.d.at)) + " · " + T("trAtKm", Math.round(it.km)); }
+      else li.textContent = T(it.type === "start" ? "trStopStart" : it.type === "end" ? "trStopEnd" : it.type === "detour" ? "trDetourN" : "trViaN", it.n) + " · " + T("trAtKm", Math.round(it.km));
+      ol.append(li);
+    }
+    det.append(ol);
+    return det;
   }
   let ASPECT = 0.5;                       // the map's height / width (set when the calculator starts)
   function cumulative(route) {
@@ -1052,6 +1157,19 @@
       ctx.setLineDash([]);
       this._trBoats(c.pts.map((p) => [p.x, p.y, p.k]), sel ? 2 : 1.5);
     }
+    (tv.via || []).forEach((p, i) => {
+      const [x, y] = this.toScreen(p.x, p.y);
+      if (p.ret && p.from) {                                       // where the detour branches off, joined to its place
+        const [fx, fy] = this.toScreen(p.from.x, p.from.y);
+        ctx.setLineDash([4, 4]); ctx.strokeStyle = "#ffb347"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(fx, fy); ctx.lineTo(x, y); ctx.stroke(); ctx.setLineDash([]);
+        ctx.fillStyle = "#ffb347"; ctx.strokeStyle = "#18212a"; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(fx, fy - 6); ctx.lineTo(fx + 6, fy); ctx.lineTo(fx, fy + 6); ctx.lineTo(fx - 6, fy); ctx.closePath(); ctx.fill(); ctx.stroke();
+      }
+      ctx.fillStyle = p.ret ? "#ffb347" : "#5fb6ff"; ctx.strokeStyle = "#18212a"; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(x, y, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = "#18212a"; ctx.font = "bold 9px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(String(i + 1), x, y + 0.5);
+    });
+    if (tv.picking_from) { const [x, y] = this.toScreen(tv.picking_from.x, tv.picking_from.y); ctx.fillStyle = "#ffb347"; ctx.beginPath(); ctx.arc(x, y, 5, 0, Math.PI * 2); ctx.fill(); }
     for (const p of [tv.start, tv.end]) if (p) {
       const [x, y] = this.toScreen(p.x, p.y);
       ctx.fillStyle = p === tv.start ? "#7bd88f" : "#ef6f6c"; ctx.strokeStyle = "#18212a"; ctx.lineWidth = 2;
@@ -1079,6 +1197,17 @@
         ctx.setLineDash([7, 5]); ctx.strokeStyle = col; ctx.lineWidth = 3; ctx.stroke(); ctx.setLineDash([]);
       }
       this._trBoats(r, 1.5);
+      if (sel && trip.mine && tv.panelOpen && !tv.candidates && at.state !== "after") {      // its waypoints and its end: these can be dragged
+        (trip.via || []).forEach((v, i) => {
+          const [vx, vy] = this.toScreen(v.x, v.y);
+          ctx.fillStyle = v.ret ? "#ffb347" : "#5fb6ff"; ctx.strokeStyle = "#18212a"; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.arc(vx, vy, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = "#18212a"; ctx.font = "bold 9px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(String(i + 1), vx, vy + 0.5);
+        });
+        const le = r[r.length - 1], [ex, ey] = this.toScreen(le[0], le[1]);
+        ctx.fillStyle = "#ef6f6c"; ctx.strokeStyle = "#18212a"; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(ex, ey, 6.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      }
       if (sel && trip.mine && trip.events && tv.evMarks) tv.evMarks(trip, T);
       // the token
       const [x, y] = this.toScreen(at.x, at.y);
@@ -1124,7 +1253,7 @@
       this.fm = fm;
       ASPECT = (fm.imgH || 1) / (fm.imgW || 2);
       this.tv = fm._travel = { trips: [], candidates: null, start: null, end: null, chosen: null, panelOpen: false, cfg: this.cfg(), selId: null,
-        onDraw: (T) => { this._checkEvents(T); this._onTime(T); }, evMarks: (trip, T) => this._drawEvents(trip, T) };
+        onDraw: (T) => { this._checkBlocks(T); this._checkEvents(T); this._onTime(T); }, evMarks: (trip, T) => this._drawEvents(trip, T) };
       this.evOpen = new Set();
       fm.roadSteep = this.cfg().steep;
       this.fieldCache = new Map();
@@ -1151,7 +1280,7 @@
       ASPECT = (this.fm.imgH || 1) / (this.fm.imgW || 2);
       this.tv.cfg = this.cfg(); this.fm.roadSteep = this.tv.cfg.steep;      // the world's rules may have arrived since
       this.tv.trips = [];
-      this.tv.candidates = null; this.tv.start = this.tv.end = null;
+      this.tv.candidates = null; this.tv.start = this.tv.end = null; this.tv.via = [];
       this._grid = null;
       if (!S.map) { this.render(); return; }
       try {
@@ -1167,15 +1296,16 @@
 
     open() {
       this.tv.panelOpen = true;
+      this.fm.idleTool = { down: (x, y, b) => this._idleDown(x, y, b) };      // lets the stops of the chosen journey be dragged
       this.$("trPanel").hidden = false;
       this.$("travelBtn").classList.add("active");
       this.render();
       this.fm.draw();
     },
     close() {
-      this.tv.panelOpen = false;
+      this.tv.panelOpen = false; this.tv.editTrip = null; this.tv.keep = null; this.fm.idleTool = null;
       this._stopPicking();
-      this.tv.candidates = null; this.tv.start = this.tv.end = null; this.tv.chosen = null;
+      this.tv.candidates = null; this.tv.start = this.tv.end = null; this.tv.via = []; this.tv.chosen = null;
       this.$("trPanel").hidden = true;
       this.$("travelBtn").classList.remove("active");
       this.fm.draw();
@@ -1184,27 +1314,164 @@
     // planning: pick the start and the end on the map
     startPlanning() {
       const tv = this.tv;
-      tv.candidates = null; tv.start = tv.end = null; tv.chosen = null;
+      tv.editTrip = null; tv.keep = null; this.depart = null;
+      tv.candidates = null; tv.start = tv.end = null; tv.via = []; tv.chosen = null;
       this.picking = "start";
       this.fm.mapTool = {
         click: (nx, ny) => {
           if (this.picking === "start") { tv.start = { x: nx, y: ny }; this.picking = "end"; this.render(); this.fm.draw(); return true; }
           if (this.picking === "end") { tv.end = { x: nx, y: ny }; this.picking = null; this.fm.draw(); this._plan(); return true; }
+          if (this.picking === "via") { this._addVia(nx, ny); return true; }
+          if (this.picking === "detourFrom") { this._detourFrom = tv.picking_from = this._routePointNear(nx, ny); this.picking = "detourTo"; this.render(); this.fm.draw(); return true; }
+          if (this.picking === "detourTo") { this._addDetour(this._detourFrom, nx, ny); return true; }
           if (tv.candidates) {                       // a click on one of the two routes chooses it
             const c = this._candidateNear(nx, ny);
             if (c) { tv.chosen = c.mode; this.renderCands(); this.fm.draw(); return true; }
           }
           return false;
         },
-        context: () => { if (this.picking === "end") { tv.start = null; this.picking = "start"; this.render(); this.fm.draw(); } else this._stopPicking(true); },
+        // drag the start, the end or a waypoint to change the journey; the routes are found again when it is let go
+        down: (sx, sy, button) => {
+          if (button !== 0 || !tv.candidates || this.picking === "start" || this.picking === "end") return false;
+          const h = this._hitStop(sx, sy);
+          if (!h) return false;
+          const p0 = this._stopOf(h);
+          this._drag = { ...h, moved: false, from: { x: p0.x, y: p0.y } };
+          this.fm.stage.classList.add("dragging");
+          return true;
+        },
+        move: (sx, sy) => {
+          const d = this._drag;
+          if (!d) { this.fm.stage && (this.fm.stage.style.cursor = this._hitStop(sx, sy) && tv.candidates ? "grab" : ""); return; }
+          const [nx, ny] = this.fm.toMap(sx, sy), p = this._stopOf(d);
+          if (!p) return;
+          p.x = clamp(nx, 0, 1); p.y = clamp(ny, 0, 1); d.moved = true;
+          this.fm.draw();
+        },
+        up: () => {
+          const d = this._drag; this._drag = null;
+          this.fm.stage && this.fm.stage.classList.remove("dragging");
+          if (d && d.moved) {
+            // a place no route can reach: the point goes back where it was
+            this._revert = () => { const p = this._stopOf(d); if (p) { p.x = d.from.x; p.y = d.from.y; } };
+            this._plan();
+          } else if (d && tv.editTrip && !tv.candidates) this._plan();     // grabbed on a saved journey and let go without moving
+        },
+        context: (sx, sy) => {
+          if (this.picking === "via" || this.picking === "detourFrom" || this.picking === "detourTo") { if (!this._removeViaNear(sx, sy)) this._stopVia(); return; }
+          if (this._removeViaNear(sx, sy)) return;
+          if (this.picking === "end") { tv.start = null; this.picking = "start"; this.render(); this.fm.draw(); } else this._stopPicking(true);
+        },
       };
       this.$("stage").classList.add("picking");
       this.render();
     },
+    /**
+     * The places the routes go through, in order: the start, the waypoints and the end. A detour (a waypoint with ret) is a
+     * side trip: from where it branches off (its own `from` on the route, else the place before it) to it and back again.
+     */
+    _stops() {
+      const tv = this.tv, out = [{ x: tv.start.x, y: tv.start.y }];
+      const same = (a, b) => Math.hypot((a.x - b.x) * this.fm.imgW, (a.y - b.y) * this.fm.imgH) < 1.5;
+      const push = (p) => { if (!same(out[out.length - 1], p)) out.push({ x: p.x, y: p.y }); };
+      for (const v of tv.via || []) {
+        if (v.ret) { const base = v.from || out[out.length - 1]; push(base); push(v); push(base); }
+        else push(v);
+      }
+      push(tv.end);
+      return out;
+    },
+    /** Waypoints (mellanpunkter): the routes are found from the start through them, in order, to the end. */
+    startVia() {
+      const tv = this.tv;
+      if (!tv.candidates || !tv.start || !tv.end) return;
+      this.picking = "via";
+      this.$("stage").classList.add("picking");
+      this.render();
+    },
+    _stopVia() {
+      this.picking = null; this._detourFrom = this.tv.picking_from = null;
+      this.$("stage").classList.remove("picking");
+      this.render(); this.fm.draw();
+    },
+    /** Where in the list of waypoints a place on the chosen route belongs (the index to insert at). */
+    _viaOrder(nx, ny) {
+      const tv = this.tv;
+      tv.via = tv.via || [];
+      const c = (tv.candidates || []).find((o) => o.mode === tv.chosen) || (tv.candidates || [])[0];
+      if (!c) return tv.via.length;
+      const near = (p) => { let bi = 0, bd = Infinity; c.pts.forEach((q, i) => { const d = (q.x - p.x) ** 2 + (q.y - p.y) ** 2; if (d < bd) { bd = d; bi = i; } }); return bi; };
+      const ctrl = [tv.start, ...tv.via, tv.end], idx = ctrl.map(near), j = near({ x: nx, y: ny });
+      let k = 0;
+      for (let i = 0; i < ctrl.length - 1; i++) if (idx[i] <= j) k = i;
+      return k;                                                      // between ctrl[k] and ctrl[k + 1]
+    },
+    /** A waypoint at a click, placed in the order the chosen route passes the points. */
+    _addVia(nx, ny) {
+      const tv = this.tv, at = this._viaOrder(nx, ny);
+      tv.via.splice(at, 0, { x: nx, y: ny });
+      this._viaAdded = at;
+      this.render(); this.fm.draw();
+      this._plan();
+    },
+    /** A detour: branches off the route at `from` (a point on it), goes to (x, y) and comes back (ret) or carries on from there. */
+    _addDetour(from, nx, ny) {
+      const tv = this.tv, at = this._viaOrder(from.x, from.y);
+      tv.via.splice(at, 0, { x: nx, y: ny, ret: true, from: { x: from.x, y: from.y } });
+      this._viaAdded = at;
+      this.picking = null; this._detourFrom = null; tv.picking_from = null;
+      this.$("stage").classList.remove("picking");
+      this.render(); this.fm.draw();
+      this._plan();
+    },
+    startDetour() {
+      const tv = this.tv;
+      if (!tv.candidates || !tv.start || !tv.end) return;
+      this.picking = "detourFrom";
+      this.$("stage").classList.add("picking");
+      this.render();
+    },
+    /** The point of the chosen route nearest to a click (a detour branches off there). */
+    _routePointNear(nx, ny) {
+      const tv = this.tv, c = (tv.candidates || []).find((o) => o.mode === tv.chosen) || (tv.candidates || [])[0];
+      if (!c) return { x: nx, y: ny };
+      let best = null, bd = Infinity;
+      for (let i = 0; i + 1 < c.pts.length; i++) {
+        const a = c.pts[i], b = c.pts[i + 1], dx = b.x - a.x, dy = b.y - a.y, L = dx * dx + dy * dy, t = L ? clamp(((nx - a.x) * dx + (ny - a.y) * dy) / L, 0, 1) : 0;
+        const x = a.x + dx * t, y = a.y + dy * t, d = (x - nx) ** 2 + (y - ny) ** 2;
+        if (d < bd) { bd = d; best = { x, y }; }
+      }
+      return best || { x: nx, y: ny };
+    },
+    _stopOf(h) { const tv = this.tv; return h.kind === "start" ? tv.start : h.kind === "end" ? tv.end : h.kind === "from" ? tv.via[h.i].from : tv.via[h.i]; },
+    /** The start, end or waypoint under a screen point: { kind: "start" | "end" | "via", i } or null. */
+    _hitStop(sx, sy) {
+      const tv = this.tv, fm = this.fm, hit = (p) => { const [x, y] = fm.toScreen(p.x, p.y); return Math.hypot(x - sx, y - sy) <= 11; };
+      for (let i = (tv.via || []).length - 1; i >= 0; i--) {
+        if (hit(tv.via[i])) return { kind: "via", i };
+        if (tv.via[i].ret && tv.via[i].from && hit(tv.via[i].from)) return { kind: "from", i };
+      }
+      if (tv.end && hit(tv.end)) return { kind: "end" };
+      if (tv.start && hit(tv.start)) return { kind: "start" };
+      return null;
+    },
+    _removeViaNear(sx, sy) {
+      const tv = this.tv, fm = this.fm;
+      let bi = -1, bd = 14;
+      (tv.via || []).forEach((p, i) => { const [x, y] = fm.toScreen(p.x, p.y), d = Math.hypot(x - sx, y - sy); if (d < bd) { bd = d; bi = i; } });
+      if (bi < 0) return false;
+      this._removeVia(bi);
+      return true;
+    },
+    _removeVia(i) {
+      this.tv.via.splice(i, 1);
+      this.render(); this.fm.draw();
+      this._plan();
+    },
     _stopPicking(clear) {
       this.picking = null;
       if (this.fm.mapTool && !this.tv.candidates) this.fm.mapTool = null;
-      if (clear) { this.fm.mapTool = null; this.tv.candidates = null; this.tv.start = this.tv.end = null; this.tv.chosen = null; }
+      if (clear) { this.tv.editTrip = null; this.tv.keep = null; this.fm.mapTool = null; this.tv.candidates = null; this.tv.start = this.tv.end = null; this.tv.via = []; this.tv.chosen = null; }
       this.$("stage").classList.remove("picking");
       this.render(); this.fm.draw();
     },
@@ -1227,32 +1494,55 @@
       if (this.terrainOn && !tv.terrain) this.showTerrain(true);
       if (!this._grid) { this.msg(this.T("trNoHeight")); this._stopPicking(true); return; }
       const pace = cfg.pace.normal;
-      planMonth = fm.monthOf ? fm.monthOf(Math.floor(fm.T || 0)) : null;
-      const out = [], opt = { mount: mountOf(cfg, this.mount, this.wagonOff), ferry: !!this.ferry, sea: !!this.sea, landAnywhere: !!this.sea && !!this.landAny, boats: this.ferry ? this._ensureBoats() : null,
-        hours: clamp(+String(this._lastHours || cfg.hoursPerDay).replace(",", ".") || cfg.hoursPerDay, 0.5, 24) };
+      planMonth = fm.monthOf ? fm.monthOf(Math.floor(this._departT())) : null;
+      const out = [], opt = { mount: mountOf(cfg, this.mount, this.wagonOff), ferry: !!this.ferry, sea: !!this.sea, landAnywhere: !!this.sea && !!this.landAny, straight: !!this.straight, boats: this.ferry ? this._ensureBoats() : null,
+        hours: this._day().hoursPerDay };
       if (opt.sea) {
         // the wind at planning time bends a ship's course out at sea
-        const serial = Math.floor(fm.T || 0), hg = ((fm.T || 0) - serial) * 24;
+        const dT = this._departT(), serial = Math.floor(dT), hg = (dT - serial) * 24;
         let F = this.fieldCache.get(serial);
         if (F === undefined) { try { F = await this.ctx.fetchField(serial); } catch (e) { F = null; } this.fieldCache.set(serial, F); }
         opt.windAt = (x, y) => { const w = weatherAt(fm, x, y, F, hg); return w ? w.wind : null; };
       }
+      // the way from the start through the waypoints to the end: each stretch is found the same way as a plain journey
+      const stops = this._stops();
+      const route = (mode, o) => {
+        let all = null, km = 0, hours = 0;
+        for (let i = 0; i + 1 < stops.length; i++) {
+          const q = findRoute(fm, this._grid, this._roads, stops[i], stops[i + 1], mode, cfg, pace, o);
+          if (!q) return null;
+          if (all) all.pop();                                       // the stretch ends where the next starts
+          all = (all || []).concat(q.pts);
+          km += q.km; hours += q.hours;
+        }
+        return { pts: all, km, hours };
+      };
       for (const mode of ["fast", "easy", "short", "safe"]) {
-        let r = findRoute(fm, this._grid, this._roads, tv.start, tv.end, mode, cfg, pace, opt);
+        let r = route(mode, opt);
         // Säkrast may not take more than maxTimes the time of Snabbast: otherwise ease the extra caution
         // off (halving the gap each time) until it fits; at nothing it is Snabbast itself
         const fast = out.find((o) => o.mode === "fast");
         if (r && mode === "safe" && fast && fast.hours > 0 && r.hours > cfg.safe.maxTimes * fast.hours) {
           let lo = 0, hi = 1, best = null;
           for (let i = 0; i < 5; i++) {
-            const mid = (lo + hi) / 2, q = findRoute(fm, this._grid, this._roads, tv.start, tv.end, "safe", cfg, pace, { ...opt, safeScale: mid });
+            const mid = (lo + hi) / 2, q = route("safe", { ...opt, safeScale: mid });
             if (q && q.hours <= cfg.safe.maxTimes * fast.hours) { lo = mid; best = q; } else hi = mid;
           }
           r = best || fast;
         }
         if (r) out.push({ mode, ...r, sum: routeSummary(fm, r.pts, this._grid.rivers, cfg, opt.ferry) });
       }
-      if (!out.length) { this.msg(this.T(opt.sea ? "trNoWayAtAll" : "trNoWay")); tv.end = null; this.picking = "end"; this.render(); fm.draw(); return; }
+      if (!out.length) {
+        this.msg(this.T(opt.sea ? "trNoWayAtAll" : "trNoWay"));
+        if (this._revert && tv.candidates) { this._revert(); this._revert = null; this.render(); fm.draw(); return; }
+        if (tv.via && tv.via.length && this._viaAdded != null) {           // the waypoint just added can't be reached: take it away again
+          tv.via.splice(Math.min(this._viaAdded, tv.via.length - 1), 1); this._viaAdded = null;
+          if (tv.candidates) { this.render(); fm.draw(); return; }
+        }
+        if (tv.editTrip) { this._stopPicking(true); this.msg(this.T(opt.sea ? "trNoWayAtAll" : "trNoWay")); return; }
+        tv.end = null; tv.via = []; this.picking = "end"; this.render(); fm.draw(); return;
+      }
+      this._viaAdded = null; this._revert = null;
       // the same route twice (no roads, flat ground): one is enough
       // (the card then carries both names: "Snabbast och Lättast")
       for (let i = out.length - 1; i > 0; i--) {
@@ -1260,7 +1550,7 @@
         if (same) { (same.also = same.also || []).unshift(out[i].mode); out.splice(i, 1); }
       }
       tv.candidates = out; tv.chosen = out[0].mode;
-      this._planned = { ferry: opt.ferry, sea: opt.sea, landAny: opt.landAnywhere, mount: this.mount && this.mount !== "foot" ? this.mount : null, wagonOff: this.mount === "wagon" && this.wagonOff != null ? this.wagonOff : null };
+      this._planned = { ferry: opt.ferry, sea: opt.sea, landAny: opt.landAnywhere, straight: opt.straight, mount: this.mount && this.mount !== "foot" ? this.mount : null, wagonOff: this.mount === "wagon" && this.wagonOff != null ? this.wagonOff : null };
       this.msg("");
       this.render(); fm.draw();
       await this._etas();
@@ -1268,11 +1558,11 @@
     /** How long each suggested route takes at a normal pace and the hours a day chosen, with the weather along the way. */
     async _etas() {
       const tv = this.tv, cfg = this.cfg(), run = (this._etaRun = (this._etaRun || 0) + 1);
-      const hours = clamp(+String(this._lastHours || cfg.hoursPerDay).replace(",", ".") || cfg.hoursPerDay, 0.5, 24);
+      const day = this._day(), hours = day.hoursPerDay;
       for (const c of tv.candidates || []) c.eta = null;
       if (this.$("trCands")) this.renderCands(); else this.render();
       for (const c of tv.candidates || []) {
-        const trip = this._tripFrom(c, { pace: cfg.pace.normal, startT: this.fm.T || 0 });
+        const trip = this._tripFrom(c, { pace: cfg.pace.normal, startT: this._departT(), dayStart: day.dayStart, dayEnd: day.dayEnd, firstStart: day.firstStart });
         trip.hoursPerDay = hours;
         const tl = await this._timeline(trip);
         if (run !== this._etaRun) return;                         // the hours were changed meanwhile
@@ -1282,8 +1572,8 @@
     },
     _tripFrom(c, o) {
       return { route: c.pts.map((p) => (p.c != null ? [+p.x.toFixed(6), +p.y.toFixed(6), p.k, +p.c.toFixed(2)] : [+p.x.toFixed(6), +p.y.toFixed(6), p.k])), startT: o.startT, pace: o.pace,
-        dayStart: o.dayStart != null ? o.dayStart : this.cfg().dayStart, offset: this.fm.spotOffset ? this.fm.spotOffset(c.pts[0].x) : 0, delays: o.delays || [],
-        ...(this._planned && this._planned.ferry ? { ferry: true } : {}), ...(this._planned && this._planned.sea ? { sea: true } : {}), ...(this._planned && this._planned.landAny ? { landAny: true } : {}), ...(this._planned && this._planned.mount ? { mount: this._planned.mount } : {}), ...(this._planned && this._planned.wagonOff != null ? { wagonOff: this._planned.wagonOff } : {}) };
+        dayStart: o.dayStart != null ? o.dayStart : this.cfg().dayStart, dayEnd: o.dayEnd, firstStart: o.firstStart, offset: this.fm.spotOffset ? this.fm.spotOffset(c.pts[0].x) : 0, delays: o.delays || [],
+        ...(this._planned && this._planned.ferry ? { ferry: true } : {}), ...(this._planned && this._planned.sea ? { sea: true } : {}), ...(this._planned && this._planned.landAny ? { landAny: true } : {}), ...(this._planned && this._planned.straight ? { straight: true } : {}), ...(this._planned && this._planned.mount ? { mount: this._planned.mount } : {}), ...(this._planned && this._planned.wagonOff != null ? { wagonOff: this._planned.wagonOff } : {}) };
     },
     /** The journey's hour-by-hour progress, fetching the days' weather it needs. */
     async _timeline(trip) {
@@ -1299,38 +1589,102 @@
       return simulate(this.fm, trip, cfg, (s) => this.fieldCache.get(s) || null, climateFor);
     },
 
+    /** Change a saved journey from where its token is now: the part already travelled stays, the rest is planned again. */
+    startEdit(trip, grab) {
+      const T0 = this.fm.T || 0, at = tripAt(trip, T0);
+      if (!at || at.state === "after") { this.msg(this.T("trEditOver")); return false; }
+      this.startPlanning();
+      const tv = this.tv, r = trip.route, last = r[r.length - 1], here = at.state === "before" ? { x: r[0][0], y: r[0][1], i: 0 } : at;
+      tv.editTrip = trip;
+      tv.keep = r.slice(0, here.i + 1).map((q) => q.slice());                 // up to the start of the stretch the token is on
+      tv.start = { x: here.x, y: here.y }; tv.end = { x: last[0], y: last[1] };
+      const idxOf = (p) => { let bi = 0, bd = Infinity; r.forEach((q, i) => { const d = (q[0] - p.x) ** 2 + (q[1] - p.y) ** 2; if (d < bd) { bd = d; bi = i; } }); return bi; };
+      tv.via = (trip.via || []).map((v) => JSON.parse(JSON.stringify(v))).filter((v) => idxOf(v) > here.i);   // the places not yet reached
+      for (const v of tv.via) if (v.from && idxOf(v.from) <= here.i) delete v.from;
+      this.ferry = !!trip.ferry; this.sea = !!trip.sea; this.landAny = !!trip.landAny; this.straight = !!trip.straight; this.mount = trip.mount || "foot"; this.wagonOff = trip.wagonOff;
+      tv.chosen = null; this.picking = null;
+      this.$("stage").classList.remove("picking");
+      if (grab) {
+        // a stop of the journey was grabbed on the map: the drag goes on in the editing (the routes are found when it is let go)
+        const i = grab.kind === "via" ? tv.via.findIndex((v) => v.x === grab.via.x && v.y === grab.via.y) : -1;
+        const h = grab.kind === "end" ? { kind: "end" } : i >= 0 ? { kind: "via", i } : null;
+        if (!h) { this._stopPicking(true); this.msg(this.T("trStopPassed")); return false; }
+        const p0 = this._stopOf(h);
+        this._drag = { ...h, moved: false, from: { x: p0.x, y: p0.y } };
+        this.fm.stage.classList.add("dragging");
+        this.render(); this.fm.draw();
+        return true;
+      }
+      this.focus && this.focus(trip);
+      this._plan();
+    },
+    /** A press on a stop (waypoint or end) of the chosen journey of yours, when nothing is being planned: starts changing the journey with that stop in hand. */
+    _idleDown(sx, sy, button) {
+      const tv = this.tv, fm = this.fm;
+      if (button !== 0 || this.picking || tv.candidates) return false;
+      const trip = (tv.trips || []).find((t) => t.id === tv.selId && t.mine);
+      if (!trip) return false;
+      const at = tripAt(trip, fm.T || 0);
+      if (!at || at.state === "after") return false;
+      const near = (p) => { const [x, y] = fm.toScreen(p.x, p.y); return Math.hypot(x - sx, y - sy) <= 11; };
+      const via = trip.via || [];
+      for (let i = via.length - 1; i >= 0; i--) if (near(via[i])) return this.startEdit(trip, { kind: "via", via: via[i] }) !== false;
+      const last = trip.route[trip.route.length - 1];
+      if (near({ x: last[0], y: last[1] })) return this.startEdit(trip, { kind: "end" }) !== false;
+      return false;
+    },
+    async saveEdit() {
+      const tv = this.tv, trip = tv.editTrip, c = (tv.candidates || []).find((x) => x.mode === tv.chosen);
+      if (!trip || !c) return;
+      const pl = this._planned || {};
+      trip.route = tv.keep.concat(c.pts.map((p) => (p.c != null ? [+p.x.toFixed(6), +p.y.toFixed(6), p.k, +p.c.toFixed(2)] : [+p.x.toFixed(6), +p.y.toFixed(6), p.k])));
+      if (tv.via.length) trip.via = JSON.parse(JSON.stringify(tv.via)); else delete trip.via;
+      trip.mode = c.mode;
+      for (const [k, v] of [["ferry", pl.ferry], ["sea", pl.sea], ["landAny", pl.landAny], ["straight", pl.straight], ["mount", pl.mount], ["wagonOff", pl.wagonOff]]) { if (v) trip[k] = v; else delete trip[k]; }
+      for (const k of ["_samples", "_cum", "_fords", "_towns", "_ev", "_evKey"]) delete trip[k];
+      this.msg(this.T("trWorking"));
+      const planTl = await this._timeline({ ...trip, delays: [] });
+      const tl = (trip.delays && trip.delays.length) ? await this._timeline(trip) : planTl;
+      const pack = (x) => ({ km: x.km.map((v) => +v.toFixed(3)), total: +x.total.toFixed(3), arriveT: x.arriveT, nights: x.nights || [] });
+      trip.plan = pack(planTl); trip.timeline = pack(tl);
+      try { await this._save(trip); } catch (e) { this.msg(this.T("saveFailed") + e.message); return; }
+      tv.editTrip = null; tv.keep = null; tv.candidates = null; tv.start = tv.end = null; tv.via = []; tv.chosen = null;
+      this.fm.mapTool = null; this.picking = null; this.$("stage").classList.remove("picking");
+      this.msg(this.T("trEditDone", trip.name, this.ctx.fmtT(trip.timeline.arriveT)));
+      this.render(); this.fm.draw();
+    },
     async startTrip() {
       const tv = this.tv, c = (tv.candidates || []).find((x) => x.mode === tv.chosen);
       if (!c) return;
       const { S, api } = this.ctx, cfg = this.cfg();
       const name = this.$("trName").value.trim() || this.T("trDefaultName");
       const paceSel = this.$("trPace").value, pace = paceSel === "custom" ? Math.max(0.5, +this.$("trPaceNum").value || cfg.pace.normal) : cfg.pace[paceSel] || cfg.pace.normal;
-      const dayStart = clamp(+this.$("trDayStart").value || cfg.dayStart, 0, 23.99);
-      const hoursPerDay = clamp(+String(this.$("trHours").value).replace(",", ".") || cfg.hoursPerDay, 0.5, 24);
-      const trip = this._tripFrom(c, { pace, startT: this.fm.T || 0, dayStart });
-      trip.hoursPerDay = hoursPerDay;
+      const day = this._day(), dayStart = clamp(day.dayStart, 0, 23.99);
+      const trip = this._tripFrom(c, { pace, startT: this._departT(), dayStart, dayEnd: day.dayEnd, firstStart: day.firstStart });
+      trip.hoursPerDay = day.hoursPerDay;
       trip.name = name; trip.shared = this.$("trShared").checked; trip.mode = c.mode;
+      if ((tv.via || []).length) trip.via = JSON.parse(JSON.stringify(tv.via));
       if (this.$("trEvents").checked) { trip.events = true; trip.seed = newSeed(); }
       trip.color = COLOURS[(tv.trips.length) % COLOURS.length];
       this.msg(this.T("trWorking"));
       const tl = await this._timeline(trip);
-      trip.timeline = { km: tl.km.map((v) => +v.toFixed(3)), total: +tl.total.toFixed(3), arriveT: tl.arriveT, nights: tl.nights || [] };
+      trip.timeline = { km: tl.km.map((v) => +v.toFixed(3)), total: +tl.total.toFixed(3), arriveT: tl.arriveT, nights: tl.nights || [], blocks: tl.blocks || [] };
       trip.plan = trip.timeline;                 // the journey as planned, without delays (the events belong to it)
-      const body = { ...trip }; delete body._samples; delete body._cum; delete body._fords; delete body._ev; delete body._evKey;
+      const body = { ...trip }; delete body._samples; delete body._cum; delete body._fords; delete body._towns; delete body._ev; delete body._evKey;
       try {
         const r = await api("POST", `/maps/${S.map.id}/trips`, body);
         trip.id = r.id; trip.mine = true; trip.owner = S.user && S.user.username;
         tv.trips.push(trip);
         tv.selId = trip.id;
       } catch (e) { this.msg(this.T("saveFailed") + e.message); return; }
-      tv.candidates = null; tv.start = tv.end = null; tv.chosen = null;
+      tv.candidates = null; tv.start = tv.end = null; tv.via = []; tv.chosen = null; this.depart = null;
       this.fm.mapTool = null; this.$("stage").classList.remove("picking");
       this.msg(this.T("trStarted", name, this.ctx.fmtT(trip.timeline.arriveT)));
       this.render(); this.fm.draw();
     },
     async _save(trip) {
       const { S, api } = this.ctx, body = { ...trip };
-      for (const k of ["_samples", "_cum", "_fords", "_ev", "_evKey", "id", "mine", "owner"]) delete body[k];
+      for (const k of ["_samples", "_cum", "_fords", "_towns", "_ev", "_evKey", "id", "mine", "owner"]) delete body[k];
       await api("PUT", `/maps/${S.map.id}/trips/${trip.id}`, body);
     },
     async addDelay(trip) {
@@ -1341,6 +1695,14 @@
       trip.delays = (trip.delays || []).concat([{ at: Math.max(T, trip.startT), hours, clock: true }]);
       await this._recompute(trip);
     },
+    async renameTrip(trip) {
+      const v = await this.ctx.ask({ title: this.T("trRename"), input: { label: this.T("trName") }, value: trip.name || "" });
+      const name = String(v == null ? "" : v).trim().slice(0, 80);
+      if (!name || name === trip.name) return;
+      const old = trip.name; trip.name = name;
+      try { await this._save(trip); } catch (e) { trip.name = old; this.msg(this.T("saveFailed") + e.message); return; }
+      this.renderList(); this.fm.draw();
+    },
     async removeDelay(trip, i) {
       trip.delays.splice(i, 1);
       await this._recompute(trip);
@@ -1350,14 +1712,14 @@
       if (trip.plan) return;
       if (!(trip.delays && trip.delays.length)) { trip.plan = trip.timeline; return; }
       const tl = await this._timeline({ ...trip, delays: [] });
-      trip.plan = { km: tl.km.map((v) => +v.toFixed(3)), total: +tl.total.toFixed(3), arriveT: tl.arriveT, nights: tl.nights || [] };
+      trip.plan = { km: tl.km.map((v) => +v.toFixed(3)), total: +tl.total.toFixed(3), arriveT: tl.arriveT, nights: tl.nights || [], blocks: tl.blocks || [] };
     },
     async _recompute(trip) {
       this.msg(this.T("trWorking"));
       trip._samples = null; trip._fords = null;
       await this._ensurePlan(trip);
       const tl = await this._timeline(trip);
-      trip.timeline = { km: tl.km.map((v) => +v.toFixed(3)), total: +tl.total.toFixed(3), arriveT: tl.arriveT, nights: tl.nights || [] };
+      trip.timeline = { km: tl.km.map((v) => +v.toFixed(3)), total: +tl.total.toFixed(3), arriveT: tl.arriveT, nights: tl.nights || [], blocks: tl.blocks || [] };
       try { await this._save(trip); this.msg(this.T("trArrives", trip.name, this.ctx.fmtT(trip.timeline.arriveT))); }
       catch (e) { this.msg(this.T("saveFailed") + e.message); }
       this.render(); this.fm.draw();
@@ -1389,6 +1751,35 @@
       this.renderList(); this.fm.draw();
     },
     /** Called on every frame: events of the user's own journeys that the clock has just passed. */
+    /** A saved journey of yours whose way is blocked ahead: asks whether to plan a new route from where the party is. */
+    _checkBlocks(T) {
+      if (this._evBusy) return;
+      const prev = this._blkLastT;
+      this._blkLastT = T;
+      if (prev == null || T <= prev) return;
+      for (const trip of this.tv.trips) {
+        if (!trip.mine || !trip.timeline || !trip.timeline.blocks) continue;
+        const seen = new Set(trip.blocksSeen || []);
+        const b = trip.timeline.blocks.find((x) => x.t > prev && x.t <= T && !seen.has(Math.round(x.km)));
+        if (!b) continue;
+        this._evBusy = true;
+        const wasPlaying = this.ctx.pause ? this.ctx.pause() : false;
+        this._blockPopup(trip, b, wasPlaying).finally(() => { this._evBusy = false; });
+        return;
+      }
+    },
+    async _blockPopup(trip, b, wasPlaying) {
+      const at = pointAtKm(trip, b.km);
+      this.tv.selId = trip.id;
+      this._centre(at.x, at.y);
+      trip.blocksSeen = [...new Set([...(trip.blocksSeen || []), Math.round(b.km)])];
+      this._save(trip).catch((err) => this.msg(this.T("saveFailed") + err.message));
+      const pick = await this.ctx.ask({ title: this.T("blkTitle"), text: this.T("blkText", trip.name || "?", Math.round(b.km), this.ctx.fmtT(b.t + (trip.offset || 0) / 24) + " " + this.T("evLocal")),
+        buttons: [{ id: "reroute", label: this.T("blkReroute"), primary: true }, { id: "go", label: this.T("evContinue") }], cancel: false });
+      if (pick === "reroute") { if (!this.tv.panelOpen) this.open(); this.startEdit(trip); }
+      else if (wasPlaying && this.ctx.play) this.ctx.play();
+      this.renderList();
+    },
     _checkEvents(T) {
       // while a box is open nothing moves on: what the clock passes meanwhile is caught when it closes
       if (this._evBusy || !window.TravelEvents) return;
@@ -1545,14 +1936,14 @@
       const rows = [
         ["pace.slow", T("trSetSlow")], ["pace.normal", T("trSetNormal")], ["pace.fast", T("trSetFast")],
         ["road.path", T("trSetPath")], ["road.road", T("trSetRoad")], ["road.highway", T("trSetHighway")],
-        ["offRoad", T("trSetOffRoad")], ["riverHoursPerSize", T("trSetRiver")], ["forestPer25", T("trSetForest")], ["marshPer25", T("trSetMarsh")], ["bad", T("trSetBad")], ["veryBad", T("trSetVeryBad")], ["snow", T("trSetSnow")],
+        ["offRoad", T("trSetOffRoad")], ["riverHoursPerSize", T("trSetRiver")], ["rangeArea", T("trSetRangeArea")], ["rangeCrest", T("trSetRangeCrest")], ["forestPer25", T("trSetForest")], ["marshPer25", T("trSetMarsh")], ["bad", T("trSetBad")], ["veryBad", T("trSetVeryBad")], ["snow", T("trSetSnow")],
         ["slopeUp", T("trSetUp")], ["slopeDown", T("trSetDown")], ["minSpeed", T("trSetMin")],
         ["badRain", T("trSetBadRain")], ["badWind", T("trSetBadWind")], ["veryBadRain", T("trSetVeryBadRain")], ["veryBadWind", T("trSetVeryBadWind")],
         ["hoursPerDay", T("trSetHours")], ["dayStart", T("trSetStart")], ["keepDays", T("trSetKeep")],
         ["steep.path", T("trSetSteepPath")], ["steep.road", T("trSetSteepRoad")], ["steep.highway", T("trSetSteepHighway")],
         ["boat.still", T("trSetBoatStill")], ["boat.downShare", T("trSetBoatShare")], ["boat.minUp", T("trSetBoatMinUp")], ["boatMinFlow", T("trSetBoatMin")],
         ["sea.normal", T("trSetSeaNormal")], ["sea.sight", T("trSetSeaSight")], ["sea.far", T("trSetSeaFar")], ["landHours", T("trSetLandHours")], ["sea.good", T("trSetSeaGood")], ["sea.bad", T("trSetSeaBad")],
-        ["mount.horse", T("trSetHorse")], ["mount.wagon", T("trSetWagon")], ["mount.wagonOff", T("trSetWagonOff")], ["cityStop", T("trSetCityStop")], ["cityPush", T("trSetCityPush")], ["crossingReach", T("trSetCrossingReach")], ["wiggle", T("trSetWiggle")], ["safe.off", T("trSetSafeOff")], ["safe.perKm", T("trSetSafePerKm")], ["safe.max", T("trSetSafeMax")], ["safe.nation", T("trSetSafeNation")], ["safe.path", T("trSetSafePath")], ["safe.forest", T("trSetSafeForest")], ["safe.maxTimes", T("trSetSafeMaxTimes")], ["windGood", T("trSetWindGood")], ["windCalm", T("trSetWindCalm")], ["seaAllDay", T("trSetSeaAllDay")], ["boardHours", T("trSetBoard")],
+        ["mount.horse", T("trSetHorse")], ["mount.wagon", T("trSetWagon")], ["mount.wagonOff", T("trSetWagonOff")], ["cityStop", T("trSetCityStop")], ["cityPush", T("trSetCityPush")], ["crossingReach", T("trSetCrossingReach")], ["wiggle", T("trSetWiggle")], ["springRise", T("trSetSpring")], ["blockSpeed", T("trSetBlock")], ["safe.off", T("trSetSafeOff")], ["safe.perKm", T("trSetSafePerKm")], ["safe.max", T("trSetSafeMax")], ["safe.nation", T("trSetSafeNation")], ["safe.path", T("trSetSafePath")], ["safe.forest", T("trSetSafeForest")], ["safe.maxTimes", T("trSetSafeMaxTimes")], ["windGood", T("trSetWindGood")], ["windCalm", T("trSetWindCalm")], ["seaAllDay", T("trSetSeaAllDay")], ["boardHours", T("trSetBoard")],
       ];
       const get = (k) => k.split(".").reduce((o, p) => o[p], cfg);
       const dlg = this.$("trSettings"), body = this.$("trSettingsBody");
@@ -1560,7 +1951,7 @@
       for (const [k, label] of rows) {
         const lab = document.createElement("label"); lab.className = "tr-set";
         const span = document.createElement("span"); span.textContent = label;
-        const inp = document.createElement("input"); inp.type = "number"; inp.step = "0.05"; inp.value = get(k); inp.dataset.key = k;
+        const inp = document.createElement("input"); inp.type = "number"; inp.step = "any"; inp.value = get(k); inp.dataset.key = k;
         lab.append(span, inp); body.append(lab);
       }
       // where the values come from, and the admins' buttons
@@ -1600,12 +1991,34 @@
       this.fm.draw(); this.render();
     },
 
+    /**
+     * The travelling hours typed in the form: { dayStart, dayEnd (hours, 0–24), firstStart (hours, or undefined), hoursPerDay }. Kept between renderings,
+     * and the rules' own (day start, and the hours a day after it) until something is typed.
+     */
+    _day() {
+      const cfg = this.cfg(), L = this._lastDay || (this._lastDay = {}), hh = (v, d) => { const m = /^(\d{1,2}):(\d{2})$/.exec(v || ""); return m ? Math.min(24, +m[1] + +m[2] / 60) : d; };
+      const dayStart = hh(L.start, cfg.dayStart), dayEnd = hh(L.end, (cfg.dayStart + cfg.hoursPerDay) % 24);
+      const firstStart = L.firstOn ? hh(L.first, dayStart) : undefined;
+      const span = (((dayEnd - dayStart) % 24) + 24) % 24;
+      return { dayStart, dayEnd, firstStart, hoursPerDay: span < 1e-6 ? 24 : span };
+    },
+    /** When the journey being planned leaves: the date typed in the form (at the day's start hour), else the calendar's time now. */
+    _departT() {
+      const fm = this.fm, day = this._day();
+      let d = this.depart;
+      if (!d && day.firstStart != null && this.ctx.S) d = { y: this.ctx.S.year, m: this.ctx.S.month, d: this.ctx.S.day };     // a first day of its own: it starts at that time on the calendar's date
+      if (!d || !this.ctx.serialOf) return fm.T || 0;
+      // the hours typed are local time at the start (like the daily hours); the app's clock is the same everywhere, so the offset of the start's place comes off
+      const off = this.tv.start && fm.spotOffset ? fm.spotOffset(this.tv.start.x) : 0;
+      return this.ctx.serialOf(d.y, d.m, d.d) + (clamp(day.firstStart != null ? day.firstStart : day.dayStart, 0, 23.99) - off) / 24;
+    },
     msg(t) { const el = this.$("trMsg"); if (el) el.textContent = t || ""; },
     /** The grid the routes are found on, for the date shown (made again when the date or the heights change). */
     _ensureGrid() {
-      const fm = this.fm, serial = Math.floor(fm.T || 0);
+      const fm = this.fm, serial = Math.floor(this._departT());
       const rivSig = (fm.rivers || []).length + ":" + (fm.rivers || []).reduce((a, r) => a + r.points.length + r.size, 0);
-      const key = serial + ":" + (fm.heightGrid() || {}).key + ":" + JSON.stringify(this.cfg().steep) + ":" + (fm._lyrRev || 0);
+      const rgSig = (fm.ranges || []).map((r) => r.id + ":" + r.points.map((q) => Math.round(q.x * 1e5) + "," + Math.round(q.y * 1e5) + "," + (q.l || 0) + "," + (q.r || 0)).join(";")).join("|");
+      const key = rgSig + "#" + serial + ":" + (fm.heightGrid() || {}).key + ":" + JSON.stringify(this.cfg().steep) + ":" + (fm._lyrRev || 0);
       if (!this._grid || this._gridKey !== key) {
         const climate = this.ctx.climateFor(serial);
         this._grid = buildGrid(fm, climate);
@@ -1665,36 +2078,89 @@
       const btn = (label, fn, primary) => { const b = document.createElement("button"); b.type = "button"; b.textContent = label; if (primary) b.className = "primary"; b.onclick = fn; return b; };
       const p = (text, cls) => { const e = document.createElement("p"); e.textContent = text; e.className = cls || "tr-note"; return e; };
       if (!S.user) plan.append(p(T("trLogin")));
-      else if (this.picking) {
+      else if (this.picking && this.picking !== "via" && this.picking !== "detourFrom" && this.picking !== "detourTo") {
         plan.append(p(T(this.picking === "start" ? "trPickStart" : "trPickEnd")), btn(T("cancel"), () => this._stopPicking(true)));
       } else if (tv.candidates) {
+        // waypoints and detours: add by clicking, drag to move, remove with ✕ or a right-click on one
+        const via = document.createElement("div"); via.className = "tr-via";
+        if (this.picking === "via") via.append(p(T("trViaPick")), btn(T("trViaDone"), () => this._stopVia(), true));
+        else if (this.picking === "detourFrom" || this.picking === "detourTo") via.append(p(T(this.picking === "detourFrom" ? "trDetourFrom" : "trDetourTo")), btn(T("cancel"), () => this._stopVia()));
+        else via.append(btn(T("trAddVia"), () => this.startVia()), btn(T("trAddDetour"), () => this.startDetour()));
+        (tv.via || []).forEach((v, i) => {
+          const chip = document.createElement("span"); chip.className = "tr-via-chip"; chip.textContent = T(v.ret ? "trDetourN" : "trViaN", i + 1) + " ";
+          if (v.ret) { const r = document.createElement("button"); r.type = "button"; r.textContent = "↩"; r.title = T("trDetourBack"); r.onclick = () => { delete v.ret; delete v.from; this.render(); this.fm.draw(); this._plan(); }; chip.append(r); }
+          else { const r = document.createElement("button"); r.type = "button"; r.textContent = "⤺"; r.title = T("trViaToDetour"); r.onclick = () => { v.ret = true; this.render(); this.fm.draw(); this._plan(); }; chip.append(r); }
+          const mv = (d, ch) => { const r = document.createElement("button"); r.type = "button"; r.textContent = ch; r.title = T(d < 0 ? "trViaUp" : "trViaDown"); r.disabled = i + d < 0 || i + d >= tv.via.length;
+            r.onclick = () => { const o = tv.via[i]; tv.via[i] = tv.via[i + d]; tv.via[i + d] = o; this.render(); this.fm.draw(); this._plan(); }; chip.append(r); };
+          mv(-1, "▲"); mv(1, "▼");
+          const x = document.createElement("button"); x.type = "button"; x.textContent = "✕"; x.title = T("trViaRemove"); x.onclick = () => this._removeVia(i);
+          chip.append(x); via.append(chip);
+        });
+        plan.append(via);
         const list = document.createElement("div"); list.className = "tr-cands"; list.id = "trCands";
         plan.append(list);
         this.renderCands();
         // the journey's details
+        if (tv.editTrip) {
+          plan.append(p(T("trEditNote", tv.editTrip.name)));
+          const erow = document.createElement("div"); erow.className = "tr-row";
+          erow.append(btn(T("trEditSave"), () => this.saveEdit(), true), btn(T("cancel"), () => this._stopPicking(true)));
+          plan.append(erow);
+        } else {
         const form = document.createElement("div"); form.className = "tr-form";
         form.innerHTML = `
           <label class="field slim"><span></span><input type="text" id="trName" maxlength="80"></label>
           <label class="field slim"><span></span><select id="trPace"></select><input type="number" id="trPaceNum" class="num-small" step="0.5" min="0.5" hidden></label>
-          <label class="field slim"><span></span><input type="number" id="trDayStart" class="num-small" min="0" max="23" step="0.5"></label>
-          <label class="field slim"><span></span><input type="number" id="trHours" class="num-small" min="1" max="24" step="0.5"></label>
+          <label class="field slim"><span></span><input type="time" id="trDayStart" class="num-small"></label>
+          <label class="field slim"><span></span><input type="time" id="trDayEnd" class="num-small"></label>
+          <label class="check"><input type="checkbox" id="trFirstOn"><span></span></label>
+          <label class="field slim" id="trFirstRow" hidden><span></span><input type="time" id="trFirst" class="num-small"></label>
+          <div class="field slim tr-date"><span></span><span class="tr-date-in"><input type="number" id="trDD" class="num-small" min="1" max="28" step="1" aria-label="d">/<input type="number" id="trDM" class="num-small" min="1" max="12" step="1" aria-label="m"> <input type="number" id="trDY" class="num-small tr-year" min="1" step="1" aria-label="y"> <button type="button" id="trDNow"></button></span></div>
           <label class="check"><input type="checkbox" id="trShared"><span></span></label>
           <label class="check"><input type="checkbox" id="trEvents"><span></span></label>`;
         const sp = form.querySelectorAll("label > span");
-        sp[0].textContent = T("trName"); sp[1].textContent = T("trPace"); sp[2].textContent = T("trDayStart"); sp[3].textContent = T("trHours"); sp[4].textContent = T("trShared"); sp[5].textContent = T("evSwitch");
-        sp[5].parentElement.title = T("evSwitchTip");
-        sp[3].parentElement.title = T("trHoursTip");
+        sp[0].textContent = T("trName"); sp[1].textContent = T("trPace"); sp[2].textContent = T("trDayStart"); sp[3].textContent = T("trDayEnd"); sp[4].textContent = T("trFirstOn"); sp[5].textContent = T("trFirstStart"); sp[6].textContent = T("trShared"); sp[7].textContent = T("evSwitch");
+        sp[7].parentElement.title = T("evSwitchTip");
+        sp[3].parentElement.title = T("trHoursTip"); sp[4].parentElement.title = T("trFirstTip");
+        form.querySelector(".tr-date > span").textContent = T("trStartDate");
+        form.querySelector("#trDNow").textContent = T("trNow");
         plan.append(form);
+        {
+          // the date the journey starts: the calendar's date until another is typed
+          const { S } = this.ctx, shown = () => this.depart ? { y: this.depart.y, m: this.depart.m, d: this.depart.d } : { y: S.year, m: S.month, d: S.day };
+          const put = () => { const v = shown(); this.$("trDD").value = v.d; this.$("trDM").value = v.m; this.$("trDY").value = v.y; };
+          put();
+          const read = () => {
+            const d = Math.round(+this.$("trDD").value), m = Math.round(+this.$("trDM").value), y = Math.round(+this.$("trDY").value);
+            if (!(d >= 1 && d <= 28 && m >= 1 && m <= 12 && y >= 1)) { put(); this.msg(T("trDateBad")); return; }
+            this.depart = { y, m, d };
+            this.msg("");
+            if (tv.candidates && tv.start && tv.end) this._plan(); else this.render();
+          };
+          for (const id of ["trDD", "trDM", "trDY"]) this.$(id).onchange = read;
+          this.$("trDNow").onclick = () => { this.depart = null; this.msg(""); if (tv.candidates && tv.start && tv.end) this._plan(); else this.render(); };
+        }
         const sel = this.$("trPace");
         for (const [v, k] of [["slow", "trSlow"], ["normal", "trNormal"], ["fast", "trFastPace"], ["custom", "trCustom"]])
           sel.add(new Option(v === "custom" ? T(k) : T(k, cfg.pace[v]), v));
         sel.value = "normal";
         sel.onchange = () => { this.$("trPaceNum").hidden = sel.value !== "custom"; };
         this.$("trPaceNum").value = cfg.pace.normal;
-        this.$("trDayStart").value = cfg.dayStart;
-        this.$("trHours").value = this._lastHours || cfg.hoursPerDay;
-        this.$("trHours").oninput = (e) => { this._lastHours = e.target.value; };
-        this.$("trHours").onchange = () => (this.sea && this.cfg().seaAllDay ? this._plan() : this._etas());
+        {
+          // the travelling hours: every day from – to, and a first day of its own if wanted
+          const L = this._lastDay || (this._lastDay = {}), d0 = this._day(), f2 = (h) => String(Math.floor(h + 1e-9) % 24).padStart(2, "0") + ":" + String(Math.round((h - Math.floor(h + 1e-9)) * 60) % 60).padStart(2, "0");
+          this.$("trDayStart").value = L.start || f2(d0.dayStart);
+          this.$("trDayEnd").value = L.end || f2(d0.dayEnd);
+          this.$("trFirstOn").checked = !!L.firstOn;
+          this.$("trFirst").value = L.first || f2(d0.dayStart);
+          this.$("trFirstRow").hidden = !L.firstOn;
+          const changed = () => {
+            L.start = this.$("trDayStart").value; L.end = this.$("trDayEnd").value; L.first = this.$("trFirst").value; L.firstOn = this.$("trFirstOn").checked;
+            this.$("trFirstRow").hidden = !L.firstOn;
+            if (tv.candidates && tv.start && tv.end) this._plan(); else this.render();
+          };
+          for (const id of ["trDayStart", "trDayEnd", "trFirstOn", "trFirst"]) this.$(id).onchange = changed;
+        }
         this.$("trEvents").checked = !!this._lastEvents;
         this.$("trEvents").onchange = (e) => { this._lastEvents = e.target.checked; };
         this.$("trName").value = this._lastName || "";
@@ -1702,16 +2168,17 @@
         const row = document.createElement("div"); row.className = "tr-row";
         row.append(btn(T("trStart"), () => this.startTrip(), true), btn(T("trAgain"), () => this.startPlanning()), btn(T("cancel"), () => this._stopPicking(true)));
         plan.append(row);
-        plan.append(p(T("trDeparts", this.ctx.fmtT(this.fm.T || 0))));
+        plan.append(p(this.depart || this._day().firstStart != null ? T("trDepartsOn", this.ctx.fmtT(this._departT())) : T("trDeparts", this.ctx.fmtT(this.fm.T || 0))));
+        }
       } else {
         plan.append(btn(T("trNew"), () => this.startPlanning(), true));
       }
       // by boat: allowed before the routes are found (changing it finds them again)
       if (S.user) {
         const modes = document.createElement("div"); modes.className = "tr-modes";
-        for (const [k, label, tip] of [["ferry", "trFerry", "trFerryTip"], ["sea", "trSea", "trSeaTip"], ["landAny", "trLandAny", "trLandAnyTip"]]) {
+        for (const [k, label, tip] of [["ferry", "trFerry", "trFerryTip"], ["sea", "trSea", "trSeaTip"], ["landAny", "trLandAny", "trLandAnyTip"], ["straight", "trStraight", "trStraightTip"]]) {
           const l = document.createElement("label"); l.className = "check";
-          l.title = k === "ferry" ? T(tip, cfg.boat.still, cfg.boat.downShare, cfg.boatMinFlow, cfg.boardHours, cfg.boat.minUp) : k === "landAny" ? T(tip, cfg.landHours) : T(tip, cfg.sea.normal, cfg.sea.good, cfg.sea.bad, cfg.boardHours);
+          l.title = k === "ferry" ? T(tip, cfg.boat.still, cfg.boat.downShare, cfg.boatMinFlow, cfg.boardHours, cfg.boat.minUp) : k === "straight" ? T(tip) : k === "landAny" ? T(tip, cfg.landHours) : T(tip, cfg.sea.normal, cfg.sea.good, cfg.sea.bad, cfg.boardHours);
           l.innerHTML = `<input type="checkbox" id="tr_${k}"><span></span>`; l.lastChild.textContent = T(label); l.firstChild.checked = !!this[k];
           l.firstChild.onchange = (e) => { this[k] = e.target.checked; if (tv.candidates && tv.start && tv.end) this._plan(); };
           modes.append(l);
@@ -1743,23 +2210,33 @@
       const list = this.$("trCands"), tv = this.tv, T = (...a) => this.T(...a), cfg = this.cfg();
       if (!list) return;
       list.innerHTML = "";
-      for (const c of tv.candidates || []) {
-        const b = document.createElement("button"); b.type = "button"; b.className = "tr-cand" + (tv.chosen === c.mode ? " on" : "");
-        const roadKm = c.sum.byKind[1] + c.sum.byKind[2] + c.sum.byKind[3];
-        const eta = c.eta ? T("trEta", this.ctx.fmtDur(c.eta.arriveT - (this.fm.T || 0))) : T("trEtaWorking");
-        b.innerHTML = `<b></b><span></span><span></span>`;
-        b.children[0].textContent = [c.mode, ...(c.also || [])].map((m) => T(MODE_TXT[m])).join(" " + T("trAnd") + " ");
-        const by = c.sum.byKind, riverKm = by[4] + by[6] + by[7], seaKm = by[5];
-        b.children[1].textContent = T("trCandText", Math.round(c.km), Math.round(roadKm / Math.max(1, c.km) * 100), Math.round(c.sum.climb))
-          + (c.sum.fords ? " · " + T(c.sum.ferries ? "trFordsFerries" : "trFords", c.sum.fords, fmtH(c.sum.fordHours), c.sum.ferries) : "")
-          + (riverKm >= 1 ? " · " + T("trRiverKm", Math.round(riverKm), Math.round(by[4]), Math.round(by[6])) : "")
-          + (seaKm >= 1 ? " · " + T("trSeaKm", Math.round(seaKm)) : "")
-          + (c.sum.boards ? " · " + T("trBoards", c.sum.boards, fmtH(c.sum.boards * cfg.boardHours)) : "");
-        b.children[2].textContent = eta;
-        b.style.borderLeft = `4px solid ${MODE_COL[c.mode]}`;
-        b.onclick = () => { tv.chosen = c.mode; this.renderCands(); this.fm.draw(); };
-        list.append(b);
+      const cands = tv.candidates || [];
+      if (!cands.length) return;
+      const name = (c) => [c.mode, ...(c.also || [])].map((m) => T(MODE_TXT[m])).join(" " + T("trAnd") + " ");
+      // the kinds of route (fastest, easiest ...) in a drop-down; the chosen one is described below it
+      const sel = document.createElement("select"); sel.className = "tr-cand-sel"; sel.setAttribute("aria-label", T("trRouteKind"));
+      for (const c of cands) {
+        const o = document.createElement("option"); o.value = c.mode; o.textContent = name(c) + " · " + Math.round(c.km) + " km";
+        sel.append(o);
       }
+      const c = cands.find((o) => o.mode === tv.chosen) || cands[0];
+      sel.value = c.mode;
+      sel.onchange = () => { tv.chosen = sel.value; this.renderCands(); this.fm.draw(); };
+      list.append(sel);
+      const b = document.createElement("div"); b.className = "tr-cand on";
+      const roadKm = c.sum.byKind[1] + c.sum.byKind[2] + c.sum.byKind[3];
+      const eta = c.eta ? T("trEta", this.ctx.fmtDur(c.eta.arriveT - this._departT())) : T("trEtaWorking");
+      b.innerHTML = `<b></b><span></span><span></span>`;
+      b.children[0].textContent = name(c);
+      const by = c.sum.byKind, riverKm = by[4] + by[6] + by[7], seaKm = by[5];
+      b.children[1].textContent = T("trCandText", Math.round(c.km), Math.round(roadKm / Math.max(1, c.km) * 100), Math.round(c.sum.climb))
+        + (c.sum.fords ? " · " + T(c.sum.ferries ? "trFordsFerries" : "trFords", c.sum.fords, fmtH(c.sum.fordHours), c.sum.ferries) : "")
+        + (riverKm >= 1 ? " · " + T("trRiverKm", Math.round(riverKm), Math.round(by[4]), Math.round(by[6])) : "")
+        + (seaKm >= 1 ? " · " + T("trSeaKm", Math.round(seaKm)) : "")
+        + (c.sum.boards ? " · " + T("trBoards", c.sum.boards, fmtH(c.sum.boards * cfg.boardHours)) : "");
+      b.children[2].textContent = eta;
+      b.style.borderLeft = `4px solid ${MODE_COL[c.mode]}`;
+      list.append(b);
     },
     renderList() {
       const list = this.$("trList");
@@ -1795,11 +2272,13 @@
           });
           li.append(dl);
         }
+        const stl = stopList(trip, T, (t) => this.ctx.fmtT(t));
+        if (stl) li.append(stl);
         const row = document.createElement("div"); row.className = "tr-row";
         const b = (label, fn) => { const e = document.createElement("button"); e.type = "button"; e.textContent = label; e.onclick = fn; return e; };
         row.append(b(T("trShow"), () => this.focus(trip)));
         if (trip.mine) {
-          row.append(b(T("trDelay") + "…", () => this.addDelay(trip)), b(T("trDelete"), () => this.deleteTrip(trip)));
+          row.append(b(T("trDelay") + "…", () => this.addDelay(trip)), b(T("trRename") + "…", () => this.renameTrip(trip)), b(T("trEdit") + "…", () => this.startEdit(trip)), b(T("trDelete"), () => this.deleteTrip(trip)));
           const sh = document.createElement("label"); sh.className = "check"; sh.innerHTML = `<input type="checkbox"><span></span>`;
           sh.firstChild.checked = !!trip.shared; sh.lastChild.textContent = T("trSharedShort");
           sh.firstChild.onchange = (e) => this.toggleShared(trip, e.target.checked);
@@ -1828,6 +2307,6 @@
   // for tests
   Travel._steepAt = steepAt;
   Travel._seaSpeed = seaSpeed; Travel._buildBoats = buildBoats;
-  Travel._speedAt = speedAt; Travel._simulate = simulate; Travel._findRoute = findRoute; Travel._buildGrid = buildGrid; Travel._buildRoads = buildRoads; Travel._tripAt = tripAt; Travel._defaults = DEFAULTS; Travel._riverIndex = riverIndex; Travel._setPlanMonth = (m) => { planMonth = m; };
+  Travel._springMul = springMul; Travel._stopItems = stopItems; Travel._speedAt = speedAt; Travel._simulate = simulate; Travel._findRoute = findRoute; Travel._buildGrid = buildGrid; Travel._buildRoads = buildRoads; Travel._tripAt = tripAt; Travel._defaults = DEFAULTS; Travel._riverIndex = riverIndex; Travel._setPlanMonth = (m) => { planMonth = m; };
   window.Travel = Travel;
 })();

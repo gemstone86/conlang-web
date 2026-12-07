@@ -65,7 +65,7 @@ async function connectorPage() {
   S.connectorNew = null;
   $('#app').innerHTML = `<div class="card narrow" style="max-width:860px"><h2>Claude connector</h2>
   <p>Lets Claude (claude.ai) read your languages and weather data, so it can look things up while helping you: words, sound
-  changes, word histories, missing words, sentences, and the weather generator's regions, days, maps and notes. It can't change anything.</p>
+  changes, word histories, missing words, sentences, and the weather generator's regions, days, maps and notes. By default it can't change anything. Like a Wikipedia bot password, an address can be given extra grants when you make it: <em>edit</em> (add and change rows and sentences in Root and Rune) and <em>delete</em>. Writes happen as the account, with that account's own rights (an editor's changes may wait for approval), show in the edit log, and can be undone. Weather stays read-only.</p>
   <p>Each connector address acts as one account and sees exactly what that account sees. Safest: register an account for it on
   the start page (e.g. <em>Claude</em>) and share the worlds or languages it should read with it as <em>viewer</em>.
   Or pick your own account to let it see everything you see.</p>
@@ -77,9 +77,10 @@ async function connectorPage() {
     <p class="small muted">Anyone with the address can read what that account can see, so keep it to yourself. Revoke it below if it leaks.</p></div>` : ''}
   <h3>Make an address</h3>
   <div class="row"><select id="cn_user">${users.map(u => `<option value="${esc(u.username)}" ${u.username.toLowerCase() === 'claude' ? 'selected' : ''}>${esc(u.username)}${u.is_admin ? ' (admin)' : ''}</option>`).join('')}</select>
-  <input id="cn_label" placeholder="label, e.g. claude.ai" size="20"><button class="primary" data-act="connectorCreate">Make connector address</button></div>
-  <h3>Addresses in use</h3>` + (keys.length ? `<table><tr><th>#</th><th>Account</th><th>Label</th><th>Made</th><th>Last used</th><th>Calls</th><th></th></tr>` +
-    keys.map(k => `<tr><td class="muted small">${k.id}</td><td>${esc(k.username)}</td><td>${esc(k.label || '')}</td><td class="small">${esc(String(k.created || '').slice(0, 16).replace('T', ' '))}</td>
+  <input id="cn_label" placeholder="label, e.g. claude.ai" size="20">
+  <label class="small"><input type="checkbox" id="cn_edit"> may edit</label> <label class="small"><input type="checkbox" id="cn_delete"> may delete</label><button class="primary" data-act="connectorCreate">Make connector address</button></div>
+  <h3>Addresses in use</h3>` + (keys.length ? `<table><tr><th>#</th><th>Account</th><th>Label</th><th>May</th><th>Made</th><th>Last used</th><th>Calls</th><th></th></tr>` +
+    keys.map(k => `<tr><td class="muted small">${k.id}</td><td>${esc(k.username)}</td><td>${esc(k.label || '')}</td><td class="small">${k.scopes ? esc(k.scopes.split(',').join(', ')) : '<span class="muted">read only</span>'}</td><td class="small">${esc(String(k.created || '').slice(0, 16).replace('T', ' '))}</td>
       <td class="small">${k.last_used ? esc(String(k.last_used).slice(0, 16).replace('T', ' ')) : '<span class="muted">never</span>'}</td><td>${k.calls}</td>
       <td><button class="danger" data-act="connectorRevoke" data-id="${k.id}">Revoke</button></td></tr>`).join('') + '</table>'
     : '<p class="muted">None yet.</p>') + '<p class="small muted">Every call is in the Log (category <em>connector</em>).</p></div>';
@@ -95,9 +96,19 @@ async function boot() {
   if (lid) {
     const l = S.worlds.flatMap(w => w.languages).find(x => x.id === lid);
     if (l) { S.lang = l; const t = q.get('tab'); if (t && TAB[t]) S.tab = t; }
+    // not logged in and the language is not public: log in first, and come back to the same link
+    if (!l && !S.me) { location.href = '/?next=' + encodeURIComponent(location.pathname + location.search); return; }
     history.replaceState(null, '', location.pathname);
     render();
-    if (!l) say('That language was not found, or you can no longer see it.', true);
+    if (!l) {
+      // logged in but no access: ask the owner (they approve it on their Sharing tab)
+      try {
+        const r = await api('POST', '/rune/api/languages/' + lid + '/access-request');
+        say(r.status === 'requested' ? 'You do not have access to that language yet. A request has been sent to its owner; you get a notification when they answer.'
+          : r.status === 'already' ? 'You have already asked for access to that language. It waits for its owner to answer.'
+          : 'That language is open to you; reload the page.', r.status === 'has');
+      } catch (e) { say(e.message, true); }
+    }
     return;
   }
   render();

@@ -102,14 +102,15 @@ const A = {
     say('Spelling reforms saved.'); await loadWorlds(); renderPanel();
   },
   saveShape: async () => {
-    await api('PUT', base(), { syllableShape: val('gr_shape') });
+    await api('PUT', base(), { syllableShape: val('gr_shape'), syllableYears: val('gr_shapeyears') });
     say('Syllable shape saved.'); await loadWorlds(); renderPanel();
   },
   suggestRoots: async () => {
     const [lo, hi] = val('sg_syl').split('-');
     const n = Math.max(1, Math.min(40, Number(val('sg_n')) || 10));
-    const r = await api('GET', base() + '/suggest-roots?count=' + n + '&min=' + lo + '&max=' + hi);
-    const shapeNote = r.shape ? `<span class="muted small">Shape ${esc(r.shape)}${r.mode === 'shape' ? ' (built from the shape and the Sounds tab, since there are too few words to learn from)' : ''}: </span>` : '';
+    const yr = val('sg_year').trim();
+    const r = await api('GET', base() + '/suggest-roots?count=' + n + '&min=' + lo + '&max=' + hi + (yr !== '' ? '&year=' + encodeURIComponent(yr) : ''));
+    const shapeNote = r.shape ? `<span class="muted small">${yr !== '' ? 'Year ' + esc(yr) + ': ' : ''}Shape ${esc(r.shape)}${r.mode === 'shape' ? ' (built from the shape and the Sounds tab, since there are too few words to learn from)' : ''}: </span>` : '';
     $('#sg_out').innerHTML = shapeNote + (r.roots.length ? r.roots.map(x => `<button class="form" data-act="useRoot" data-form="${esc(x)}">${esc(x)}</button>`).join(' ')
       : `<span class="muted small">${esc(r.reason || 'No free form was found. Try again or allow more syllables.')}</span>`);
   },
@@ -119,7 +120,7 @@ const A = {
     $('#w_form').hidden = false; $('#w_form').value = d.form; $('#w_gloss').focus();
   },
   saveWord: async () => {
-    const p = { gloss: val('w_gloss'), pos: val('w_pos'), build: val('w_build'), form: val('w_form'), notes: val('w_notes') };
+    const p = { gloss: val('w_gloss'), pos: val('w_pos'), build: val('w_build'), form: val('w_form'), notes: val('w_notes'), tags: val('w_tags'), romanization: val('w_romanization') };
     if (val('w_year') !== '') p.year = Number(val('w_year'));
     if ($('#w_isref') && $('#w_isref').checked) {
       const t = val('w_ref').trim(), m = t.match(/#(\d+)\s*$/);
@@ -140,7 +141,7 @@ const A = {
   },
   editWord: async d => {
     const w = S.words.find(x => x.id === Number(d.id));
-    for (const [k, v] of [['gloss', w.gloss], ['pos', w.pos], ['build', w.build], ['form', w.ref_to ? '' : w.form], ['year', w.year], ['notes', w.notes]]) $('#w_' + k).value = v ?? '';
+    for (const [k, v] of [['gloss', w.gloss], ['pos', w.pos], ['build', w.build], ['form', w.ref_to ? '' : w.form], ['year', w.year], ['notes', w.notes], ['tags', w.tags], ['romanization', w.romanization]]) $('#w_' + k).value = v ?? '';
     $('#w_isref').checked = !!w.ref_to; $('#w_ref').value = w.ref_to ? w.ref_gloss + ' #' + w.ref_to : ''; syncRefBox();
     $('#w_id').value = w.id; $('#w_btn').textContent = 'Save changes'; window.scrollTo(0, 0);
   },
@@ -151,8 +152,18 @@ const A = {
   },
   page: async d => { S.page = d.p; stopLogTimer(); S.openId = null; const m = $('#modal'); if (m) m.hidden = true; render(); },
   connectorCreate: async () => {
-    S.connectorNew = await api('POST', '/rune/api/admin/connector-keys', { username: val('cn_user'), label: val('cn_label') });
+    S.connectorNew = await api('POST', '/rune/api/admin/connector-keys', { username: val('cn_user'), label: val('cn_label'),
+      scopes: ['edit', 'delete'].filter(g => $('#cn_' + g).checked) });
     await connectorPage();
+  },
+  answerAccess: async d => {
+    await api('POST', base() + '/access-requests/' + d.id, { answer: d.a });
+    say(d.a === 'deny' ? 'Request turned down.' : 'They now have access.'); renderPanel();
+  },
+  copyLink: async () => {
+    const url = location.origin + '/rune/?lang=' + S.lang.id;
+    try { await navigator.clipboard.writeText(url); say('Link copied. ' + (S.lang.is_public ? 'The language is public, so anyone can open it.' : 'Only people it is shared with can open it.')); }
+    catch (e) { window.prompt('Copy this link:', url); }
   },
   connectorCopy: async () => { const i = $('#cn_url'); i.select(); try { await navigator.clipboard.writeText(i.value); say('Copied.'); } catch (e) { document.execCommand('copy'); say('Copied.'); } },
   connectorRevoke: async d => {
@@ -212,12 +223,28 @@ const A = {
     renderPanel();
   },
   ruleScope: async d => { S.ruleScope = d.v; try { localStorage.setItem('ruleScope', d.v); } catch (x) { /* ignore */ } renderPanel(); },
+  moveFormRule: async d => { await api('POST', base() + '/formrules/move', { id: Number(d.id), dir: d.dir }); renderPanel(); },
+  tagFilter: async d => { S.wf = S.wf || {}; S.wf.tag = d.tag; S.page = 0; renderPanel(); },
   clearFilters: async () => { S.wf = {}; S.q = ''; S.page = 0; renderPanel(); },
   toggleForms: async d => { const id = Number(d.id); S.expanded = S.expanded || new Set(); if (S.expanded.has(id)) S.expanded.delete(id); else S.expanded.add(id); drawDict(); },
   toggleProblems: async () => { S.onlyProblems = !S.onlyProblems; S.page = 0; drawDict(); },
   popupEdit: async d => {
     const m = $('#modal'); if (m) m.hidden = true; S.openId = null;
     if (S.tab === 'dict' && S.words.some(x => x.id === Number(d.id) && !x.inherited)) await A.editWord(d); else say('Open the word in its own language to edit it.', true);
+  },
+  saveWordHere: async d => {
+    const w = S.openWordData || {}, id = Number(d.id);
+    const now = { gloss: val('we_gloss').trim(), pos: val('we_pos').trim(), build: val('we_build').trim(), notes: val('we_notes'), tags: val('we_tags'), romanization: val('we_romanization') };
+    if ($('#we_form')) now.form = val('we_form').trim();
+    const p = {};
+    for (const [k, v] of Object.entries(now)) if (String(v ?? '') !== String(w[k] ?? '')) p[k] = v;
+    const y = val('we_year');
+    if (y !== '' && Number(y) !== Number(w.year)) p.year = Number(y);
+    if (!Object.keys(p).length) { say('Nothing changed.'); return; }
+    if (p.gloss === '') { say('The word needs a gloss.', true); return; }
+    if ('form' in p && p.form === '') { say('The form can\'t be empty.', true); return; }
+    const r = await api('POST', wbase() + '/edit', { entity: 'word', action: 'UPDATE', entityId: id, payload: p });
+    say(r.status === 'pending' ? 'Submitted for the owner to approve.' : 'Saved. Undo is available.'); await afterWordChange();
   },
   editWordForm: async d => {
     const f = prompt('New form of the word (the form it had when coined):', d.form); if (f == null || !f.trim() || f.trim() === d.form) return;
@@ -272,7 +299,7 @@ const A = {
       const aw = S.wordnames.find(w => w.id === awid), y = val('fr_year');
       if (aw && y !== '' && Number(y) < aw.year && !confirm('The year ' + y + ' is older than the word "' + aw.gloss + '" (' + aw.year + '). Continue anyway?')) return;
     }
-    const p = { grp: val('fr_grp').trim(), label: val('fr_label'), pos: val('fr_pos'), placement: val('fr_place'), affix: val('fr_affix'), affix_word_id: awid, cond_re: val('fr_cond'),
+    const p = { grp: val('fr_grp').trim(), label: val('fr_label'), pos: val('fr_pos'), placement: val('fr_place'), affix: val('fr_affix'), affix_word_id: awid, cond_re: val('fr_cond'), strip_re: val('fr_strip'),
       hiatus: $('#fr_hiatus').checked ? 1 : 0, year: val('fr_year'), ord: Number(val('fr_ord') || 0), new_pos: $('#fr_derive').checked ? val('fr_newpos').trim() || null : null, new_gloss: $('#fr_derive').checked ? val('fr_newgloss').trim() || null : null };
     if ($('#fr_derive').checked && !p.new_pos) { say('Give the type of the new word (e.g. verb), or untick "Makes a new word".', true); return; }
     const r = await api('POST', base() + '/edit', { entity: 'formrule', action: id ? 'UPDATE' : 'CREATE', entityId: id ? Number(id) : null, payload: p });
@@ -281,7 +308,7 @@ const A = {
   },
   editFormRule: async d => {
     const r = S.formrules.find(x => x.id === Number(d.id));
-    for (const [k, v] of [['grp', r.grp], ['label', r.label], ['pos', r.pos], ['place', r.placement], ['affix', r.affix], ['link', r.affix_gloss], ['cond', r.cond_re], ['year', r.year], ['ord', r.ord], ['newpos', r.new_pos], ['newgloss', r.new_gloss]]) $('#fr_' + k).value = v ?? '';
+    for (const [k, v] of [['grp', r.grp], ['label', r.label], ['pos', r.pos], ['place', r.placement], ['affix', r.affix], ['link', r.affix_gloss], ['cond', r.cond_re], ['strip', r.strip_re], ['year', r.year], ['ord', r.ord], ['newpos', r.new_pos], ['newgloss', r.new_gloss]]) $('#fr_' + k).value = v ?? '';
     $('#fr_hiatus').checked = !!r.hiatus; $('#fr_derive').checked = !!r.new_pos; $('#fr_derivebox').hidden = !r.new_pos; $('#fr_id').value = r.id; $('#fr_btn').textContent = 'Save changes'; $('#fr_cancel').hidden = false; window.scrollTo(0, 0);
   },
   cancelFormRule: async () => { S.prefill = null; renderPanel(); },
@@ -371,7 +398,7 @@ const A = {
   },
   cancelRule: async () => renderPanel(),
   excelDict: async () => {
-    const d = await excelUpload('/rune/api/admin/import-elven');
+    const d = await excelUpload('/rune/api/admin/import-elven', { tags: val('gx_tags') });
     const per = Object.entries(d.perGroup || {}).map(([g, n]) => (g === '(none)' ? S.lang.name : g) + ': ' + n);
     const groups = per.length > 1 ? per.join(', ') : '';
     say('Imported ' + d.imported + ' words' + (groups ? ' (' + groups + ')' : '') + '.' + (d.alreadyThere ? ' ' + d.alreadyThere + ' were there already.' : '')
@@ -513,12 +540,12 @@ const A = {
     try { S.missing = await api('GET', base() + '/missing'); $('#c_misslist').innerHTML = compMissList(S.missing); filterMissList(); } catch (e) { /* list refresh is optional */ }
   },
   bulkCheck: async () => {
-    const r = await api('POST', base() + '/bulk', { text: val('b_text'), dryRun: true, skipExisting: $('#b_skip').checked });
-    say(r.count + ' words would be added.' + (r.skipped.length ? ' Already there, skipped: ' + r.skipped.join(', ') + '.' : ''));
+    const r = await api('POST', base() + '/bulk', { text: val('b_text'), dryRun: true, skipExisting: $('#b_skip').checked, tags: val('b_tags') });
+    say(r.count + ' words would be added' + (r.tags ? ', tagged ' + r.tags : '') + '.' + (r.skipped.length ? ' Already there, skipped: ' + r.skipped.join(', ') + '.' : ''));
   },
   bulkGo: async () => {
-    const r = await api('POST', base() + '/bulk', { text: val('b_text'), skipExisting: $('#b_skip').checked });
-    say('Added ' + r.count + ' words.' + (r.skipped.length ? ' Skipped (already there): ' + r.skipped.join(', ') + '.' : '')); S.tab = 'dict'; renderPanel();
+    const r = await api('POST', base() + '/bulk', { text: val('b_text'), skipExisting: $('#b_skip').checked, tags: val('b_tags') });
+    say('Added ' + r.count + ' words' + (r.tags ? ', tagged ' + r.tags : '') + '.' + (r.skipped.length ? ' Skipped (already there): ' + r.skipped.join(', ') + '.' : '')); S.tab = 'dict'; renderPanel();
   },
   soundImportCheck: async () => {
     const f = $('#si_file') && $('#si_file').files[0];
@@ -558,6 +585,10 @@ const A = {
     if (!confirm('Replace the sounds made by an earlier build with these? Sounds you added by hand are not touched.')) return;
     const res = await api('POST', base() + '/auto-sounds/apply', { to: S.autoTo });
     say('Sounds saved: ' + res.added + ' added, ' + res.removed + ' earlier ones replaced, ' + res.keptYours + ' of yours kept as they were.'); renderPanel();
+  },
+  autoSoundsQuick: async () => {
+    const res = await api('POST', base() + '/auto-sounds/apply', { to: '' });
+    say('Sounds saved: ' + res.added + ' added. You can adjust them on the Sounds tab.'); S.tab = 'sounds'; renderPanel();
   },
   approve: async d => { await api('POST', '/rune/api/changes/' + d.id + '/approve'); say('Approved.'); renderPanel(); },
   deny: async d => { await api('POST', '/rune/api/changes/' + d.id + '/deny'); say('Denied.'); renderPanel(); },
@@ -606,6 +637,7 @@ document.addEventListener('change', e => {
   if (e.target.dataset.logauto) { stopLogTimer(); if (e.target.checked) S.logTimer = setInterval(() => { if (S.page === 'log') loadLog(true); else stopLogTimer(); }, 10000); return; }
   if (e.target.id === 'gr_cat') { applyHeadings(); return; }
   if (e.target.dataset.soundyear) { S.soundYear = e.target.value === '' ? '' : Number(e.target.value); renderPanel(); return; }
+  if (e.target.dataset.col) { setColHidden(Number(e.target.dataset.col), !e.target.checked); return; }
   if (e.target.dataset.isref) { syncRefBox(); return; }
   if (e.target.dataset.isloan) { syncLoanBox(); return; }
   if (e.target.dataset.loanlang) { fillLoanWords(); return; }
@@ -644,3 +676,20 @@ function drawAutoSounds(full) {
 document.addEventListener('input', e => {
   if (e.target.dataset.autoslider) { S.autoYear = Number(e.target.value); drawAutoSounds(false); }
 });
+
+// the syllable shape in force in the year typed for "Suggest new roots" (the nearest one in time), shown next to it
+let shapeNoteTimer = 0;
+function shapeNote() {
+  clearTimeout(shapeNoteTimer);
+  shapeNoteTimer = setTimeout(async () => {
+    const el = $('#sg_shape'); if (!el || !S.lang) return;
+    const y = val('sg_year').trim();
+    try {
+      const r = await api('GET', base() + '/syllable-shape' + (y !== '' ? '?year=' + encodeURIComponent(y) : ''));
+      el.innerHTML = r.shape
+        ? `Syllable shape${y !== '' ? ' for year ' + esc(y) : ''}: <span class="form">${esc(r.shape)}</span> <span class="muted">(${r.from == null ? 'the shape from the start' : 'from year ' + r.from}${r.languageId !== S.lang.id ? ', ' + esc(r.language) : ''})</span>`
+        : 'No syllable shape is set for this language (Grammar tab).';
+    } catch (e) { el.textContent = ''; }
+  }, 250);
+}
+document.addEventListener('input', e => { if (e.target.dataset && e.target.dataset.sgyear) shapeNote(); });

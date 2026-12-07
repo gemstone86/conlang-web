@@ -567,6 +567,45 @@ public final class Api {
                         return Http.Response.json(store.map(id, uid));
                     }
                 }
+                case "layer-shift" -> {
+                    // how far a regional map is moved from where its pieces lie, in full-size pixels, and how much it is scaled about the middle of its pieces (settings.layerShift:
+                    // { layerId: [dx, dy] or [dx, dy, scale] }); set by the server's admins on the standard map, kept over new releases (see DefaultMap)
+                    if (m.equals("PUT")) {
+                        long uid = requireUser(req);
+                        if (!store.isAdmin(uid, admins)) throw new ApiException(403, "Only the server's admins may move a map layer");
+                        Map<String, Object> b = body(req);
+                        if (!(b.get("layer") instanceof String lid) || !lid.matches("[\\w.-]{1,60}")) throw new ApiException(400, "Not a layer id");
+                        if (!(b.get("dx") instanceof Number dx) || !(b.get("dy") instanceof Number dy)) throw new ApiException(400, "Give dx and dy (full-size pixels)");
+                        long x = Math.round(dx.doubleValue()), y = Math.round(dy.doubleValue());
+                        if (Math.abs(x) > 4000 || Math.abs(y) > 4000) throw new ApiException(400, "That is too far (at most 4000 pixels each way)");
+                        double sc = b.get("scale") == null ? 1 : b.get("scale") instanceof Number n ? Math.round(n.doubleValue() * 10000) / 10000.0 : Double.NaN;
+                        if (!(sc >= 0.8 && sc <= 1.25)) throw new ApiException(400, "The scale must be between 0.8 and 1.25 (1 = as drawn)");
+                        Map<String, Object> shifts = new LinkedHashMap<>();
+                        if (store.map(id, uid).get("settings") instanceof Map<?, ?> st && st.get("layerShift") instanceof Map<?, ?> cur)
+                            cur.forEach((k, v) -> shifts.put(String.valueOf(k), v));
+                        if (x == 0 && y == 0 && sc == 1) shifts.remove(lid); else shifts.put(lid, sc == 1 ? List.of(x, y) : List.of(x, y, sc));
+                        store.putDefaultMapSettings(id, java.util.Collections.singletonMap("layerShift", shifts.isEmpty() ? null : shifts));
+                        return Http.Response.json(store.map(id, uid));
+                    }
+                }
+                case "layer-transparency" -> {
+                    // how see-through a regional map is drawn, 0 (solid) to 100 (invisible) percent (settings.layerTransparency:
+                    // { layerId: percent }); set by the server's admins on the standard map, kept over new releases (see DefaultMap)
+                    if (m.equals("PUT")) {
+                        long uid = requireUser(req);
+                        if (!store.isAdmin(uid, admins)) throw new ApiException(403, "Only the server's admins may change how transparent a map layer is");
+                        Map<String, Object> b = body(req);
+                        if (!(b.get("layer") instanceof String lid) || !lid.matches("[\\w.-]{1,60}")) throw new ApiException(400, "Not a layer id");
+                        if (!(b.get("percent") instanceof Number pc) || pc.doubleValue() < 0 || pc.doubleValue() > 100) throw new ApiException(400, "Give a percent from 0 to 100");
+                        long v = Math.round(pc.doubleValue());
+                        Map<String, Object> all = new LinkedHashMap<>();
+                        if (store.map(id, uid).get("settings") instanceof Map<?, ?> st && st.get("layerTransparency") instanceof Map<?, ?> cur)
+                            cur.forEach((k, x) -> all.put(String.valueOf(k), x));
+                        if (v == 0) all.remove(lid); else all.put(lid, v);
+                        store.putDefaultMapSettings(id, java.util.Collections.singletonMap("layerTransparency", all.isEmpty() ? null : all));
+                        return Http.Response.json(store.map(id, uid));
+                    }
+                }
                 case "restore" -> {
                     if (m.equals("POST")) { long uid = requireUser(req); store.restoreMap(uid, id); return Http.Response.json(store.map(id, uid)); }
                 }
@@ -644,6 +683,18 @@ public final class Api {
                         store.deleteHeightImage(uid, id);
                         return Http.Response.json(store.map(id, uid));
                     }
+                }
+                case "move-data" -> {
+                    // POST { dx, dy (map pixels, may be fractions), optional scale (0.5–2) about center {x,y} (0–1; lines and places only, applied before the move), what: ["rivers","roads","ranges","cities","height","forest","marsh"],
+                    // and either box: {x0,y0,x1,y1} (0–1) or rivers: [ids] (then only rivers move) }: moves what is drawn on the map, shape and all
+                    // (see MapDataMove); for the map's owner (default map: the admins)
+                    if (p.length == 4 && p[3].equals("undo") && m.equals("POST")) return Http.Response.json(undoMove(req, id));
+                    if (m.equals("GET")) {
+                        long uid = requireUser(req);
+                        if (!canReview(id, uid)) throw new ApiException(403, "Only the map's owner (for the default map: the admins) can move its drawings");
+                        synchronized (moveUndo) { return Http.Response.json(Map.of("undo", moveUndo.getOrDefault(id, new ArrayDeque<>()).size())); }
+                    }
+                    if (m.equals("POST")) return Http.Response.json(moveData(req, id));
                 }
                 case "suggestions" -> { return suggestions(m, p, req, id); }
                 case "layer-suggestions" -> { return layerSuggestions(m, p, req, id); }
@@ -842,6 +893,128 @@ public final class Api {
         }
     }
 
+    /** What a move changed, so that it can be undone: the old lists with the ids of the items that moved, and the old pictures with the box. Kept in memory (until the server restarts). */
+    private record MoveUndo(Map<String, String> oldLists, Map<String, Set<Long>> changed, Map<String, byte[]> oldPictures, MapDataMove.Box box) {
+        long pictureBytes() { return oldPictures.values().stream().mapToLong(b -> b.length).sum(); }
+    }
+    private final Map<Long, Deque<MoveUndo>> moveUndo = new HashMap<>();
+    private static final int MOVE_UNDO_STEPS = 30;
+    private static final long MOVE_UNDO_PICTURE_BYTES = 30_000_000L;
+
+    private Map<String, Object> undoMove(Http.Request req, long id) {
+        long uid = requireUser(req);
+        if (!canReview(id, uid)) throw new ApiException(403, "Only the map's owner (for the default map: the admins) can move its drawings");
+        MoveUndo u;
+        synchronized (moveUndo) {
+            Deque<MoveUndo> stack = moveUndo.get(id);
+            if (stack == null || stack.isEmpty()) throw new ApiException(404, "There is no move to undo");
+            u = stack.pop();
+        }
+        List<String> restored = new ArrayList<>();
+        u.oldLists().forEach((l, old) -> {
+            store.setList(l, id, MapDataMove.restoreItems(store.list(l, id).json(), old, u.changed().get(l)), "app", uid);
+            restored.add(l);
+        });
+        u.oldPictures().forEach((k, old) -> {
+            byte[] now = k.equals("height") ? store.heightImage(id, uid).bytes() : store.painted(k, id) == null ? null : store.painted(k, id).image();
+            byte[] back = now == null ? null : MapDataMove.restorePicture(now, old, u.box());
+            if (back == null) return;
+            if (k.equals("height")) store.replaceHeightImage(id, "image/png", back); else store.setPainted(k, id, "image/png", back, "app", uid);
+            restored.add(k);
+        });
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("ok", true);
+        out.put("moved", restored);
+        synchronized (moveUndo) { out.put("undo", moveUndo.getOrDefault(id, new ArrayDeque<>()).size()); }
+        return out;
+    }
+
+    private Map<String, Object> moveData(Http.Request req, long id) {
+        long uid = requireUser(req);
+        if (!canReview(id, uid)) throw new ApiException(403, "Only the map's owner (for the default map: the admins) can move its drawings");
+        Map<String, Object> mp = store.map(id, uid);
+        if (mp.containsKey("removedAt")) throw new ApiException(409, "The map is removed. Restore it to change it.");
+        Map<String, Object> b = body(req);
+        if (!(b.get("dx") instanceof Number dxn) || !(b.get("dy") instanceof Number dyn) || !Double.isFinite(dxn.doubleValue()) || !Double.isFinite(dyn.doubleValue()))
+            throw new ApiException(400, "Give dx and dy (map pixels)");
+        double dx = dxn.doubleValue(), dy = dyn.doubleValue();
+        if (Math.abs(dx) > 200 || Math.abs(dy) > 200) throw new ApiException(400, "That is too far (at most 200 map pixels each way)");
+        double scale = b.get("scale") == null ? 1 : b.get("scale") instanceof Number sn ? sn.doubleValue() : Double.NaN;
+        if (!(scale >= 0.5 && scale <= 2)) throw new ApiException(400, "The scale must be between 0.5 and 2 (1 = as it is)");
+        double cx = 0.5, cy = 0.5;
+        if (b.get("center") instanceof Map<?, ?> cm) {
+            if (!(cm.get("x") instanceof Number cxn) || !(cm.get("y") instanceof Number cyn) || !(cxn.doubleValue() >= 0 && cxn.doubleValue() <= 1 && cyn.doubleValue() >= 0 && cyn.doubleValue() <= 1))
+                throw new ApiException(400, "The centre of the scaling is x and y between 0 and 1");
+            cx = cxn.doubleValue(); cy = cyn.doubleValue();
+        }
+        if (dx == 0 && dy == 0 && scale == 1) throw new ApiException(400, "Nothing to move");
+        int w = ((Number) mp.get("width")).intValue(), h = ((Number) mp.get("height")).intValue();
+        Set<String> what = new LinkedHashSet<>();
+        if (b.get("what") instanceof List<?> wl) for (Object o : wl) {
+            if (!(o instanceof String s) || !Set.of("rivers", "roads", "ranges", "cities", "height", "forest", "marsh").contains(s)) throw new ApiException(400, "Not something that can be moved: " + o);
+            what.add(s);
+        }
+        if (what.isEmpty()) throw new ApiException(400, "Say what to move");
+        if (scale != 1 && !Set.of("rivers", "roads", "ranges", "cities").containsAll(what)) throw new ApiException(400, "Only the drawn lines and places can be scaled, not the pictures");
+        MapDataMove.Box box = null;
+        Set<Long> rivers = new HashSet<>();
+        if (b.get("box") instanceof Map<?, ?> bx) {
+            double[] v = new double[4];
+            String[] keys = { "x0", "y0", "x1", "y1" };
+            for (int i = 0; i < 4; i++) {
+                if (!(bx.get(keys[i]) instanceof Number n) || !(n.doubleValue() >= 0 && n.doubleValue() <= 1)) throw new ApiException(400, "The box needs x0, y0, x1, y1 between 0 and 1");
+                v[i] = n.doubleValue();
+            }
+            box = new MapDataMove.Box(Math.min(v[0], v[2]), Math.min(v[1], v[3]), Math.max(v[0], v[2]), Math.max(v[1], v[3]));
+            if (box.x1() - box.x0() < 0.0005 || box.y1() - box.y0() < 0.0005) throw new ApiException(400, "The box is too small");
+        } else if (b.get("rivers") instanceof List<?> rl) {
+            for (Object o : rl) if (o instanceof Number n) rivers.add(n.longValue());
+            if (rivers.isEmpty()) throw new ApiException(400, "Pick at least one river");
+            if (!what.equals(Set.of("rivers"))) throw new ApiException(400, "Picked rivers move by themselves: what must be [\"rivers\"]");
+        } else throw new ApiException(400, "Give a box, or rivers to move");
+        // worked out first, saved after, so a problem with one part leaves everything as it was
+        MapDataMove.Tf tf = new MapDataMove.Tf(dx / w, dy / h, scale, cx, cy);
+        Map<String, Object> moved = new LinkedHashMap<>();
+        Map<String, String> lists = new LinkedHashMap<>();
+        for (String l : List.of("rivers", "roads", "ranges", "cities")) {
+            if (!what.contains(l)) continue;
+            MapDataMove.Counts n = new MapDataMove.Counts();
+            lists.put(l, MapDataMove.moveList(store.list(l, id).json(), box, rivers, tf, n));
+            moved.put(l, n.items);
+        }
+        Map<String, byte[]> pictures = new LinkedHashMap<>();
+        for (String k : List.of("height", "forest", "marsh")) {
+            if (!what.contains(k)) continue;
+            if (k.equals("height")) pictures.put(k, MapDataMove.movePicture(store.heightImage(id, uid).bytes(), box, dx, dy, w));
+            else {
+                Store.Forest f = store.painted(k, id);
+                if (f != null) pictures.put(k, MapDataMove.movePicture(f.image(), box, dx, dy, w));
+            }
+            moved.put(k, pictures.containsKey(k));
+        }
+        // what is needed to undo it
+        Map<String, String> oldLists = new LinkedHashMap<>();
+        Map<String, Set<Long>> changed = new LinkedHashMap<>();
+        lists.forEach((l, json) -> { String old = store.list(l, id).json(); Set<Long> ch = MapDataMove.changedIds(old, json); if (!ch.isEmpty()) { oldLists.put(l, old); changed.put(l, ch); } });
+        Map<String, byte[]> oldPictures = new LinkedHashMap<>();
+        for (String k : pictures.keySet()) oldPictures.put(k, k.equals("height") ? store.heightImage(id, uid).bytes() : store.painted(k, id).image());
+        if (!oldLists.isEmpty() || !oldPictures.isEmpty()) synchronized (moveUndo) {
+            Deque<MoveUndo> stack = moveUndo.computeIfAbsent(id, k -> new ArrayDeque<>());
+            stack.push(new MoveUndo(oldLists, changed, oldPictures, box));
+            while (stack.size() > MOVE_UNDO_STEPS || stack.stream().mapToLong(MoveUndo::pictureBytes).sum() > MOVE_UNDO_PICTURE_BYTES) {
+                if (stack.size() <= 1) break;
+                stack.removeLast();
+            }
+        }
+        lists.forEach((l, json) -> store.setList(l, id, json, "app", uid));
+        pictures.forEach((k, png) -> { if (k.equals("height")) store.replaceHeightImage(id, "image/png", png); else store.setPainted(k, id, "image/png", png, "app", uid); });
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("ok", true);
+        out.put("moved", moved);
+        synchronized (moveUndo) { out.put("undo", moveUndo.getOrDefault(id, new ArrayDeque<>()).size()); }
+        return out;
+    }
+
     private Http.Response listLayer(String m, Http.Request req, long mapId, ListLayer layer) {
         Long viewer = req.session().userId();
         if (m.equals("GET")) {
@@ -855,6 +1028,7 @@ public final class Api {
             }
             Map<String, Object> out = new LinkedHashMap<>();
             out.put(layer.name, Json.parse(json));
+            out.put("stamps", ListStamps.of(json));
             out.put("rev", riversRev(json));
             out.put("canEdit", canReview(mapId, viewer));
             return Http.Response.json(out);
@@ -869,9 +1043,11 @@ public final class Api {
                 if (base != null && !base.isEmpty() && !base.equals(riversRev(store.list(layer.name, mapId).json())))
                     throw new ApiException(409, "The " + layer.name + " were changed elsewhere since this page loaded them");
                 store.setList(layer.name, mapId, json, "app", uid);
+                json = store.list(layer.name, mapId).json();   // as stored: with the "last edited" stamps, which the version check goes by
             }
             Map<String, Object> out = new LinkedHashMap<>();
             out.put("ok", true);
+            out.put("stamps", ListStamps.of(json));
             out.put("rev", riversRev(json));
             return Http.Response.json(out);
         }

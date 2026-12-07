@@ -13,7 +13,7 @@
     if (!map || !fieldMap.setRanges) { fieldMap.setRanges && fieldMap.setRanges([]); S.rangesRev = null; return; }
     try {
       const d = await api("GET", `/maps/${map.id}/ranges?v=${Date.now()}`);
-      if (S.map === map) { fieldMap.setRanges(d.ranges || []); S.rangesRev = d.rev || null; }
+      if (S.map === map) { fieldMap.setRanges(d.ranges || []); S.rangesRev = d.rev || null; setStamps("ranges", d); }
     } catch (e) { fieldMap.setRanges([]); S.rangesRev = null; }
     renderRangeBar();
   }
@@ -21,6 +21,18 @@
   function scheduleRangeSave() {
     clearTimeout(rangeSaveTimer);
     rangeSaveTimer = setTimeout(() => { rangeSaveTimer = 0; if (S.rangesDirty && !fieldMap.rgDrawing) saveRanges(); else if (S.rangesDirty) scheduleRangeSave(); }, 1500);
+  }
+  // "Last edited" on the map's roads, rivers, cities, ranges and nations: the server stamps the items it saved (when, by whom)
+  // and sends them as { id: [time, account] }; shown with the selected item's information
+  S.stamps = S.stamps || {};
+  function setStamps(layer, d) { if (d && d.stamps) S.stamps[layer] = d.stamps; }
+  function stampNote(layer, id) {
+    const s = (S.stamps[layer] || {})[id];
+    if (!s) return "";
+    const when = new Date(s[0]);
+    if (isNaN(when)) return "";
+    const txt = when.toLocaleString(S.lang === "EN" ? "en-GB" : "sv-SE", { dateStyle: "medium", timeStyle: "short" });
+    return " · " + (s[1] ? T("lastEditedBy", txt, s[1]) : T("lastEdited", txt));
   }
   async function saveRanges(force) {
     if (!S.map || SG.suggesting) return;         // a suggestion's edits are sent as a suggestion, not saved
@@ -32,7 +44,7 @@
         const rev = !force && S.rangesRev ? `?rev=${encodeURIComponent(S.rangesRev)}` : "";
         const r = await api("PUT", `/maps/${map.id}/ranges${rev}`, list);
         if (S.map !== map) return;
-        S.rangesRev = r && r.rev || null;
+        S.rangesRev = r && r.rev || null; setStamps("ranges", r);
         if (JSON.stringify(fieldMap.getRanges()) === JSON.stringify(list)) { S.rangesDirty = false; $("rgSave").textContent = T("rgSave"); }
       } catch (e) {
         if (e.status === 409) {
@@ -62,6 +74,7 @@
       info = T("rgInfoText", r.name || T("rgUnnamed"), i && i.lengthKm != null ? km(i.lengthKm) + " km" : "—",
         i && i.widthKm != null ? km(i.widthKm) + " km" : i && i.widthPx != null ? "—" : T("rgNoWidth"), set, r.points.length);
       if (parent) info += " · " + T("rgBranchOf", parent.name || T("rgUnnamed"));
+      info += stampNote("ranges", r.id);
     } else info = T("rgStartHint", (fieldMap.ranges || []).length);
     $("rgInfo").textContent = info;
   }
@@ -113,7 +126,7 @@
     if (!map || !fieldMap.setNations) { fieldMap.setNations && fieldMap.setNations([]); S.nationsRev = null; return; }
     try {
       const d = await api("GET", `/maps/${map.id}/nations?v=${Date.now()}`);
-      if (S.map === map) { fieldMap.setNations(d.nations || []); S.nationsRev = d.rev || null; }
+      if (S.map === map) { fieldMap.setNations(d.nations || []); S.nationsRev = d.rev || null; setStamps("nations", d); }
     } catch (e) { fieldMap.setNations([]); S.nationsRev = null; }
     renderNationBar();
   }
@@ -132,7 +145,7 @@
         const rev = !force && S.nationsRev ? `?rev=${encodeURIComponent(S.nationsRev)}` : "";
         const r = await api("PUT", `/maps/${map.id}/nations${rev}`, list);
         if (S.map !== map) return;
-        S.nationsRev = r && r.rev || null;
+        S.nationsRev = r && r.rev || null; setStamps("nations", r);
         if (JSON.stringify(fieldMap.getNations()) === JSON.stringify(list)) { S.nationsDirty = false; $("ntSave").textContent = T("ntSave"); }
         else scheduleNationSave();
         $("ntInfo").textContent = T("ntSaved");
@@ -216,6 +229,7 @@
     } else if (n) {
       info = T("ntInfoText", n.name || T("ntUnnamed"), km(fieldMap.nationArea(n)), n.parts.length);
       if ((n.subs || []).length) info += T("ntSubsText", n.subs.length, km(n.subs.reduce((s, x) => s + fieldMap.nationArea(x), 0)));
+      info += stampNote("nations", n.id);
     } else info = T("ntStartHint");
     $("ntInfo").textContent = info;
   }
@@ -276,7 +290,7 @@
     if (!map) { fieldMap.setRivers([]); S.riversRev = null; return; }
     try {
       const d = await api("GET", `/maps/${map.id}/rivers?v=${Date.now()}`);
-      if (S.map === map) { fieldMap.setRivers(d.rivers || []); S.riversRev = d.rev || null; }
+      if (S.map === map) { fieldMap.setRivers(d.rivers || []); S.riversRev = d.rev || null; setStamps("rivers", d); }
     } catch (e) { fieldMap.setRivers([]); S.riversRev = null; }
   }
   // River edits save themselves a moment after each change (and when leaving the edit mode), so a reload
@@ -298,7 +312,7 @@
         const rev = !force && S.riversRev ? `?rev=${encodeURIComponent(S.riversRev)}` : "";
         const r = await api("PUT", `/maps/${map.id}/rivers${rev}`, list);
         if (S.map !== map) return;
-        S.riversRev = r && r.rev || null;
+        S.riversRev = r && r.rev || null; setStamps("rivers", r);
         // still dirty if something changed while saving
         if (JSON.stringify(fieldMap.getRiverData()) === JSON.stringify(list)) { S.riversDirty = false; $("rvSave").textContent = T("rvSave"); }
         else scheduleRiverSave();
@@ -321,6 +335,7 @@
     const r = fieldMap.rvSel != null ? (fieldMap.rivers || []).find((x) => x.id === fieldMap.rvSel) : null;
     const lake = fieldMap.lkSel != null ? (fieldMap.lakes || []).find((x) => x.id === fieldMap.lkSel) : null;
     $("rvDelete").disabled = !r && !lake;
+    $("rvMove").hidden = !(S.admin && S.map && S.map.isDefault);     // moving rivers (and the rest) is for the admins, on the standard map
     $("rvDelete").textContent = T(lake ? "lkDelete" : "rvDelete");
     $("rvExtend").hidden = !!lake;
     $("rvExtend").disabled = !r || !!fieldMap.rvDraft;
@@ -345,7 +360,7 @@
     else if (D && D.extend != null && r) info = T(D.end === "tail" ? "rvExtendingTail" : "rvExtendingHead", r.name || T("rvUnnamed"), D.points.length);
     else if (lake) {
       const F = fieldMap.lakeFlow(lake.id);
-      info = F.outs ? T("lkFlowOut", fl(F.in), F.outs) : T("lkFlowNone", fl(F.in));
+      info = (F.outs ? T("lkFlowOut", fl(F.in), F.outs) : T("lkFlowNone", fl(F.in))) + stampNote("rivers", lake.id);
     } else if (r) {
       const total = fl(fieldMap.riverFlows()[r.id].total);
       if (r.joins && r.joins.lake != null) info = T("rvFlowLake", total, lakeName(r.joins.lake));
@@ -357,6 +372,7 @@
       // the current where it starts and at its mouth (with the tributaries' water)
       const c0 = fieldMap.currentAt(r, 0), c1 = fieldMap.currentAt(r, Math.max(0, r.points.length - 1.5));
       info += " · " + T(r.speed != null ? "rvCurrentSet" : "rvCurrentAuto", fmtKmh(c0), fmtKmh(c1));
+      info += stampNote("rivers", r.id);
     } else if (D && D.from != null) info = T("lkDrawingOut", lakeName(D.from), D.points.length - 1);
     else if (D) info = T("rvDrawing", D.points.length);
     else info = T("rvStartHint", size);
@@ -438,7 +454,7 @@
     Travel.init({ fieldMap, api, T, S, ask, saveState, fetchField,
       // the clock: pause (returns whether it was running) and start again
       pause: () => { const was = playing; if (playing) togglePlay(); return was; }, play: () => { if (!playing) togglePlay(); },
-      fmtT: fmtTime, fmtDur: fmtDuration,
+      fmtT: fmtTime, fmtDur: fmtDuration, serialOf, dateOfSerial,
       climateFor: (serial) => { const d = dateOfSerial(serial); return climateOn(d.month, d.day); } });
     fieldMap.monthOf = (serial) => dateOfSerial(serial).month;
     if (S.map) Travel.load();
@@ -456,7 +472,7 @@
     if (!map) { fieldMap.setRoads([]); S.roadsRev = null; return; }
     try {
       const d = await api("GET", `/maps/${map.id}/roads?v=${Date.now()}`);
-      if (S.map === map) { fieldMap.setRoads(d.roads || []); S.roadsRev = d.rev || null; }
+      if (S.map === map) { fieldMap.setRoads(d.roads || []); S.roadsRev = d.rev || null; setStamps("roads", d); }
     } catch (e) { fieldMap.setRoads([]); S.roadsRev = null; }
     if (window.Travel) Travel.roadsChanged();
   }
@@ -475,7 +491,7 @@
         const rev = !force && S.roadsRev ? `?rev=${encodeURIComponent(S.roadsRev)}` : "";
         const r = await api("PUT", `/maps/${map.id}/roads${rev}`, list);
         if (S.map !== map) return;
-        S.roadsRev = r && r.rev || null;
+        S.roadsRev = r && r.rev || null; setStamps("roads", r);
         if (JSON.stringify(fieldMap.getRoads()) === JSON.stringify(list)) { S.roadsDirty = false; $("wySave").textContent = T("wySave"); }
         else scheduleRoadSave();
         $("wyInfo").textContent = T("wySaved");
@@ -508,6 +524,7 @@
       const st = fieldMap.roadSteepness(r);
       info = T("wyInfoText", r.name || T("wyUnnamed"), T("wyKind_" + r.kind), km(len), st.max.toFixed(1), fieldMap.roadSteep[r.kind]);
       if (st.pieces.length) info += " · " + T("wySteepHere", st.pieces.length);
+      info += stampNote("roads", r.id);
     } else info = T("wyStartHint", (fieldMap.roads || []).length);
     $("wyInfo").textContent = info;
   }
@@ -522,7 +539,7 @@
     if (!map) { fieldMap.setCities([]); S.citiesRev = null; return; }
     try {
       const d = await api("GET", `/maps/${map.id}/cities?v=${Date.now()}`);
-      if (S.map === map) { fieldMap.setCities(d.cities || []); S.citiesRev = d.rev || null; }
+      if (S.map === map) { fieldMap.setCities(d.cities || []); S.citiesRev = d.rev || null; setStamps("cities", d); }
     } catch (e) { fieldMap.setCities([]); S.citiesRev = null; }
     if (window.Travel) Travel.roadsChanged();
   }
@@ -541,7 +558,7 @@
         const rev = !force && S.citiesRev ? `?rev=${encodeURIComponent(S.citiesRev)}` : "";
         const r = await api("PUT", `/maps/${map.id}/cities${rev}`, list);
         if (S.map !== map) return;
-        S.citiesRev = r && r.rev || null;
+        S.citiesRev = r && r.rev || null; setStamps("cities", r);
         if (JSON.stringify(fieldMap.getCities()) === JSON.stringify(list)) { S.citiesDirty = false; $("ctSave").textContent = T("ctSave"); }
         else scheduleCitySave();
         $("ctInfo").textContent = T("ctSaved");
@@ -572,7 +589,8 @@
     if (document.activeElement !== $("ctPopulation")) $("ctPopulation").value = c ? c.population : "";
     $("ctHarbour").checked = !!(c && c.harbour);
     const list = fieldMap.cities || [], harbours = list.filter((x) => x.harbour).length;
-    $("ctInfo").textContent = c && c.kind === "bridge" ? T("ctInfoBridge", c.name || T("ctKind_bridge")) : c && c.kind === "ford" ? T("ctInfoFord", c.name || T("ctKind_ford")) : c ? T("ctInfoText", c.name || T("ctUnnamed"), (c.population || 0).toLocaleString(S.lang === "EN" ? "en" : "sv")) : T("ctStartHint", list.length, harbours);
+    $("ctInfo").textContent = ctInfoText() + (c ? stampNote("cities", c.id) : "");
+    function ctInfoText() { return c && c.kind === "bridge" ? T("ctInfoBridge", c.name || T("ctKind_bridge")) : c && c.kind === "ford" ? T("ctInfoFord", c.name || T("ctKind_ford")) : c ? T("ctInfoText", c.name || T("ctUnnamed"), (c.population || 0).toLocaleString(S.lang === "EN" ? "en" : "sv")) : T("ctStartHint", list.length, harbours); }
   }
   function wireCities() {
     $("ctName").oninput = (e) => fieldMap.ctSetName(e.target.value);
@@ -633,6 +651,7 @@
     $("rvSizeNum").onchange = (e) => setSize(e.target.value);
     $("rvName").oninput = (e) => fieldMap.rvSetName(e.target.value);
     $("rvSpeed").onchange = (e) => { fieldMap.rvSetSpeed(e.target.value === "" ? null : String(e.target.value).replace(",", ".")); renderRiverBar(); };
+    $("rvMove").onclick = () => openMoveData();
     $("rvNew").onclick = () => { fieldMap.rvNew(); renderRiverBar(); $("stage").focus(); };
     $("rvExtend").onclick = () => { if (fieldMap.rvExtend("tail")) { renderRiverBar(); $("stage").focus(); } };
     $("lkNew").onclick = () => { fieldMap.lkNew(); renderRiverBar(); $("stage").focus(); };
@@ -679,6 +698,80 @@
     const o = def && def.settings && def.settings.layerOrder;
     return Array.isArray(o) ? o : null;
   }
+  /** How far the admins moved each layer, { id: [dx, dy] } in full-size pixels (the standard map's, also for a map that borrows its zoom images). */
+  function layerShiftFor(map) {
+    const def = map && map.isDefault ? map : (S.maps || []).find((m) => m.isDefault);
+    const o = def && def.settings && def.settings.layerShift;
+    return o && typeof o === "object" ? o : null;
+  }
+  /** A setting of the standard map (also for a map that borrows its zoom images). */
+  function layerSetting(map, key) {
+    const def = map && map.isDefault ? map : (S.maps || []).find((m) => m.isDefault);
+    const o = def && def.settings && def.settings[key];
+    return o && typeof o === "object" ? o : null;
+  }
+  let transpTimer = null;
+  /** Admins: how see-through a layer is, 0 (solid) to 100 percent; saved for everyone shortly after. */
+  function setLayerTransparency(id, percent) {
+    const all = { ...(layerSetting(S.map, "layerTransparency") || {}) };
+    if (percent > 0) all[id] = percent; else delete all[id];
+    const def = S.map && S.map.isDefault ? S.map : (S.maps || []).find((m) => m.isDefault);
+    if (def) def.settings = { ...(def.settings || {}), layerTransparency: Object.keys(all).length ? all : undefined };
+    fieldMap.setLayerTransparency(all);
+    clearTimeout(transpTimer);
+    transpTimer = setTimeout(async () => {
+      try {
+        const m = await api("PUT", `/maps/${def.id}/layer-transparency`, { layer: id, percent });
+        def.settings = m.settings;
+        if (S.map && S.map.id === def.id) S.map.settings = m.settings;
+      } catch (e) { setStatus(e.message); }
+    }, 400);
+  }
+  let shiftTimer = null;
+  /**
+   * Admins: nudge a map layer by (dx, dy) full-size pixels (8 of them are one pixel of the map picture) and/or scale it
+   * by ds (steps of 0.5 %, about the middle of the layer's pieces); saved for everyone shortly after. reset puts it back.
+   */
+  function nudgeMapLayer(id, dx, dy, ds, reset) {
+    const cur = (layerShiftFor(S.map) || {})[id] || [0, 0, 1];
+    const sc = reset ? 1 : Math.round(((cur[2] || 1) + ds * 0.005) * 1000) / 1000;
+    const next = reset ? [0, 0, 1] : [cur[0] + dx, cur[1] + dy, sc];
+    if (next[2] < 0.8 || next[2] > 1.25) return;
+    const all = { ...(layerShiftFor(S.map) || {}) };
+    if (!next[0] && !next[1] && next[2] === 1) delete all[id]; else all[id] = next[2] === 1 ? [next[0], next[1]] : next;
+    const def = S.map && S.map.isDefault ? S.map : (S.maps || []).find((m) => m.isDefault);
+    if (def) def.settings = { ...(def.settings || {}), layerShift: Object.keys(all).length ? all : undefined };
+    fieldMap.setLayerShift(all);
+    renderMapViews();
+    clearTimeout(shiftTimer);
+    shiftTimer = setTimeout(async () => {
+      try {
+        const m = await api("PUT", `/maps/${def.id}/layer-shift`, { layer: id, dx: next[0], dy: next[1], scale: next[2] });
+        def.settings = m.settings;
+        if (S.map && S.map.id === def.id) S.map.settings = m.settings;
+      } catch (e) { setStatus(e.message); }
+    }, 500);
+  }
+  /** Admins: download what is known about the map layers (order, boxes, moves, pieces) as a JSON file. */
+  function exportMapLayers() {
+    const T0 = fieldMap.tiles;
+    if (!T0) return;
+    const shift = layerShiftFor(S.map) || {};
+    const out = {
+      exported: new Date().toISOString(), tiles: S.map && S.map.settings && S.map.settings.tiles, tileSize: T0.ts, fullWidth: T0.fullW,
+      layerOrder: layerOrderFor(S.map), layerShift: shift, layerTransparency: layerSetting(S.map, "layerTransparency") || {},
+      note: "layers are listed bottom first; shift is in full-size pixels (x right, y down), 8 of them are one pixel of the map picture; scale is about the middle of the layer's pieces (box: its middle and size in full-size pixels)",
+      layers: T0.layers.map((v, i) => ({
+        order: i, id: v.id, name: v.name, default: !!v.def, map: v.map, shift: (shift[v.id] || [0, 0]).slice(0, 2), scale: (shift[v.id] || [])[2] || 1, transparencyPercent: ((layerSetting(S.map, "layerTransparency") || {})[v.id]) || 0, box: fieldMap._layerBox(v.id),
+        pieces: Object.fromEntries(Object.entries(v.tiles).map(([lv, set]) => [lv, [...set]])),
+      })),
+    };
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(out, null, 1)], { type: "application/json" }));
+    a.download = "map-layers.json";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
   /** Admins: move a layer one place in the list (a place further down lies over the ones above); saved for everyone. */
   async function moveMapLayer(id, dir) {
     const ids = fieldMap.tileLayers().map((v) => v.id), i = ids.indexOf(id), j = i + dir;
@@ -692,6 +785,199 @@
       fieldMap.setLayerOrder(ids);
       renderMapViews();
     } catch (e) { setStatus(e.message); }
+  }
+
+  // ── Move what is drawn ────────────────────────────────────────────
+  // For admins on the standard map (a window beside the map): hand-picked rivers, or everything inside a box, moved without changing
+  // their shape (POST /maps/:id/move-data). Picked rivers move at once with each arrow, in steps down to 0.02 map pixel.
+  const MV = { picked: new Set(), box: null, busy: false, total: [0, 0], center: null };
+  const MV_WHAT = ["rivers", "roads", "ranges", "cities", "height", "forest", "marsh"];
+  function mvMode() { const r = document.querySelector('input[name="mvMode"]:checked'); return r ? r.value : "rivers"; }
+  function mvMsg(t, bad) { const m = $("mvMsg"); m.textContent = t || ""; m.style.color = bad ? "var(--err, #e08a7a)" : ""; }
+  function mvRefresh() {
+    const rv = mvMode() === "rivers";
+    $("mvBoxRow").hidden = rv; $("mvRiverRow").hidden = !rv;
+    $("mvPicked").textContent = MV.picked.size ? T("mvPickedN", MV.picked.size, [...MV.picked].map((id) => { const r = (fieldMap.rivers || []).find((x) => x.id === id); return r && r.name ? r.name : "#" + id; }).slice(0, 6).join(", ")) : T("mvPickedNone");
+    $("mvBoxInfo").textContent = MV.box ? T("mvBoxSet") : T("mvBoxNone");
+    fieldMap.rvPicked = MV.picked; fieldMap.moveBox = rv ? null : MV.box;
+    fieldMap.draw();
+  }
+  function mvStopTool() { if (fieldMap.mapTool && fieldMap.mapTool.mvTool) fieldMap.mapTool = null; $("stage").classList.remove("picking"); $("mvPick").classList.remove("primary"); $("mvDraw").classList.remove("primary"); $("mvDragBtn").classList.remove("primary"); }
+  function mvPickRivers() {
+    mvStopTool();
+    $("mvPick").classList.add("primary");
+    fieldMap.mapTool = { mvTool: true, click(nx, ny, x, y) {
+      const h = fieldMap._rvHitLine(x, y, 10, null);
+      if (!h) return true;
+      MV.picked.has(h.r.id) ? MV.picked.delete(h.r.id) : MV.picked.add(h.r.id);
+      mvRefresh();
+      return true;
+    } };
+  }
+  /** The ids of a river and everything connected to it: the rivers that run into it and the one it runs into (and theirs), and the lakes between. */
+  function mvNetwork(id) {
+    const scope = $("mvScope") ? $("mvScope").value : "system";
+    if (scope === "single") return new Set([id]);
+    if (scope === "up") {                                     // the river and the rivers that run into it, and into those
+      const up = new Set([id]), todo = [id];
+      while (todo.length) { const n = todo.pop(); for (const r of fieldMap.rivers || []) if (r.joins && !up.has(r.id) && (r.joins.river === n || r.joins.lake === n)) { up.add(r.id); todo.push(r.id); } }
+      return up;
+    }
+    const items = fieldMap.rivers || [], adj = new Map(), link = (a, b) => { if (a == null || b == null) return; (adj.get(a) || adj.set(a, new Set()).get(a)).add(b); (adj.get(b) || adj.set(b, new Set()).get(b)).add(a); };
+    for (const r of items) { if (r.joins) link(r.id, r.joins.river != null ? r.joins.river : r.joins.lake); if (r.from && r.from.lake != null) link(r.id, r.from.lake); }
+    const seen = new Set([id]), todo = [id];
+    while (todo.length) for (const n of adj.get(todo.pop()) || []) if (!seen.has(n)) { seen.add(n); todo.push(n); }
+    return seen;
+  }
+  /** Drag: press on a river (it is picked, if it wasn't) and pull; all the picked rivers follow the mouse and are moved for good when it is let go. A click without pulling picks or drops a river. */
+  function mvDragRivers() {
+    mvStopTool();
+    $("mvDragBtn").classList.add("primary");
+    let d = null;
+    const shownAt = (dxn, dyn) => {
+      for (const r of fieldMap.rivers || []) {
+        const o = d.orig.get(r.id);
+        if (o && r.points) r.points.forEach((q, i) => { q.x = Math.max(0, Math.min(1, o[i].x + dxn)); q.y = Math.max(0, Math.min(1, o[i].y + dyn)); });
+        else if (o) { r.x = Math.max(0, Math.min(1, o.x + dxn)); r.y = Math.max(0, Math.min(1, o.y + dyn)); }       // a lake
+      }
+      fieldMap.draw();
+    };
+    fieldMap.mapTool = { mvTool: true,
+      down(x, y, button) {
+        if (button !== 0 || MV.busy) return false;
+        const h = fieldMap._rvHitLine(x, y, 10, null);
+        if (!h) return false;                                    // empty ground: the map is panned as usual
+        const was = MV.picked.has(h.r.id);
+        for (const n of mvNetwork(h.r.id)) MV.picked.add(n);        // the river and all that is connected to it
+        d = { id: h.r.id, was, from: fieldMap.toMap(x, y), sx: x, sy: y, moved: false, dxn: 0, dyn: 0, orig: new Map() };
+        for (const r of fieldMap.rivers || []) if (MV.picked.has(r.id)) d.orig.set(r.id, r.points ? r.points.map((q) => ({ x: q.x, y: q.y })) : { x: r.x, y: r.y });
+        mvRefresh();
+        return true;
+      },
+      move(x, y) {
+        if (!d) return;
+        if (!d.moved && Math.hypot(x - d.sx, y - d.sy) < 4) return;
+        d.moved = true;
+        const t = fieldMap.toMap(x, y);
+        d.dxn = t[0] - d.from[0]; d.dyn = t[1] - d.from[1];
+        shownAt(d.dxn, d.dyn);
+      },
+      up() {
+        if (!d) return;
+        const e = d; d = null;
+        if (!e.moved) { if (e.was) for (const n of mvNetwork(e.id)) MV.picked.delete(n); mvRefresh(); return; }
+        const dx = +(e.dxn * fieldMap.imgW).toFixed(4), dy = +(e.dyn * fieldMap.imgH).toFixed(4);
+        mvMove(dx, dy).then(() => mvReload(["rivers"])).then(mvRefresh);      // the saved places replace the ones shown while dragging
+      } };
+  }
+  function mvDrawBox() {
+    mvStopTool();
+    $("mvDraw").classList.add("primary");
+    let from = null;
+    fieldMap.mapTool = { mvTool: true,
+      down(x, y) { from = fieldMap.toMap(x, y); MV.box = { x0: from[0], y0: from[1], x1: from[0], y1: from[1] }; mvRefresh(); return true; },
+      move(x, y) { if (!from) return; const t = fieldMap.toMap(x, y); MV.box = { x0: from[0], y0: from[1], x1: t[0], y1: t[1] }; mvRefresh(); },
+      up() { from = null; mvStopTool(); mvRefresh(); } };
+  }
+  /** Where scaling is about: the chosen layer's middle (as the layer itself is scaled), else the middle of what is picked or boxed. */
+  function mvCenter() {
+    if (MV.center) return MV.center;
+    if (mvMode() === "rivers") {
+      let x0 = 1, y0 = 1, x1 = 0, y1 = 0;
+      for (const r of fieldMap.rivers || []) if (MV.picked.has(r.id) && r.points) for (const q of r.points) { x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); y0 = Math.min(y0, q.y); y1 = Math.max(y1, q.y); }
+      return x1 >= x0 ? { x: (x0 + x1) / 2, y: (y0 + y1) / 2 } : { x: 0.5, y: 0.5 };
+    }
+    return MV.box ? { x: (MV.box.x0 + MV.box.x1) / 2, y: (MV.box.y0 + MV.box.y1) / 2 } : { x: 0.5, y: 0.5 };
+  }
+  function mvUndoCount(n) { const b = $("mvUndo"); b.disabled = !n; b.textContent = n ? T("mvUndo") + " (" + n + ")" : T("mvUndo"); }
+  async function mvReload(kinds) {
+    const jobs = [];
+    if (kinds.includes("rivers")) jobs.push(loadRivers());
+    if (kinds.includes("roads")) jobs.push(loadRoads());
+    if (kinds.includes("ranges")) jobs.push(loadRanges());
+    if (kinds.includes("cities")) jobs.push(loadCities());
+    if (kinds.includes("height")) jobs.push(loadHeight());
+    if (kinds.includes("forest")) jobs.push(loadForest());
+    if (kinds.includes("marsh")) jobs.push(loadMarsh());
+    await Promise.all(jobs);
+  }
+  async function mvUndo() {
+    if (MV.busy) return;
+    MV.busy = true; mvMsg(T("mvWorking"));
+    try {
+      const r = await api("POST", `/maps/${S.map.id}/move-data/undo`);
+      await mvReload(r.moved || []);
+      mvUndoCount(r.undo);
+      MV.total = [0, 0]; MV.scaled = 1;
+      mvMsg(T("mvUndone"));
+    } catch (e) { mvMsg(e.message || String(e), true); }
+    MV.busy = false;
+  }
+  async function mvMove(dx, dy, scale) {
+    if (MV.busy) return;
+    const rv = mvMode() === "rivers";
+    scale = scale || 1;
+    if (!dx && !dy && scale === 1) { mvMsg(T("mvZero"), true); return; }
+    const body = { dx, dy };
+    if (scale !== 1) { body.scale = +scale.toFixed(6); body.center = mvCenter(); }
+    if (rv) { if (!MV.picked.size) { mvMsg(T("mvNoRivers"), true); return; } body.what = ["rivers"]; body.rivers = [...MV.picked]; }
+    else {
+      const what = MV_WHAT.filter((k) => $("mvW_" + k) && $("mvW_" + k).checked);
+      if (!MV.box) { mvMsg(T("mvNoBox"), true); return; }
+      if (!what.length) { mvMsg(T("mvNoWhat"), true); return; }
+      if (!window.confirm(T("mvConfirm", what.map((k) => T("mvW_" + k)).join(", "), dx, dy))) return;
+      body.what = what; body.box = { x0: Math.min(MV.box.x0, MV.box.x1), y0: Math.min(MV.box.y0, MV.box.y1), x1: Math.max(MV.box.x0, MV.box.x1), y1: Math.max(MV.box.y0, MV.box.y1) };
+    }
+    MV.busy = true; mvMsg(T("mvWorking"));
+    try {
+      const res = await api("POST", `/maps/${S.map.id}/move-data`, body);
+      MV.total = [MV.total[0] + dx, MV.total[1] + dy];
+      if (scale !== 1) MV.scaled = (MV.scaled || 1) * scale;
+      await mvReload(body.what);
+      mvUndoCount(res.undo);
+      mvMsg(T("mvDone", +MV.total[0].toFixed(3), +MV.total[1].toFixed(3)) + (MV.scaled && MV.scaled !== 1 ? " · " + T("mvDoneScale", +(MV.scaled * 100).toFixed(3)) : ""));
+    } catch (e) { mvMsg(e.message || String(e), true); }
+    MV.busy = false;
+  }
+  function openMoveData() {
+    const dlg = $("moveDlg");
+    if (!$("mvWhat").children.length) {
+      $("mvWhat").innerHTML = MV_WHAT.map((k) => `<label><input type="checkbox" id="mvW_${k}" checked> ${T("mvW_" + k)}</label>`).join("");
+      $("mvDraw").onclick = mvDrawBox; $("mvPick").onclick = mvPickRivers; $("mvDragBtn").onclick = mvDragRivers;
+      $("mvClear").onclick = () => { MV.picked.clear(); mvRefresh(); };
+      document.querySelectorAll('input[name="mvMode"]').forEach((r) => r.onchange = () => { mvStopTool(); mvRefresh(); if (mvMode() === "rivers") mvPickRivers(); });
+      $("mvUndo").onclick = mvUndo;
+      $("mvApply").onclick = () => mvMove(+$("mvDx").value || 0, +$("mvDy").value || 0, (+$("mvSc").value || 100) / 100);
+      document.querySelectorAll("#moveDlg .mv-pad button[data-sc]").forEach((b) => b.onclick = () => {
+        const f = 1 + (+b.dataset.sc) * (+$("mvScStep").value || 0.25) / 100;
+        if (mvMode() === "rivers") { mvMove(0, 0, f); $("mvSc").value = 100; }     // each press is a step on its own, so the box goes back to 100 %
+        else $("mvSc").value = +(f * 100).toFixed(4);
+      });
+      document.querySelectorAll("#moveDlg .mv-pad button[data-d]").forEach((b) => b.onclick = () => {
+        const [a, c] = b.dataset.d.split(",").map(Number), st = +$("mvStep").value || 0.1;
+        const dx = +(a * st).toFixed(4), dy = +(c * st).toFixed(4);
+        $("mvDx").value = dx; $("mvDy").value = dy;
+        if (mvMode() === "rivers") mvMove(dx, dy);               // picked rivers: at once, so they can be placed by eye
+      });
+      $("mvClose").onclick = () => { mvStopTool(); MV.picked.clear(); fieldMap.rvPicked = null; fieldMap.moveBox = null; fieldMap.draw(); dlg.close(); };
+      const sel = $("mvLike"), layers = fieldMap.tileLayers(), shift = layerShiftFor(S.map) || {};
+      sel.innerHTML = `<option value="">–</option>` + layers.map((v) => { const sh = shift[v.id] || [0, 0]; return `<option value="${v.id}">${typeof v.name === "string" ? v.name : (v.name.sv || v.id)} (${sh[0] / 8}, ${sh[1] / 8})</option>`; }).join("");
+      sel.onchange = () => {
+        const s = sel.value ? (shift[sel.value] || [0, 0]) : null;
+        MV.center = null;
+        if (s) {
+          $("mvDx").value = s[0] / 8; $("mvDy").value = s[1] / 8; $("mvSc").value = +((s[2] || 1) * 100).toFixed(4);
+          const bx = fieldMap._layerBox(sel.value), fw = fieldMap.tiles && fieldMap.tiles.fullW;
+          if (bx && fw) MV.center = { x: bx.cx / fw, y: bx.cy / (fw * fieldMap.imgH / fieldMap.imgW) };     // the layer is scaled about the middle of its pieces
+        }
+        $("mvScAbout").textContent = MV.center ? T("mvAboutLayer") : "";
+      };
+    }
+    MV.total = [0, 0]; MV.scaled = 1; mvMsg("");
+    api("GET", `/maps/${S.map.id}/move-data`).then((r) => mvUndoCount(r.undo)).catch(() => {});
+    if (!dlg.open) dlg.show();
+    mvRefresh();
+    if (mvMode() === "rivers") mvPickRivers();
   }
   function renderMapViews() {
     let layers = [];
@@ -727,6 +1013,35 @@
         lab.append(moves);
       }
       list.append(lab);
+      if (canOrder) {
+        const sh = (layerShiftFor(S.map) || {})[v.id] || [0, 0], scl = sh[2] || 1;
+        const row = document.createElement("div"); row.className = "ml-shift";
+        const mk = (txt, title, dx, dy, ds) => {
+          const b = document.createElement("button"); b.type = "button"; b.className = "ml-move"; b.textContent = txt; b.title = title;
+          b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); const m = e.shiftKey ? 8 : 1; nudgeMapLayer(v.id, dx * m, dy * m, (ds || 0) * (e.shiftKey ? 2 : 1)); };
+          return b;
+        };
+        const lbl = document.createElement("span"); lbl.className = "small"; lbl.textContent = T("mlMove") + " " + sh[0] + ", " + sh[1] + " ";
+        row.append(lbl, mk("◀", T("mlNudge"), -8, 0), mk("▲", T("mlNudge"), 0, -8), mk("▼", T("mlNudge"), 0, 8), mk("▶", T("mlNudge"), 8, 0));
+        const r = document.createElement("button"); r.type = "button"; r.className = "ml-move"; r.textContent = "⟲"; r.title = T("mlReset"); r.disabled = !sh[0] && !sh[1] && scl === 1;
+        r.onclick = (e) => { e.preventDefault(); e.stopPropagation(); nudgeMapLayer(v.id, 0, 0, 0, true); };
+        const sl = document.createElement("span"); sl.className = "small"; sl.textContent = " " + T("mlScale") + " " + (scl * 100).toFixed(1) + " % ";
+        row.append(r, sl, mk("−", T("mlScaleTip"), 0, 0, -1), mk("+", T("mlScaleTip"), 0, 0, 1));
+        list.append(row);
+        const tr = document.createElement("div"); tr.className = "ml-shift";
+        const pc = (layerSetting(S.map, "layerTransparency") || {})[v.id] || 0;
+        const tl = document.createElement("span"); tl.className = "small"; tl.textContent = T("mlTransp") + " " + pc + " %";
+        const tsl = document.createElement("input"); tsl.type = "range"; tsl.min = 0; tsl.max = 100; tsl.step = 5; tsl.value = pc; tsl.style.width = "7rem"; tsl.title = T("mlTranspTip");
+        tsl.oninput = () => { tl.textContent = T("mlTransp") + " " + tsl.value + " %"; setLayerTransparency(v.id, +tsl.value); };
+        tsl.onclick = (e) => e.stopPropagation();
+        tr.append(tl, tsl);
+        list.append(tr);
+      }
+    }
+    if (canOrder) {
+      const ex = document.createElement("button"); ex.type = "button"; ex.textContent = T("mlExport"); ex.title = T("mlExportTip");
+      ex.onclick = (e) => { e.preventDefault(); exportMapLayers(); };
+      list.append(ex);
     }
     const hint = document.createElement("div"); hint.className = "ml-hint"; hint.textContent = T("mlHint") + (canOrder ? " " + T("mlAdminHint") : "");
     list.append(hint);

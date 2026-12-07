@@ -2,6 +2,7 @@ package com.conlangs.web;
 
 import java.io.ByteArrayOutputStream;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -36,17 +37,50 @@ public class ExportService {
         }
     }
 
+    /**
+     * Every word of the language as JSON: { language, exported, count, words: [{ id, gloss, pos, build, year, form, romanization,
+     * pronunciation, notes, tags, inherited, coinedIn, coinedAs, lostYear, latest: {branch: form}, forms: [{label, form, latest}] }] }.
+     * "form" is the word as it is in this language now; "coinedAs" the form it was entered with, for an inherited word.
+     */
+    public byte[] wordlistJson(long uid, long langId) throws Exception {
+        Map<String, Object> lang = access.need(uid, langId, Access.VIEWER);
+        List<Map<String, Object>> words = new ArrayList<>();
+        for (Map<String, Object> w : dict.words(uid, langId)) {
+            Map<String, Object> o = new LinkedHashMap<>();
+            for (String k : List.of("id", "gloss", "pos", "build", "year", "form", "romanization", "pronunciation", "notes", "tags")) o.put(k, w.get(k));
+            o.put("inherited", Boolean.TRUE.equals(w.get("inherited")));
+            if (Boolean.TRUE.equals(w.get("inherited"))) { o.put("coinedIn", w.get("origin_lang")); o.put("coinedAs", w.get("origin_form")); }
+            if (w.get("lost_year") != null) o.put("lostYear", w.get("lost_year"));
+            if (w.get("meaning_changed") != null && Boolean.TRUE.equals(w.get("meaning_changed"))) o.put("meaning", w.get("meaning"));
+            o.put("latest", w.get("latest"));
+            List<Map<String, Object>> forms = new ArrayList<>();
+            if (w.get("forms") instanceof List<?> fl) for (Object x : fl) if (x instanceof Map<?, ?> f) {
+                Map<String, Object> fo = new LinkedHashMap<>();
+                fo.put("label", f.get("label")); fo.put("form", f.get("form")); fo.put("latest", f.get("latest"));
+                forms.add(fo);
+            }
+            o.put("forms", forms);
+            words.add(o);
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("language", lang.get("name"));
+        out.put("exported", java.time.Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS).toString());
+        out.put("count", words.size());
+        out.put("words", words);
+        return new tools.jackson.databind.ObjectMapper().writerWithDefaultPrettyPrinter().writeValueAsBytes(out);
+    }
+
     public byte[] workbook(long uid, long langId) throws Exception {
         Map<String, Object> lang = access.need(uid, langId, Access.VIEWER);
         long worldId = Db.num(lang.get("world_id"));
         try (XSSFWorkbook wb = new XSSFWorkbook(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             Sheet d = wb.createSheet("Dictionary");
-            row(d, 0, "id", "gloss", "pos", "build", "year", "form", "length", "pronunciation", "notes", "inherited from");
+            row(d, 0, "id", "gloss", "pos", "build", "year", "form", "length", "pronunciation", "notes", "inherited from", "tags", "romanization");
             int r = 1;
             List<Map<String, Object>> words = dict.words(uid, langId);
             for (Map<String, Object> w : words) {
                 row(d, r++, w.get("id"), w.get("gloss"), w.get("pos"), w.get("build"), w.get("year"), w.get("form"),
-                        w.get("length"), w.get("pronunciation"), w.get("notes"), w.get("origin_lang"));
+                        w.get("length"), w.get("pronunciation"), w.get("notes"), w.get("origin_lang"), w.get("tags"), w.get("romanization"));
             }
             Sheet h = wb.createSheet("History");
             row(h, 0, "word id", "gloss", "language", "year", "form", "source", "rule");
@@ -129,10 +163,10 @@ public class ExportService {
                 row(ck, r++, cells.toArray());
             }
             Sheet fr2 = wb.createSheet("Form rules");
-            row(fr2, 0, "group", "form", "applies to", "placement", "affix", "affix word", "condition", "drop first vowel", "from year", "order");
+            row(fr2, 0, "group", "form", "applies to", "placement", "affix", "affix word", "condition", "drop first vowel", "from year", "order", "remove from the end first");
             r = 1;
             for (Map<String, Object> x : db.rows("select f.*, w.gloss as aw from form_rules f left join words w on w.id=f.affix_word_id where f.language_id=? order by f.ord, f.id", langId)) {
-                row(fr2, r++, x.get("grp"), x.get("label"), x.get("pos"), x.get("placement"), x.get("affix"), x.get("aw"), x.get("cond_re"), x.get("hiatus"), x.get("year"), x.get("ord"));
+                row(fr2, r++, x.get("grp"), x.get("label"), x.get("pos"), x.get("placement"), x.get("affix"), x.get("aw"), x.get("cond_re"), x.get("hiatus"), x.get("year"), x.get("ord"), x.get("strip_re"));
             }
             Sheet me = wb.createSheet("Meanings");
             row(me, 0, "word id", "gloss", "language", "from year", "mode", "meaning");

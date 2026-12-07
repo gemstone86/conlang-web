@@ -42,11 +42,30 @@ function wordTree(hist) {
   };
   walk(rootId);
   const yrs = [...new Set([...by.values()].flatMap(v => v.rows.map(r => r.year)))].sort((a, b) => a - b);
-  const COL = 104, ROW = 66, GUT = 120, X = y => GUT + 40 + yrs.indexOf(y) * COL, Y = id => 36 + lane.get(id) * ROW;
-  const W = GUT + 80 + yrs.length * COL, H = 56 + lane.size * ROW, maxX = X(yrs[yrs.length - 1]);
+  // Every change gets a column: the years in order, and where one language changes the word twice in the same year (two
+  // sound changes at once) the second goes in the next column, so they do not sit on top of each other. A column is as
+  // wide as the longest form or rule name in it needs, so neighbouring forms do not run into each other either.
+  const textW = (t, px) => String(t || '').length * px;
+  const slotOf = new Map(), slots = [];                       // row -> its column; columns: {year, w}
+  for (const y of yrs) {
+    const first = slots.length, per = new Map();
+    for (const id of order) for (const r of by.get(id).rows) {
+      if (r.year !== y) continue;
+      const k = per.get(id) || 0; per.set(id, k + 1);
+      while (slots.length <= first + k) slots.push({ year: y, w: 104 });
+      const lab = r.source === 'RULE' ? r.rule : r.source === 'SPLIT' ? 'split' : r.source === 'OVERRIDE' ? 'locked' : 'coined';
+      const sl = slots[first + k];
+      sl.w = Math.max(sl.w, textW(r.form, 8.2) + 18, textW(String(lab || '').slice(0, 16), 5.6) + 18);
+      slotOf.set(r, first + k);
+    }
+  }
+  const GUT = 120, ROW = 66, left = GUT + 40 - slots[0].w / 2;
+  const centre = []; { let acc = left; for (const sl of slots) { centre.push(acc + sl.w / 2); acc += sl.w; } }
+  const X = r => centre[slotOf.get(r)], Y = id => 36 + lane.get(id) * ROW;
+  const W = Math.ceil(centre[centre.length - 1] + slots[slots.length - 1].w / 2 + 40), H = 56 + lane.size * ROW, maxX = centre[centre.length - 1];
   let g = '';
   for (const id of order) {
-    const v = by.get(id), y = Y(id), xs = X(v.rows[0].year);
+    const v = by.get(id), y = Y(id), xs = X(v.rows[0]);
     g += svgText(6, y + 4, v.name, { size: 12, fill: 'currentColor' });
     g += `<line x1="${xs}" x2="${maxX}" y1="${y}" y2="${y}" stroke="#8886" stroke-width="2" />`;
     const p = parentOf(id);
@@ -55,7 +74,7 @@ function wordTree(hist) {
   for (const id of order) {
     const y = Y(id);
     for (const r of by.get(id).rows) {
-      const x = X(r.year), fill = r.source === 'SPLIT' ? '#fff' : r.source === 'OVERRIDE' ? '#d9822b' : r.source === 'ENTRY' ? '#2e8b57' : '#2a6fdb';
+      const x = X(r), fill = r.source === 'SPLIT' ? '#fff' : r.source === 'OVERRIDE' ? '#d9822b' : r.source === 'ENTRY' ? '#2e8b57' : '#2a6fdb';
       g += `<circle cx="${x}" cy="${y}" r="5" fill="${fill}" stroke="#2a6fdb" stroke-width="2"><title>${esc(r.lang)} ${r.year}: ${esc(r.form)} (${esc(r.source.toLowerCase())}${r.rule ? ': ' + esc(r.rule) : ''})</title></circle>`;
       g += svgText(x, y - 11, r.form, { anchor: 'middle', size: 13, mono: true });
       const lab = r.source === 'RULE' ? r.rule : r.source === 'SPLIT' ? 'split' : r.source === 'OVERRIDE' ? 'locked' : 'coined';
@@ -85,10 +104,14 @@ function yearMatches(spec, y) {
   if (/^-?\d+$/.test(t)) return y === +t;
   return String(y).includes(t);
 }
+// the tags of a word, and whether it has all the tags in a filter ("a, b")
+const wordTags = w => (w && w.tags ? String(w.tags).split(',').map(t => t.trim()).filter(Boolean) : []);
+const tagMatches = (q, tags) => { const want = String(q || '').split(',').map(t => t.trim().toLowerCase()).filter(Boolean); if (!want.length) return true; const have = wordTags({ tags }).map(t => t.toLowerCase()); return want.every(t => have.includes(t)); };
+const wordTagList = () => [...new Set((S.words || []).flatMap(wordTags))].sort((a, b) => a.localeCompare(b));
 function fieldFilter(w) {
   const f = S.wf || {}, has = (v, q) => !q.trim() || String(v ?? '').toLowerCase().includes(q.trim().toLowerCase());
   if (f.id && f.id.trim()) { const ids = f.id.split(/[,\s]+/).filter(Boolean); if (!ids.includes(String(w.id))) return false; }
-  return has(w.gloss, f.gloss || '') && has(w.pos, f.pos || '') && has(w.build, f.build || '') && yearMatches(f.year || '', w.year) &&
+  return has(w.gloss, f.gloss || '') && has(w.pos, f.pos || '') && has(w.build, f.build || '') && yearMatches(f.year || '', w.year) && tagMatches(f.tag || '', w.tags) && has(w.romanization, f.romanization || '') &&
     (!(f.form || '').trim() || has(w.form, f.form) || has(w.origin_form, f.form) || has(w.ref_text, f.form));
 }
 function filteredWords() {
@@ -97,7 +120,7 @@ function filteredWords() {
   if (S.onlyProblems) all = all.filter(w => (w.problems || []).length);
   if (S.wf && Object.values(S.wf).some(v => (v || '').trim())) all = all.filter(fieldFilter);
   if (!q) return all;
-  return all.filter(w => [w.id, w.gloss, w.meaning, w.ref_text, w.ref_gloss, w.ref_to ? 'reference see' : '', w.form, w.pos, w.notes, ...(w.forms || []).map(f => f.form)].join(' ').toLowerCase().includes(q));
+  return all.filter(w => [w.id, w.gloss, w.meaning, w.ref_text, w.ref_gloss, w.ref_to ? 'reference see' : '', w.form, w.romanization, w.pos, w.notes, w.tags, ...(w.forms || []).map(f => f.form)].join(' ').toLowerCase().includes(q));
 }
 // a word's forms, listed under it when it is expanded: the form's label stands where the id is
 const subForms = w => [...(w.forms || [])].sort((a, b) => String(a.label).toLowerCase().localeCompare(String(b.label).toLowerCase()));
@@ -108,7 +131,7 @@ function formRow(w, f) {
     + (f.manual ? ' <span class="badge">by hand</span>' : '')
     + (f.level_year != null ? ` <span class="badge">levelled ${f.level_year}</span>` : '');
   return `<tr class="subrow${w.lost_year != null ? ' lostword' : ''}"><td class="small" title="A form of word ${w.id}">${esc(f.label)}</td><td><a data-act="openWord" data-id="${w.id}" style="cursor:pointer">${esc(w.gloss)}</a> <span class="muted">· ${esc(w.pos)}</span>${marks}</td><td>${esc(w.pos)}</td><td>form</td><td>${f.year ?? w.year}</td>
-    <td class="form">${esc(f.form)}</td><td></td><td>${[...String(f.form || '')].length}</td><td></td><td></td><td>${lines(f.latest)}</td><td></td></tr>`;
+    <td class="form">${esc(f.form)}</td><td></td><td></td><td>${[...String(f.form || '')].length}</td><td></td><td></td><td>${lines(f.latest)}</td><td></td></tr>`;
 }
 function wordRow(w) {
   const d = defForm(w), more = (w.forms || []).filter(f => f !== d).length;
@@ -116,10 +139,11 @@ function wordRow(w) {
   const act = w.inherited ? `<button data-act="goOrigin" data-id="${w.id}" data-lang="${w.origin_lang_id}">Open in ${esc(w.origin_lang)}</button>`
     : (canSuggest() ? `<button data-act="editWord" data-id="${w.id}">Edit</button> <button class="danger" data-act="delWord" data-id="${w.id}">✕</button>` : '');
   const lost = w.lost_year != null ? ` <span class="badge lostbadge" title="No longer used in ${esc(S.lang.name)} from ${w.lost_year}">lost ${w.lost_year}</span>` : '';
+  const tagChips = (w.tags ? String(w.tags).split(',').map(t => t.trim()).filter(Boolean) : []).map(t => ` <span class="badge tagb" title="Tag: click to show only words with it" data-act="tagFilter" data-tag="${esc(t)}" style="cursor:pointer">${esc(t)}</span>`).join('');
   const subs = hasRuleForms(w), open = subs && S.expanded && S.expanded.has(w.id);
   const arrow = subs ? `<button class="arrow" data-act="toggleForms" data-id="${w.id}" title="${open ? 'Hide' : 'Show'} the forms the rules give " aria-expanded="${open}">${open ? '▾' : '▸'}</button> ` : '';
-  return `<tr class="${w.inherited ? 'inherited' : ''}${w.lost_year != null ? ' lostword' : ''}"><td class="muted small">${arrow}${w.id}</td><td><a data-act="openWord" data-id="${w.id}" style="cursor:pointer"><strong>${esc(w.gloss)}</strong></a>${inh}${lost}${w.meaning_changed ? `<div class="small muted">means: ${esc(w.meaning)}</div>` : ''}${w.loan_from ? `<div class="small muted">borrowed from <strong>${esc(w.loan_from)}</strong></div>` : ''}${w.ref_to ? `<div class="small muted">→ same as <strong>${esc(w.ref_gloss)}</strong> (#${w.ref_to})</div>` : ''}${(w.problems || []).map(p => `<div class="small gap">⚠ ${esc(p)}</div>`).join('')}</td><td>${esc(w.pos)}</td><td>${esc(w.build)}</td><td>${w.year}</td>
-    <td class="form">${esc(w.form)}${w.spelling ? `<div class="small muted" title="The spelling lags behind: this is how the word sounded at the latest spelling reform (or when it was coined)">spelt <span class="form">${esc(w.spelling)}</span></div>` : ''}</td><td>${d ? lines(d.latest) : '<span class="muted">—</span>'}${more ? ` <span class="badge">+${more}</span>` : ''}</td>
+  return `<tr class="${w.inherited ? 'inherited' : ''}${w.lost_year != null ? ' lostword' : ''}"><td class="muted small">${arrow}${w.id}</td><td><a data-act="openWord" data-id="${w.id}" style="cursor:pointer"><strong>${esc(w.gloss)}</strong></a>${inh}${lost}${tagChips}${w.meaning_changed ? `<div class="small muted">means: ${esc(w.meaning)}</div>` : ''}${w.loan_from ? `<div class="small muted">borrowed from <strong>${esc(w.loan_from)}</strong></div>` : ''}${w.ref_to ? `<div class="small muted">→ same as <strong>${esc(w.ref_gloss)}</strong> (#${w.ref_to})</div>` : ''}${(w.problems || []).map(p => `<div class="small gap">⚠ ${esc(p)}</div>`).join('')}</td><td>${esc(w.pos)}</td><td>${esc(w.build)}</td><td>${w.year}</td>
+    <td class="form">${esc(w.form)}${w.spelling ? `<div class="small muted" title="The spelling lags behind: this is how the word sounded at the latest spelling reform (or when it was coined)">spelt <span class="form">${esc(w.spelling)}</span></div>` : ''}</td><td>${esc(w.romanization || '')}</td><td>${d ? lines(d.latest) : '<span class="muted">—</span>'}${more ? ` <span class="badge">+${more}</span>` : ''}</td>
     <td>${w.length}</td><td>${esc(w.pronunciation)}${sayBtn((w.latest || {})[S.lang.name] || w.form, S.lang.id)}</td><td>${esc((w.exists_in || []).join(', '))}</td>
     <td>${lines(w.latest)}${w.has_overrides ? ' <span class="badge">locked</span>' : ''}</td>
     <td>${act}</td></tr>${open ? subForms(w).map(f => formRow(w, f)).join('') : ''}`;
@@ -130,7 +154,7 @@ function drawDict() {
   if (pb) { pb.textContent = (S.onlyProblems ? 'Show all words' : 'Show only words with problems') + ' (' + nProb + ')'; pb.className = S.onlyProblems ? 'primary' : ''; }
   const list = filteredWords(), size = S.pageSize, pages = Math.max(1, Math.ceil(list.length / size));
   S.page = Math.min(S.page, pages - 1);
-  body.innerHTML = list.slice(S.page * size, (S.page + 1) * size).map(wordRow).join('') || '<tr><td colspan="12" class="muted">No words.</td></tr>';
+  body.innerHTML = list.slice(S.page * size, (S.page + 1) * size).map(wordRow).join('') || '<tr><td colspan="13" class="muted">No words.</td></tr>';
   const html = `<span class="muted small">${list.length ? S.page * size + 1 : 0}–${Math.min(list.length, (S.page + 1) * size)} of ${list.length}</span>
     <button data-act="pagePrev" ${S.page === 0 ? 'disabled' : ''}>‹ Previous</button> <span class="small">page ${S.page + 1} / ${pages}</span>
     <button data-act="pageNext" ${S.page >= pages - 1 ? 'disabled' : ''}>Next ›</button>`;
@@ -154,18 +178,26 @@ function typeSection(r, w) {
   return `<div class="small" id="w_type"><h3>Type</h3><p><span class="badge">${esc(w.pos)}</span></p>${why.map(x => '<p class="small">' + x + '</p>').join('')}</div>`;
 }
 
+// the word's own fields, edited in the word window: just above its forms, so a change is checked where it is made
+function wordEditRow(w, r) {
+  const plainForm = !r.ref && !r.loan_from;   // a cross-reference or a borrowed word has no form of its own to type
+  const f = (id, v, ph, size, cls) => `<input id="we_${id}" value="${esc(v ?? '')}" placeholder="${ph}" size="${size}" ${cls ? `class="${cls}"` : ''} data-weid="${id}">`;
+  return `<div class="row wordedit" id="w_editrow" title="Change the word here; the forms below and the evolution tree follow">${f('gloss', w.gloss, 'gloss', 14)}${f('pos', w.pos, 'type', 8)}${f('build', w.build, 'build', 8)}
+    ${plainForm ? f('form', w.form, 'form', 14, 'form') : ''}<input id="we_year" type="number" value="${w.year ?? ''}" placeholder="year" size="6" data-weid="year">${f('romanization', w.romanization, 'romanization', 14)}${f('notes', w.notes, 'notes', 20)}${f('tags', w.tags, 'tags', 14)}
+    <button class="primary" data-act="saveWordHere" data-id="${w.id}">Save word</button></div>`;
+}
 async function showWord() {
   const r = await api('GET', '/rune/api/words/' + S.openId + '/history');
   r.forms = r.forms || [];
   r.overrides = r.overrides || [];
   const w = r.word;
-  S.openLang = w.language_id; S.openWordYear = w.year;
+  S.openLang = w.language_id; S.openWordYear = w.year; S.openWordData = w;
   const ownLang = (S.worlds || []).flatMap(x => x.languages || []).find(l => l.id === w.language_id);
   const ce = w.language_id === (S.lang && S.lang.id) ? canSuggest() : !!(ownLang && (ownLang.level >= 2 || (S.me && ownLang.can_suggest)));
   const langs = [...new Map(r.history.map(x => [x.lang_id, x.lang])).entries()];
   let h = `<button class="modalx" data-act="closeModal">✕</button><h2>${esc(w.gloss)} <span class="badge">#${w.id}</span> <span class="badge">${esc(w.pos)}</span> <span class="badge">${esc(w.build)}</span></h2>
     <p class="muted small">${S.lang && w.language_id !== S.lang.id ? 'Coined in another language; ' + esc(S.lang.name) + "'s own version is shown in the branch table below. " : ''}Coined ${w.year}${r.loan_from ? ' · borrowed from <strong>' + esc(r.loan_from) + '</strong>' : ''}${w.notes ? ' · ' + esc(w.notes) : ''}</p>
-    <h3>Forms</h3><table><tr><th>Type</th><th>Entered</th><th>Latest per branch</th><th></th></tr>
+    <h3>Forms</h3>${ce ? wordEditRow(w, r) : ''}<table><tr><th>Type</th><th>Entered</th><th>Latest per branch</th><th></th></tr>
     <tr><td>word</td><td class="form">${r.ref ? `reference to <strong>${esc(r.ref.gloss)}</strong> <span class="muted small">(#${r.ref.id}, ${w.year})</span>` : ''}${r.ref ? '' : ce ? `<a data-act="editWordForm" data-id="${w.id}" data-form="${esc(w.form)}" style="cursor:pointer" title="Click to edit">${esc(w.form)}</a>` : esc(w.form)}${r.ref ? '' : ` <span class="muted small">(${w.year})</span>`}</td><td>${lines(lastPerLang(r.history))}</td>
     <td>${ce ? (r.ref ? `<button data-act="popupEdit" data-id="${w.id}">Edit</button>` : `<button data-act="editWordForm" data-id="${w.id}" data-form="${esc(w.form)}">Edit</button>`) : ''}</td></tr>`;
   if (r.spelling && r.spelling.length > 1) h += `<tr><td>spelling</td><td colspan="3" class="small">${r.spelling.map(x => `<span class="form">${esc(x.form)}</span> <span class="muted">(from ${x.year})</span>`).join(' → ')}</td></tr>`;
@@ -260,6 +292,9 @@ async function fillLoanWords() {
 }
 function syncRefBox() {
   const on = $('#w_isref') && $('#w_isref').checked;
+  // the list of words to refer to is only built when it is needed: it has an entry for every word of the language
+  const dl = $('#w_refs');
+  if (on && dl && !dl.childElementCount) dl.innerHTML = S.words.filter(x => !x.ref_to).map(x => `<option value="${esc(x.gloss)} #${x.id}">${esc(x.form)}</option>`).join('');
   if ($('#w_ref')) $('#w_ref').hidden = !on;
   if ($('#w_form')) $('#w_form').hidden = !!on;
   if (on && $('#w_isloan') && $('#w_isloan').checked) { $('#w_isloan').checked = false; syncLoanBox(); $('#w_form').hidden = true; }
