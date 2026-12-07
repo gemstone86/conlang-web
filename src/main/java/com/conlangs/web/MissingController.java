@@ -14,10 +14,12 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/rune/api")
 public class MissingController {
+    private final Db db;
     private final Auth auth;
     private final MissingService missing;
 
-    public MissingController(Auth auth, MissingService missing) {
+    public MissingController(Auth auth, MissingService missing, Db db) {
+        this.db = db;
         this.auth = auth;
         this.missing = missing;
     }
@@ -28,8 +30,10 @@ public class MissingController {
     }
 
     @GetMapping("/languages/{id}/missing")
-    public Map<String, Object> list(@PathVariable long id, HttpSession s) {
-        return missing.list(auth.viewerUid(s), id);
+    public org.springframework.http.ResponseEntity<Map<String, Object>> list(@PathVariable long id, HttpSession s, org.springframework.web.context.request.WebRequest req) {
+        String tag = "\"m-" + db.version() + "-" + auth.viewerUid(s) + "-" + id + "\"";
+        if (req.checkNotModified(tag)) return null;
+        return org.springframework.http.ResponseEntity.ok().eTag(tag).header("Cache-Control", "private, no-cache").body(missing.list(auth.viewerUid(s), id));
     }
 
     @PostMapping("/languages/{id}/missing")

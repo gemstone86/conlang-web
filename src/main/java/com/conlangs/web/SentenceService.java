@@ -23,10 +23,18 @@ public class SentenceService {
         this.db = db;
         this.access = access;
         this.evolvers = evolvers;
+        this.listed = new VersionCache<>(db, 12);
     }
 
+    private final VersionCache<List<Map<String, Object>>> listed;
+
+    /** The saved sentences with their built form; worked out once until the data changes, so callers must only read the result. */
     public List<Map<String, Object>> list(long uid, long langId) {
         access.need(uid, langId, Access.VIEWER);
+        return listed.get(uid + ":" + langId, () -> computeList(langId));
+    }
+
+    private List<Map<String, Object>> computeList(long langId) {
         List<Map<String, Object>> out = new ArrayList<>();
         Ctx ctx = null;
         for (Map<String, Object> s : db.rows("select * from sentences where language_id=? order by coalesce(group_no, 2147483647), coalesce(sub_no, 0), id", langId)) {

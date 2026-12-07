@@ -1,5 +1,8 @@
 # Changes
 
+## v1.108.0 (combined app)
+- **Root and Rune is faster on big languages.** The Missing words and Sentences tabs were worked out again on every visit (about 0.5 to 1 s each on a 3000-word language); they are now kept until something in the data changes, like the dictionary already was. The dictionary, missing words and sentences are also sent with an ETag, so when nothing has changed the browser gets a short "not modified" answer instead of downloading and parsing megabytes of JSON on every tab switch. The dictionary tab no longer builds a hidden pick list with an entry for every word; it is filled when "reference to another word" is ticked.
+
 ## v1.107.0 (combined app)
 - **Claude can write to Root and Rune, like a Wikipedia bot password.** When an admin makes a connector address, "may edit" and "may delete" can be ticked. Without them the address stays read-only, as before. With them Claude gets `rune_edit` (add, change or, with the delete grant, delete a word, sound change, form, grammar row, sound and so on), `rune_save_sentence` and `rune_undo`, plus `rune_delete_sentence` for delete. Writes run as the address's account with that account's own rights (an editor's change may wait for approval), appear in the edit log, and show in the app log with the address's label. Read-only addresses neither list nor run write tools. The weather generator stays read-only. The address table shows each one's grants.
 

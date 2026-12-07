@@ -493,9 +493,24 @@ public class ApiController {
 
     // ---------------- dictionary, rules, edits ----------------
 
-    @GetMapping("/languages/{id}/words")
-    public List<Map<String, Object>> words(@PathVariable long id, HttpSession s) {
+    public List<Map<String, Object>> words(long id, HttpSession s) {
         return dict.words(auth.viewerUid(s), id);
+    }
+
+    @GetMapping("/languages/{id}/words")
+    public ResponseEntity<List<Map<String, Object>>> wordsHttp(@PathVariable long id, HttpSession s, org.springframework.web.context.request.WebRequest req) {
+        return etagged(req, "w", id, s, () -> dict.words(auth.viewerUid(s), id));
+    }
+
+    /**
+     * Big read-only answers carry an ETag made of the data version and the viewer, so a browser that already has the
+     * answer gets a 304 with no body while nothing has changed. The access check runs first (the work does it).
+     */
+    private <T> ResponseEntity<T> etagged(org.springframework.web.context.request.WebRequest req, String what, long id, HttpSession s, java.util.function.Supplier<T> work) {
+        String tag = "\"" + what + "-" + db.version() + "-" + auth.viewerUid(s) + "-" + id + "\"";
+        if (req.checkNotModified(tag)) return null;   // rights changes are writes too, so they change the version
+        T body = work.get();
+        return ResponseEntity.ok().eTag(tag).header("Cache-Control", "private, no-cache").body(body);
     }
 
     @GetMapping("/words/{id}/history")
@@ -746,9 +761,13 @@ public class ApiController {
 
     // ---------------- sentences ----------------
 
-    @GetMapping("/languages/{id}/sentences")
-    public List<Map<String, Object>> sentenceList(@PathVariable long id, HttpSession s) {
+    public List<Map<String, Object>> sentenceList(long id, HttpSession s) {
         return sentences.list(auth.viewerUid(s), id);
+    }
+
+    @GetMapping("/languages/{id}/sentences")
+    public ResponseEntity<List<Map<String, Object>>> sentenceListHttp(@PathVariable long id, HttpSession s, org.springframework.web.context.request.WebRequest req) {
+        return etagged(req, "s", id, s, () -> sentences.list(auth.viewerUid(s), id));
     }
 
     @PostMapping("/languages/{id}/sentences/build")
