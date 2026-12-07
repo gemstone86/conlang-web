@@ -867,7 +867,7 @@ document.addEventListener('mouseover', e => {
   const tip = document.createElement('div');
   tip.id = 'slotTip';
   tip.innerHTML = fits.length
-    ? `<b>Cards you can put here</b>${fits.map(c => `<div class="stip-card"><b>${esc(c.name)}</b><div class="small muted">${esc(c.text || '')}</div></div>`).join('')}`
+    ? `<b>Cards you can put here</b><div class="stip-cards">${fits.map(c => cardHtml(c)).join('')}</div>`
     : '<b>Nothing fits here yet</b><div class="small muted">You hold no technology or bonus that fits this slot.</div>';
   document.body.appendChild(tip);
   const r = sl.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;

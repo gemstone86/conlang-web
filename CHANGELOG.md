@@ -1,5 +1,8 @@
 # Changes
 
+## v1.128.0 (combined app)
+- **Dawn of Mankind: the popup on an empty bonus slot shows the actual cards** that fit it (the same cards as in your hand, with picture, type and text), not just their names.
+
 ## v1.127.0 (combined app)
 - **Dawn of Mankind: an event with a face-down card under it is the same size as the other queue cards.** The card back keeps its look but only peeks out behind it, instead of making the event wider and taller.
 
