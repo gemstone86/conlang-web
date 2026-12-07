@@ -727,11 +727,17 @@ $('bonusPanel').onclick = e => {
   send({ type: 'removeBonus', card: b.dataset.removebonus });
 };
 let growCb = null;
+// What one more worker in a building makes each round (technologies and wonders included), e.g. "+2 food +1 production".
+function eachText(b) {
+  const parts = Object.entries(b.each || {}).filter(([, n]) => n).map(([r, n]) => `${n > 0 ? '+' : ''}${n} ${r}`);
+  return `<span class="small al-num">${parts.length ? parts.join(' ') : 'makes nothing'} per worker</span>`;
+}
+
 function openGrowChoice(free, cb) {
   growCb = cb || (id => send({ type: 'grow', building: id }));
   const box = $('growBox');
   box.innerHTML = `<h2>Where does the new person work?</h2><div class="column">${free.map(b =>
-    `<button data-gb="${b.id}">${esc(b.name)} <span class="muted small">(${b.workers}/${b.slots} workers)</span></button>`).join('')}</div>
+    `<button data-gb="${b.id}">${esc(b.name)} <span class="muted small">(${b.workers}/${b.slots} workers)</span> ${eachText(b)}</button>`).join('')}</div>
     <div class="row"><button data-gcancel>Cancel</button></div>`;
   $('growModal').hidden = false;
 }
@@ -773,7 +779,7 @@ function renderCiv() {
       ${(units.population?.slots || 0) ? `<div class="upgrades">${unitSlot('population', units.population)}</div>` : '<span class="small muted">no bonus slot</span>'}</div>
     <div class="bld"><span class="bname">Warriors</span><span class="small muted">${p.army} troops${p.strength !== p.army ? ` (strength ${p.strength})` : ''}</span>
       ${(units.warriors?.slots || 0) ? `<div class="upgrades">${unitSlot('warriors', units.warriors)}</div>` : '<span class="small muted">no bonus slot</span>'}</div>`;
-  const moveOpts = [['idle', `Idle (${p.idle})`], ...p.buildings.map(b => [b.id, `${b.name} #${b.id} (${b.workers}/${b.slots})`])]
+  const moveOpts = [['idle', `Idle (${p.idle})`], ...p.buildings.map(b => [b.id, `${b.name} #${b.id} (${b.workers}/${b.slots})${Object.entries(b.each || {}).filter(([, n]) => n).length ? ' · ' + Object.entries(b.each).filter(([, n]) => n).map(([r, n]) => `${n > 0 ? '+' : ''}${n} ${r}`).join(' ') + ' each' : ''}`])]
     .map(([v, t]) => `<option value="${v}">${esc(t)}</option>`).join('');
   const build = (s.buildable || []).filter(b => !b.owned).map(b => {
     const full = b.capacity != null && b.slots >= b.capacity;

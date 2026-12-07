@@ -1,5 +1,8 @@
 # Changes
 
+## v1.116.0 (combined app)
+- **Dawn of Mankind: you see what a worker makes when you choose where a person goes.** The "where does the new person work?" choice and the move-a-worker lists show each building's output per worker (such as "+2 food" or "+1 food +1 production"), including bonuses from technologies and wonders.
+
 ## v1.115.0 (combined app)
 - **Dawn of Mankind: The First Mine and The First Farms let you build what they give.** With The First Mine you may build one Mine, and with The First Farms one Farm, before Metalworking or Agriculture unlock them for everyone. Only one, at level 1: expanding it, or building more, still needs the technology. It is for the owner of the minor wonder only, and the First Mine card can then be put in that Mine's upgrade slot.
 
