@@ -300,3 +300,6 @@ details summary { cursor: pointer; color: var(--bone-dim); font-size: .88rem; }
 #slotTip { position: fixed; z-index: 70; max-width: 18rem; background: #20180f; border: 1px solid #e0b03c; border-radius: 6px; padding: .45rem .6rem; box-shadow: 0 4px 14px rgba(0,0,0,.6); pointer-events: none; font-size: .8rem; }
 #slotTip .stip-card { margin-top: .35rem; padding-top: .3rem; border-top: 1px solid var(--line); }
 .uslot.pointed-red { box-shadow: 0 0 14px 4px rgba(255,90,74,.85); }
+
+.eraHead { margin: 1.4rem 0 .2rem; padding-top: .6rem; border-top: 2px solid var(--line); }
+.arttools { display: flex; flex-wrap: wrap; gap: .25rem; align-items: center; margin-top: .4rem; }

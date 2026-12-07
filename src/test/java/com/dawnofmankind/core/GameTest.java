@@ -243,7 +243,7 @@ class GameTest {
 
     @Test
     void starvingPlayersChooseWhoGoes() {
-        Game g = game(2, 40);
+        Game g = game(2, 41);
         Player p = g.players.get(0);
         // people idle and in a mine, 2 food for 3 Population and a round about to start: one person must starve
         p.res.put(Res.FOOD, 2);
@@ -355,7 +355,7 @@ class GameTest {
 
     @Test
     void seaPeoplesRaidEveryoneThenInvade() {
-        Game g = game(2, 22);
+        Game g = game(2, 23);
         AiPlayer bot = new AiPlayer(1);
         // put the crisis on top of the event deck and make sure one event is drawn this round
         g.currentEvents.add(0, card(g, "sea_peoples"));
@@ -1174,7 +1174,7 @@ class GameTest {
 
     @Test
     void raidsAndInvasionsDrawFromTheEnemyDeckAndPutTheCardsBack() {
-        Game g = game(2, 22);
+        Game g = game(2, 30);
         assertEquals(10, g.enemyDeck.size(), "the deck starts with 6 ones and 4 twos");
         assertEquals(14, g.enemyDeck.stream().mapToInt(Integer::intValue).sum());
         g.currentEvents.add(0, card(g, "sea_peoples"));
@@ -1690,6 +1690,72 @@ class GameTest {
         Map<String, Object> me = (Map<String, Object>) ((java.util.List<?>) View.of(g, 0).get("players")).get(0);
         assertEquals(g.fighting(a, a.army + 1) - g.fighting(a, a.army), me.get("troopGain"));
         assertTrue((Integer) me.get("troopGain") >= 1);
+    }
+
+    @Test
+    void aPreemptiveStrikeKillsTwoMassingEnemiesPerTroopSent() {
+        Game g = game(1, 82);
+        Player p = g.players.get(0);
+        p.army = 5;
+        g.threat = 5;
+        Game.CardInst c = card(g, "preemptive_strike");
+        p.hand.add(c);
+        g.act(0, Map.of("type", "play", "card", c.id, "troops", 2));
+        assertEquals(1, g.threat, "2 troops kill 4 of the 5");
+        assertEquals(3, p.army, "the troops sent are lost");
+        Game.CardInst d = card(g, "preemptive_strike");
+        p.hand.add(d);
+        g.act(0, Map.of("type", "play", "card", d.id, "troops", 3));
+        assertEquals(0, g.threat);
+        assertEquals(2, p.army, "only 1 troop was needed to kill the last enemy");
+    }
+
+    @Test
+    void aPreemptiveStrikeNeedsEnemiesAndTroops() {
+        Game g = game(1, 83);
+        Player p = g.players.get(0);
+        p.army = 2;
+        g.threat = 0;
+        Game.CardInst c = card(g, "preemptive_strike");
+        p.hand.add(c);
+        assertThrows(GameException.class, () -> g.act(0, Map.of("type", "play", "card", c.id, "troops", 1)));
+        g.threat = 4;
+        assertThrows(GameException.class, () -> g.act(0, Map.of("type", "play", "card", c.id, "troops", 9)));
+        assertThrows(GameException.class, () -> g.act(0, Map.of("type", "play", "card", c.id, "troops", 0)));
+    }
+
+    @Test
+    void aFalseFlagBringsAnInvasionWhenTheEventsBegin() {
+        Game g = game(1, 84);
+        Player p = g.players.get(0);
+        p.leader = null;
+        Game.CardInst c = card(g, "false_flag");
+        p.hand.add(c);
+        g.act(0, Map.of("type", "play", "card", c.id));
+        g.act(0, Map.of("type", "endTurn"));
+        assertTrue(g.log.stream().anyMatch(l -> l.contains("Event: False Flag Invasion")), String.join("\n", g.log));
+    }
+
+    @Test
+    void everyEraListsOnePreemptiveStrikeAndOneFalseFlag() {
+        for (Content.EraDef e : C.eras) {
+            assertEquals(1, e.cards.get("preemptive_strike"));
+            assertEquals(1, e.cards.get("false_flag"));
+        }
+    }
+
+    @Test
+    void theCatalogueSaysWhichErasListEachCard() {
+        Map<String, Object> cat = View.catalogue(C);
+        boolean found = false;
+        for (Object o : (java.util.List<?>) cat.get("cards")) {
+            Map<?, ?> m = (Map<?, ?>) o;
+            if ("false_flag".equals(m.get("key"))) {
+                found = true;
+                assertEquals(C.eras.size(), ((Map<?, ?>) m.get("eraCopies")).size());
+            }
+        }
+        assertTrue(found);
     }
 
     @Test

@@ -1298,6 +1298,17 @@ public final class Game {
             if (land.opened) throw new GameException("The " + land.land.def.name + " is already open for settling.");
         }
         if (cores) core = ownTerritory(a);
+        Object strikeEffect = d.effects.stream().filter(e -> e.containsKey("preemptiveStrike")).map(e -> e.get("preemptiveStrike")).findFirst().orElse(null);
+        int strikeTroops = 0, strikeKills = 0;
+        if (strikeEffect != null) {
+            int per = Y.toInt(strikeEffect);
+            strikeTroops = Y.i(a, "troops", 0);
+            if (threat <= 0) throw new GameException("No enemies are massing: there is no one to strike.");
+            if (strikeTroops < 1) throw new GameException("Send at least 1 troop.");
+            if (strikeTroops > p.army - p.committed) throw new GameException("You have " + (p.army - p.committed) + " free troops.");
+            strikeTroops = Math.min(strikeTroops, (threat + per - 1) / per);      // no more than it takes to clear them all
+            strikeKills = Math.min(threat, strikeTroops * per);
+        }
         if (d.type == CardType.TECH && freeTechAvailable(p)) {
             p.freeTechUsed = true;
             log(p.leader.name + ": " + d.name + " is researched for free.");
@@ -1322,6 +1333,11 @@ public final class Game {
         } finally {
             popInto = null;
             popFor = null;
+        }
+        if (strikeTroops > 0) {
+            p.army -= strikeTroops;
+            threat -= strikeKills;
+            log(p.name + " sends " + strikeTroops + " troops against the massing enemies: " + strikeKills + " are killed (" + threat + " still massing). The troops are lost.");
         }
         if (land != null) {
             land.opened = true;

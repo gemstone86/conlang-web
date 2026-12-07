@@ -11,12 +11,23 @@ let ws = null, state = null, room = null, code = null, token = null, retry = 0, 
 
 // ------------------------------------------------------------------ start page
 
+let isAdmin = false, artPos = {};
+const DEFAULT_POS = '50% 50%';
+function applyArtPositions() {
+  let st = document.getElementById('artStyle');
+  if (!st) { st = document.createElement('style'); st.id = 'artStyle'; document.head.appendChild(st); }
+  st.textContent = Object.entries(artPos).map(([id, pos]) => `[style*="cards/${id}.jpg"]::before{background-position:${pos} !important}`).join('\n');
+}
+async function loadArtPositions() {
+  try { artPos = await (await fetch(API + '/art')).json(); applyArtPositions(); } catch (e) { /* the pictures stay centred */ }
+}
 async function boot() {
+  loadArtPositions();
   const params = new URLSearchParams(location.search);
   code = (params.get('room') || '').toUpperCase() || null;
   try {
     const me = await (await fetch(API + '/me')).json();
-    if (me.admin) { $('adminLogs').hidden = false; $('adminLangRow').hidden = false; }
+    if (me.admin) { isAdmin = true; $('adminLogs').hidden = false; $('adminLangRow').hidden = false; }
     if (me.name) {
       $('name').value = me.name;
       $('name').disabled = true;
@@ -780,7 +791,7 @@ function renderCiv() {
   const units = p.units || {};
   const peopleRows = `<div class="bld"><span class="bname">Idle population</span><span class="small muted">${p.idle} idle</span>
       ${(units.population?.slots || 0) ? `<div class="upgrades">${unitSlot('population', units.population)}</div>` : '<span class="small muted">no bonus slot</span>'}</div>
-    <div class="bld"><span class="bname">Warriors</span><span class="small muted">${p.army} troops${p.strength !== p.army ? ` (strength ${p.strength})` : ''}</span>
+    <div class="bld"><span class="bname">Warriors</span><span class="small muted">${p.army} troops${p.strength !== p.army ? ` (strength ${p.strength})` : ''}</span><span class="small" title="Food the troops cost every round">upkeep ${p.troopUpkeep ? '−' + p.troopUpkeep + ' food' : 'none'}</span>
       ${(units.warriors?.slots || 0) ? `<div class="upgrades">${unitSlot('warriors', units.warriors)}</div>` : '<span class="small muted">no bonus slot</span>'}</div>`;
   const moveOpts = [['idle', `Idle (${p.idle})`], ...p.buildings.map(b => [b.id, `${b.name} #${b.id} (${b.workers}/${b.slots})${Object.entries(b.each || {}).filter(([, n]) => n).length ? ' · ' + Object.entries(b.each).filter(([, n]) => n).map(([r, n]) => `${n > 0 ? '+' : ''}${n} ${r}`).join(' ') + ' each' : ''}`])]
     .map(([v, t]) => `<option value="${v}">${esc(t)}</option>`).join('');
@@ -807,7 +818,7 @@ function renderCiv() {
     <div class="row">${build}</div>
     <div class="row">
       <button ${act && affordable(s.rules.growthCost) ? '' : 'disabled'} data-grow>Grow +1 Population — ${resList(s.rules.growthCost)}</button>
-      <button ${(act || (p.freeRecruit && myTurn())) && affordable(s.rules.recruitCost) ? '' : 'disabled'} data-recruit title="${(p.freeRecruit ? 'Your leader trains the first troop each round without an action; it is used first. ' : '') + 'One more troop adds ' + (p.troopGain ?? 1) + ' military strength (now ' + p.strength + ' → ' + (p.strength + (p.troopGain ?? 1)) + ')'}">Train 1 troop${p.freeRecruit ? ' (free: no action)' : ''} — ${resList(s.rules.recruitCost)}</button>
+      <button ${(act || (p.freeRecruit && myTurn())) && affordable(s.rules.recruitCost) ? '' : 'disabled'} data-recruit title="${(p.freeRecruit ? 'Your leader trains the first troop each round without an action; it is used first. ' : '') + 'One more troop adds ' + (p.troopGain ?? 1) + ' military strength (now ' + p.strength + ' → ' + (p.strength + (p.troopGain ?? 1)) + '). Upkeep ' + (p.troopUpkeepGain ? '+' + p.troopUpkeepGain + ' food each round (now ' + p.troopUpkeep + ' → ' + (p.troopUpkeep + p.troopUpkeepGain) + ')' : 'does not rise (troops cost no upkeep, or this one is free)')}">Train 1 troop${p.freeRecruit ? ' (free: no action)' : ''} — ${resList(s.rules.recruitCost)}</button>
       ${state.phase === 'turns' && me().done
         ? '<button class="primary" data-resume title="You can keep playing your turn until the next round begins (until everyone is done)">Stop being done — keep playing</button>'
         : `<button class="primary" ${myTurn() ? '' : 'disabled'} data-end>Done for the round</button>`}
@@ -963,7 +974,8 @@ function renderHand() {
       : c.target === 'player' ? others.map(o => [o.seat, o.name]) : null;
     const tradeText = o => `every round pay ${resList(o.give)} → your teammate gets ${resList(o.get)} every round`;
     const tradeInputs = c.trade ? `<div class="row small"><select id="opt-${c.id}" data-keep="opt-${c.id}">${c.trade.map((o, k) => `<option value="${k}">${RES.filter(r => o.give[r]).map(r => o.give[r] + ' ' + r).join(', ')} → ${RES.filter(r => o.get[r]).map(r => '+' + o.get[r] + ' ' + r).join(', ')} for them</option>`).join('')}</select></div>` : '';
-    const pickTarget = opts ? `<select id="tgt-${c.id}" data-keep="tgt-${c.id}">${opts.map(([v, t]) => `<option value="${v}">${esc(t)}</option>`).join('')}</select>` : '';
+    const strikeInput = c.target === 'troops' ? `<label class="small">Troops to send <input type="number" id="trp-${c.id}" data-keep="trp-${c.id}" min="1" max="${Math.max(1, Math.min(p.army - p.committed, Math.ceil(s.threat / c.killsPerTroop) || 1))}" value="1" style="width:4rem"></label> <span class="small muted">(${s.threat} massing; each troop kills ${c.killsPerTroop})</span>` : '';
+    const pickTarget = strikeInput + (opts ? `<select id="tgt-${c.id}" data-keep="tgt-${c.id}">${opts.map(([v, t]) => `<option value="${v}">${esc(t)}</option>`).join('')}</select>` : '');
     return cardHtml(c, `${tradeInputs}<div class="actions">${pickTarget}${playable ? `<button ${act && (affordable(c.cost) || (c.type === 'tech' && me().freeTech)) && (!opts || opts.length) ? '' : 'disabled'} data-play="${c.id}" data-target="${c.target || ''}">Play (1 action)</button>` : '<span class="small muted">Play it when an event strikes.</span>'}
       <button class="tiny" data-discard="${c.id}">Discard</button>${give}</div>`);
   }).join('');
@@ -988,6 +1000,7 @@ $('handPanel').onclick = e => {
     const msg = { type: 'play', card: +t.dataset.play };
     const sel = $('tgt-' + t.dataset.play);
     if (t.dataset.target === 'territory') msg.territory = +sel.value;
+    if (t.dataset.target === 'troops') msg.troops = Math.max(1, +($('trp-' + t.dataset.play)?.value || 1));
     if (t.dataset.target === 'player') {
       msg.to = +sel.value;
       msg.option = +($('opt-' + t.dataset.play)?.value || 0);
@@ -1186,12 +1199,18 @@ async function openAllCards() {
     if (!catalogue) catalogue = await (await fetch(API + '/cards')).json();
   } catch (e) { box.innerHTML = '<p class="bad">Could not load the cards.</p>'; return; }
   const cost = c => c ? Object.entries(c).filter(([, v]) => v).map(([k, v]) => v + ' ' + k).join(', ') : '';
-  const item = (name, meta, text, art) => `<div${art ? ` class="hasart" style="--art:url('${art}')"` : ''}><div class="nm">${esc(name)}</div><div class="meta">${esc(meta)}</div><div>${esc(text || '')}</div></div>`;
-  const group = (title, kinds) => {
-    const list = catalogue.cards.filter(c => kinds.includes(c.type));
-    const total = list.reduce((a, c) => a + (c.copies || 0), 0);
+  const artId = art => art ? art.replace(/^cards\//, '').replace(/\.jpg$/, '') : null;
+  const artTools = (art, dflt) => isAdmin && art ? `<div class="arttools" data-artid="${artId(art)}" data-default="${dflt || DEFAULT_POS}"><span class="small muted">Picture:</span>
+      <button class="tiny" data-artmove="0,-10" title="Show more of the top">↑</button><button class="tiny" data-artmove="0,10" title="Show more of the bottom">↓</button>
+      <button class="tiny" data-artmove="-10,0" title="Show more of the left">←</button><button class="tiny" data-artmove="10,0" title="Show more of the right">→</button>
+      <button class="tiny" data-artmove="reset" title="Back to the default">Reset</button><span class="small muted artpos">${esc(artPos[artId(art)] || dflt || DEFAULT_POS)}</span></div>` : '';
+  const item = (name, meta, text, art, dflt) => `<div${art ? ` class="hasart" style="--art:url('${art}')"` : ''}><div class="nm">${esc(name)}</div><div class="meta">${esc(meta)}</div><div>${esc(text || '')}</div>${artTools(art, dflt)}</div>`;
+  const group = (title, kinds, era) => {
+    const list = catalogue.cards.filter(c => kinds.includes(c.type) && (era === undefined || (c.eraCopies || {})[era] > 0 || (era === '' && !Object.keys(c.eraCopies || {}).length)));
+    const copiesIn = c => era ? (c.eraCopies || {})[era] || 0 : c.copies || 0;
+    const total = list.reduce((a, c) => a + copiesIn(c), 0);
     return list.length ? `<h3>${title} (${list.length} different, ${total} copies in all)</h3><div class="catalog">${list.map(c =>
-      item(c.name, [c.type === 'leader' ? 'great person' : c.type.replace('_', ' '), c.era, cost(c.cost) && 'cost ' + cost(c.cost), c.minPlayers && c.minPlayers + '+ players only', c.copies > 0 && `${c.copies} ${c.copies === 1 ? "copy" : "copies"} in the card list`].filter(Boolean).join(' · '), c.text, c.art)).join('')}</div>` : '';
+      item(c.name, [c.type === 'leader' ? 'great person' : c.type.replace('_', ' '), c.era, cost(c.cost) && 'cost ' + cost(c.cost), c.minPlayers && c.minPlayers + '+ players only', copiesIn(c) > 0 && `${copiesIn(c)} ${copiesIn(c) === 1 ? "copy" : "copies"} in ${era ? 'this era\'s' : 'the'} card list`].filter(Boolean).join(' · '), c.text, c.art, c.type === 'leader' ? '50% 0%' : null)).join('')}</div>` : '';
   };
   const types = [...new Set(catalogue.cards.map(c => c.type))].filter(t => t !== 'great_wonder');
   const names = { leader: 'Great people', era_trigger: 'End-of-era cards', hostility: 'Hostility cards', tech: 'Techs', action: 'Actions', response: 'Responses', minor_wonder: 'Minor wonders', great_wonder: 'Great wonders', city_state: 'City states', event: 'Events' };
@@ -1207,12 +1226,38 @@ async function openAllCards() {
   const countTable = `<h3>Number of cards</h3><table class="counts"><tr><th>Kind</th><th>Different cards</th>${eraNames.map(n => `<th>${esc(n)} list</th>`).join('')}<th>In each deck (X = players)</th></tr>
     ${countRows}<tr class="total"><td>Total</td><td>${totals.different}</td>${totals.eras.map(n => `<td>${n}</td>`).join('')}<td>${per({ base: catalogue.counts.reduce((a, c) => a + (c.deck ? c.deck.base : 0), 0), perPlayer: catalogue.counts.reduce((a, c) => a + (c.deck ? c.deck.perPlayer : 0), 0) })}</td></tr></table>
     <p class="muted small">"List" is how many cards each era's list holds (copies counted); every deck draws its set number of each kind from that list. Lands (${catalogue.lands.length}) are a separate deck.</p>`;
-  box.innerHTML = `<div class="row"><h2 style="margin:0">All cards</h2><button data-close style="margin-left:auto">Close</button></div>
+  const eraKeys = [...eraNames, ...(catalogue.cards.some(c => c.type !== 'great_wonder' && !Object.keys(c.eraCopies || {}).length) ? [''] : [])];
+  const eraSections = eraKeys.map(era => `<h2 class="eraHead">${esc(era || 'Cards outside the eras')}</h2>${types.map(t => group(nice(t), [t], era)).join('')}`).join('');
+  box.innerHTML = `<div class="row"><h2 style="margin:0">All cards</h2>${isAdmin ? '<button data-exportart title="Admin: download where every card picture sits, to send for review">Export settings</button>' : ''}<button data-close style="margin-left:auto">Close</button></div>
     ${countTable}
-    ${types.map(t => group(t === 'leader' ? 'Great people' : t.charAt(0).toUpperCase() + t.slice(1).replace('_', ' ') + ' cards', [t])).join('')}
+    ${eraSections}
     <h3>Lands (${catalogue.lands.length})</h3><div class="catalog">${catalogue.lands.map(l => item(l.name, l.special ? 'special land' : 'land', l.text)).join('')}</div>
     <h3>Great wonders (${catalogue.wonders.length})</h3><div class="catalog">${catalogue.wonders.map(w => item(w.name, [w.era, "1 copy"].filter(Boolean).join(' · '), w.text, w.art)).join('')}</div>`;
 }
+$('cardsBox').addEventListener('click', async e => {
+  const exp = e.target.closest('[data-exportart]');
+  if (exp) {
+    const blob = new Blob([JSON.stringify(artPos, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'art-positions.json'; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    return;
+  }
+  const b = e.target.closest('[data-artmove]');
+  if (!b || !isAdmin) return;
+  const box = b.closest('.arttools'), id = box.dataset.artid;
+  let pos;
+  if (b.dataset.artmove !== 'reset') {
+    const [x, y] = (artPos[id] || box.dataset.default).split(' ').map(v => parseFloat(v));
+    const [dx, dy] = b.dataset.artmove.split(',').map(Number);
+    pos = Math.min(100, Math.max(0, x + dx)) + '% ' + Math.min(100, Math.max(0, y + dy)) + '%';
+  } else pos = '';
+  try {
+    const r = await fetch(`${API}/art/${id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ position: pos }) });
+    if (!r.ok) return toast((await r.json().catch(() => ({}))).error || 'Could not save.');
+    artPos = await r.json(); applyArtPositions();
+    box.querySelector('.artpos').textContent = artPos[id] || box.dataset.default;
+  } catch (err) { toast('Could not save.'); }
+});
 $('allCards').onclick = async () => { await openAllCards(); applyKeywords(); };
 $('gameLog').onclick = async () => {
   try {

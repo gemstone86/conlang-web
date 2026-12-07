@@ -1,5 +1,12 @@
 # Changes
 
+## v1.126.0 (combined app)
+- **Dawn of Mankind: new action card "Preemptive Strike"** (1 in each era). Choose how many troops to send: each one kills 2 of the enemies massing, and the troops sent are lost. It can't send more than it takes to clear them all.
+- **New action card "False Flag"** (1 in each era). Provokes an invasion yourself: it strikes first when this round's events begin, with the massed enemies added.
+- **All cards is divided by era** (Prehistoric, Ancient, Classical), showing how many copies each era's list holds.
+- **Admins can adjust card pictures.** In All cards, every card with a picture has arrow buttons (and Reset) that move the picture inside its frame, saved on the server for everyone. An **Export settings** button downloads the positions as `art-positions.json`; a file of that name placed in `src/main/resources/dawn/` is used as the starting positions.
+- **Troops show their upkeep.** The Warriors row shows the food upkeep to the right of the troop count, and hovering "Train 1 troop" shows how much upkeep one more adds.
+
 ## v1.125.0 (combined app)
 - **Dawn of Mankind: the Expand button is always next to a building you own.** When it can't be used (no room on your land, made obsolete, or needing a technology to unlock it) it stays there greyed out with the reason on hover.
 - **Hover "Train 1 troop" to see the military strength it gives** (your strength now and after, with Bronze Working, leaders and similar bonuses counted).

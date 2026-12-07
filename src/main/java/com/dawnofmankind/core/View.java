@@ -189,6 +189,8 @@ public final class View {
             pm.put("raidDefense", m.raidDefense);
             pm.put("strength", g.fighting(p, p.army));
             pm.put("troopGain", g.fighting(p, p.army + 1) - g.fighting(p, p.army));      // what one more troop adds
+            pm.put("troopUpkeep", g.troopUpkeep(p));                                          // food the troops cost each round
+            pm.put("troopUpkeepGain", (int) Math.ceil((p.army + 1) * m.troopUpkeep - 1e-9) - g.troopUpkeep(p));   // what one more troop adds
             pm.put("handSize", p.hand.size());
             pm.put("handLimit", g.handLimit(p));
             pm.put("giveCards", m.giveCards);
@@ -479,8 +481,14 @@ public final class View {
             Map<String, Object> m = def(d);
             m.put("era", d.era);
             int copies = 0;
-            for (Content.EraDef e : content.eras) copies += e.cards.getOrDefault(d.id, 0);
+            Map<String, Object> perEra = new LinkedHashMap<>();       // copies in each era's list
+            for (Content.EraDef e : content.eras) {
+                int n = e.cards.getOrDefault(d.id, 0);
+                copies += n;
+                if (n > 0) perEra.put(e.name, n);
+            }
             m.put("copies", copies);
+            m.put("eraCopies", perEra);
             if (d.minPlayers > 1) m.put("minPlayers", d.minPlayers);
             cards.add(m);
         }
@@ -583,6 +591,7 @@ public final class View {
             if (e.get("population") instanceof Number n && n.intValue() > 0) m.put("population", true);
             if (e.containsKey("settle")) m.put("target", "land");
             if (e.containsKey("core")) m.put("target", "territory");
+            if (e.containsKey("preemptiveStrike")) { m.put("target", "troops"); m.put("killsPerTroop", Y.toInt(e.get("preemptiveStrike"))); }
             if (e.containsKey("trade")) {
                 m.put("target", "player");
                 List<Object> opts = new ArrayList<>();

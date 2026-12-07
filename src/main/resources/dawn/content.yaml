@@ -481,6 +481,8 @@ eras:
       send_scouts: 1
       settle_land: 4
       core_territory: 1
+      preemptive_strike: 1
+      false_flag: 1
       new_trading_route: 2
       # responses
       rally_the_hunters: 2
@@ -556,6 +558,8 @@ eras:
       send_scouts: 1
       settle_land: 3
       core_territory: 2
+      preemptive_strike: 1
+      false_flag: 1
       new_trading_route: 3
       city_walls: 2
       bronze_levy: 1
@@ -645,6 +649,8 @@ eras:
       send_scouts: 1
       settle_land: 3
       core_territory: 2
+      preemptive_strike: 1
+      false_flag: 1
       new_trading_route: 2
       # responses
       city_walls: 2
@@ -1049,6 +1055,17 @@ cards:
     cost: {production: 2, culture: 1}
     effects: [{core: true}]
     text: Make a territory of the realm a core territory. If an invasion would take it, it loses its core status instead.
+
+  preemptive_strike:
+    name: Preemptive Strike
+    type: action
+    effects: [{preemptiveStrike: 2}]
+    text: "Send troops against the enemies massing. Every troop sent removes 2 enemies massing; the troops sent are lost."
+  false_flag:
+    name: False Flag
+    type: action
+    effects: [{invasion: false_flag_invasion}]
+    text: "Provoke an invasion yourself: it strikes first when this round's events begin, with strength = players × territories + the massed enemies. Use it to make the massed enemies come, and be beaten, on your terms."
 
   # ------------------------------------------------------------------ responses (played when an event resolves)
   rally_the_hunters:
@@ -1533,6 +1550,16 @@ cards:
     draws: {base: 0, perEra: 2}
     perShortfall: [{lose: {food: 1, production: 1}}]
     text: "When this event happens, a raid strikes: draw 2 enemy cards for every era number. Each point short costs 1 food and 1 production."
+  false_flag_invasion:
+    name: False Flag Invasion
+    type: event
+    helper: true
+    category: invasion
+    kind: invasion
+    strength: {perPlayerPerTerritory: 1}
+    perShortfall: [{lose: {food: 1}}]
+    text: "An invasion provoked by a False Flag strikes with strength = players × territories + the massed enemies. If it breaks through, a territory is lost, and each point short costs every player 1 food."
+
   hannibal_invasion:
     name: Hannibal's Army
     type: event
