@@ -1,5 +1,8 @@
 # Changes
 
+## v1.130.0 (combined app)
+- **Dawn of Mankind: new wording on events with a face-down card:** "When you draw this card, you gain the face down card below it."
+
 ## v1.129.0 (combined app)
 - **Dawn of Mankind: art for Preemptive Strike, False Flag, Epic and Great Work.** They are portrait pictures, so each starts positioned to show the faces and the main action (adjustable with the admin arrows in All cards).
 
