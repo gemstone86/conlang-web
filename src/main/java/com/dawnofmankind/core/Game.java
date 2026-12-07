@@ -324,7 +324,8 @@ public final class Game {
     }
 
     public int queueSize() {
-        return players.size() + content.rules.queueExtra;
+        int n = players.size();
+        return n + content.rules.queueExtra + Math.max(0, n - 2);      // above 2 players, 1 more card for every extra player
     }
 
     private void startEra() {

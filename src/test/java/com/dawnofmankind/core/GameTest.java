@@ -32,7 +32,7 @@ class GameTest {
         assertEquals(2, p.buildings.size());
         assertEquals(4, g.players.get(0).actions);
         assertEquals(8, g.currentEvents.size(), "2 starting events per player");
-        assertEquals(8, g.queue.size(), "queue = players + 4");
+        assertEquals(10, g.queue.size(), "queue = players + 4, plus 1 per player above 2");
         for (Slot s : g.queue) assertEquals(s.card.def.isEvent(), s.under != null, "events have a face-down card under them");
         // production comes at the end of the round, so a round starts with what the tribe has left
         assertEquals(3, p.res.get(Res.FOOD));

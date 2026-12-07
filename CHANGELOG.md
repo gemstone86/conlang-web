@@ -1,5 +1,9 @@
 # Changes
 
+## v1.111.0 (combined app)
+- **Dawn of Mankind: bigger queue with more players.** Above 2 players, the card queue gets 1 more card for every player above 2 (3 players: 8 cards, 4 players: 10, 5 players: 12; 2 players stay at 6).
+- **An event with a face-down card under it is now plain to see**: the card sticks out like a stack with a card back behind it, and carries a framed note "A card lies face down under this event" (hover: take the event to get it, it is lost if the event leaves the queue untaken).
+
 ## v1.110.0 (combined app)
 - **Dawn of Mankind: every event card is worded the same way.** All 67 event cards (raids, invasions, losses, gains, era ends, crises, land finds) now start "When this event happens, ..." and use the same phrases: "a raid strikes", "an invasion strikes", "a crisis begins that lasts N rounds", "the era ends (good/bad/neutral)", "Stability drops by N". Great Work now reads: "When this event happens, choose one resource: 6 of it go into the great wonder nearest completion that needs it, and excess resources are lost. If no Great Wonder is being built, each player gets +1 production instead and the card goes back into the future events deck."
 

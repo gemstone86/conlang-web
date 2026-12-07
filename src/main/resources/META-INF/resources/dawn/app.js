@@ -333,12 +333,13 @@ function renderQueue() {
   const s = state, leaving = s.queueRemoved, n = s.queue.length;
   const items = s.queue.map((c, i) => {
     const isLeaving = i >= n - leaving;
-    const fd = c.faceDown ? '<div class="facedown">+ a face-down card underneath</div>' : '';
+    const fd = c.faceDown ? '<div class="facedown" title="A face-down card lies under this event. Take the event on to get it; if the event leaves the queue untaken, the card is lost.">🂠 A card lies face down under this event</div>' : '';
+    const under = c.faceDown ? ' has-under' : '';
     const label = c.type === 'event' ? 'Take on' : c.type === 'great_wonder' ? 'Start building' : 'Pick';
     if (c.taken) return `<div class="cardx gap" title="Taken; the queue closes up at the end of the round"><div class="muted small">taken</div></div>`;
     if (c.type === 'era_end') return cardHtml(c, `${isLeaving ? '<div class="leave-x" title="Leaves the queue at the end of the round">✕</div>' : ''}<div class="small muted">Can't be taken.</div>`, isLeaving ? 'leaving' : '');
     const btn = `<div class="actions"><button ${canAct() && !pickClosed() ? '' : 'disabled'} data-pick="${i}">${label} (1 action)</button></div>`;
-    return cardHtml(c, `${isLeaving ? '<div class="leave-x" title="Leaves the queue at the end of the round">✕</div>' : ''}${fd}${btn}`, isLeaving ? 'leaving' : '');
+    return cardHtml(c, `${isLeaving ? '<div class="leave-x" title="Leaves the queue at the end of the round">✕</div>' : ''}${fd}${btn}`, (isLeaving ? 'leaving' : '') + under);
   }).reverse().join('');
   $('queuePanel').innerHTML = `<div class="queue-head"><h2>Card queue</h2><span class="muted small">At the end of the round the ${leaving} leftmost card${leaving > 1 ? 's' : ''} (dashed) leave${leaving > 1 ? '' : 's'}; events that leave go to the future deck.</span></div>
     <div class="row small" id="pickBar"><label style="margin:0">Pick time (s, 0 = no limit) <input type="number" min="0" max="3600" step="10" id="pickSecs" value="${s.pickSeconds}" data-keep="pickSecs" style="width:4.5rem"></label><button class="tiny" data-picktime>Set</button></div>

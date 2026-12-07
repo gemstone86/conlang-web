@@ -83,7 +83,9 @@ label { display: block; font-size: .85rem; color: var(--bone-dim); margin: .6rem
 .queue-row .cardx { flex: 0 0 210px; display: flex; flex-direction: column; }
 .queue-row .cardx .actions { margin-top: auto; padding-top: .3rem; }
 .queue-ends { display: flex; justify-content: space-between; font-size: .8rem; color: var(--bone-dim); margin-top: .2rem; }
-.facedown { font-size: .75rem; color: var(--brass); }
+.facedown { font-size: .78rem; font-weight: 600; color: var(--brass); border: 1px dashed var(--brass); border-radius: 4px; padding: .15rem .35rem; margin: .25rem 0; text-align: center; }
+/* an event with a face-down card under it: a card back sticks out below and to the right, like a stack */
+.cardx.has-under { position: relative; margin-right: 12px; margin-bottom: 12px; box-shadow: 5px 5px 0 -1px #6b4f2a, 10px 10px 0 -2px #3a2c1a, 10px 10px 4px -1px rgba(0,0,0,.5); }
 .slotno { position: absolute; right: .5rem; top: .35rem; font-size: .75rem; color: var(--bone-dim); }
 .leaving { outline: 1px dashed var(--err); }
 
