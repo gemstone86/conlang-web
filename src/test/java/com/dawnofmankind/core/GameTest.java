@@ -1762,4 +1762,14 @@ class GameTest {
         g.act(0, Map.of("type", "recruit"));
         assertEquals(0, p.actions);
     }
+
+    @Test
+    void currencyGivesEveryPlayerOneInfluenceAndTheSharedPool() {
+        Game g = game(2, 85);
+        for (Player p : g.players) { p.leader = null; assertEquals(0, g.mods(p).income.getOrDefault(Res.INFLUENCE, 0)); }
+        g.players.get(0).techs.add(C.cards.get("currency"));
+        for (Player p : g.players) assertEquals(1, g.mods(p).income.getOrDefault(Res.INFLUENCE, 0), p.name + " gets +1 influence per turn, in no slot");
+        assertTrue(g.civMods().sharedPool);
+        assertFalse(g.slottable(C.cards.get("currency")), "it needs no bonus slot");
+    }
 }

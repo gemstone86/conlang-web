@@ -900,8 +900,9 @@ cards:
     name: Currency
     type: tech
     cost: {research: 5, influence: 1}
-    effects: [{sharedPool: {income: {influence: 1}}}, {income: {influence: 1}}]
-    text: "Always on: creates the shared pool (+1 influence per turn into it). Bonus slot (any building): +1 influence per turn for you."
+    effects: [{sharedPool: {}}]
+    global: [{income: {influence: 1}}]
+    text: "Always on: every player gets +1 influence per turn, and the shared pool is created, where players can put resources for the others to take."
   calendar:
     name: Calendar
     type: tech

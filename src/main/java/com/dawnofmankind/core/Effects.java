@@ -163,7 +163,8 @@ public final class Effects {
                 case "mitigate" -> mitigate.addAll(Y.strings(v));
                 case "sharedPool" -> {
                     sharedPool = true;
-                    Res.parse(Y.map(v).get("income")).forEach((r, n) -> poolIncome.merge(r, n, Integer::sum));
+                    Object income = Y.map(v).get("income");
+                    if (income != null) Res.parse(income).forEach((r, n) -> poolIncome.merge(r, n, Integer::sum));
                 }
                 default -> { /* immediate and response effects are not lasting */ }
             }

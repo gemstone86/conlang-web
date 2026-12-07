@@ -1,5 +1,8 @@
 # Changes
 
+## v1.120.0 (combined app)
+- **Dawn of Mankind: Currency reworked.** Every player now gets +1 influence per turn from it, always on, with no bonus slot needed. It still creates the shared pool, but the pool no longer gets influence of its own. The card says so: "Always on: every player gets +1 influence per turn, and the shared pool is created, where players can put resources for the others to take."
+
 ## v1.119.0 (combined app)
 - **Dawn of Mankind: Gilgamesh's free troop can be trained with no actions left.** The game already allowed it, but the "Train 1 troop" button was greyed out at 0 actions. It now stays available while the free troop of the round is unused, says "(free: no action)", and is always used first, before any action is spent.
 
