@@ -182,6 +182,56 @@ public class SentenceService {
             return pre;
         }
 
+        /** Letters and digits only, lower case: "Past (perfect)" and "past-perfect" read the same. */
+        static String norm(String s) {
+            StringBuilder b = new StringBuilder();
+            s.codePoints().filter(Character::isLetterOrDigit).forEach(cp -> b.appendCodePoint(Character.toLowerCase(cp)));
+            return b.toString();
+        }
+
+        /** The names a word can take as an ending: its stored forms and the form rules for its type. */
+        List<String> labelsFor(Map<String, Object> w) {
+            loadStack();
+            java.util.LinkedHashSet<String> out = new java.util.LinkedHashSet<>();
+            for (Map<String, Object> f : forms.getOrDefault(Db.num(w.get("id")), List.of())) if (f.get("label") != null) out.add((String) f.get("label"));
+            for (Map<String, Object> r : stackRules)
+                if (posMatches((String) r.get("pos"), (String) w.get("pos")) && r.get("label") != null) out.add((String) r.get("label"));
+            return new ArrayList<>(out);
+        }
+
+        /**
+         * The one ending name that the written label clearly means when it isn't exact: the same letters ignoring case,
+         * spaces and brackets ("past-perfect" for "Past (perfect)"), or the start of such a name ("past-per").
+         * Null when none, or when several fit.
+         */
+        String closeLabel(Map<String, Object> w, String label) {
+            String n = norm(label);
+            if (n.length() < 3) return null;
+            String found = null;
+            for (String cand : labelsFor(w)) {
+                String cn = norm(cand);
+                if (cn.equals(n) || cn.startsWith(n)) {
+                    if (found != null && !norm(found).equals(cn)) return null;
+                    if (found == null) found = cand;
+                }
+            }
+            return found;
+        }
+
+        /** Names that look a little like the label, for "did you mean". */
+        List<String> likeLabels(Map<String, Object> w, String label) {
+            String n = norm(label);
+            List<String> out = new ArrayList<>();
+            if (n.length() < 2) return out;
+            String head = n.substring(0, 2);
+            for (String cand : labelsFor(w)) {
+                String cn = norm(cand);
+                if (cn.contains(n) || n.contains(cn) || cn.startsWith(head)) out.add(cand);
+                if (out.size() >= 4) break;
+            }
+            return out;
+        }
+
         boolean hasExactRule(Map<String, Object> w, String label) {
             loadStack();
             for (Map<String, Object> r : stackRules)
@@ -419,6 +469,18 @@ public class SentenceService {
      * on the Word forms tab, whatever order they are written in.
      */
     private Res labelled(Ctx c, Map<String, Object> w, String label, int year) {
+        Res r = labelledExact(c, w, label, year);
+        if (r.form() != null) return r;
+        // it failed: take the one name it clearly means ("past-per" for "Past (perfect)") if there is one, and say so
+        String close = c.closeLabel(w, label);
+        if (close == null || close.equalsIgnoreCase(label.trim())) return r;
+        Res again = labelledExact(c, w, close, year);
+        if (again.form() == null) return r;
+        String said = "used '" + close + "' for '" + label.trim() + "'";
+        return new Res(again.form(), again.reason(), again.note() == null ? said : said + "; " + again.note(), again.glossLabel());
+    }
+
+    private Res labelledExact(Ctx c, Map<String, Object> w, String label, int year) {
         long wid = Db.num(w.get("id"));
         int wyear = ((Number) w.get("year")).intValue();
         Map<String, Object> exact = storedFor(c, w, label);
@@ -431,7 +493,8 @@ public class SentenceService {
             if (parts.size() == 1 && c.stackRulesFor(w, label) != null) return stack(c, w, parts, year);   // a rule exists but the word has no stored form yet
             List<String> have = new ArrayList<>();
             for (Map<String, Object> f : c.forms.getOrDefault(wid, List.of())) have.add((String) f.get("label"));
-            return new Res(null, "'" + w.get("gloss") + "' (#" + wid + (w.get("pos") == null || w.get("pos").toString().isBlank() ? "" : ", " + w.get("pos")) + ") has no '" + label + "' form; it has: " + (have.isEmpty() ? "none" : String.join(", ", have)), null, null);
+            return new Res(null, "'" + w.get("gloss") + "' (#" + wid + (w.get("pos") == null || w.get("pos").toString().isBlank() ? "" : ", " + w.get("pos")) + ") has no '" + label + "' form; it has: " + (have.isEmpty() ? "none" : String.join(", ", have))
+                    + (c.likeLabels(w, label).isEmpty() ? "" : ". Did you mean: " + String.join(", ", c.likeLabels(w, label)) + "?"), null, null);
         }
         String note = exact == null && !((String) fr.get("label")).equalsIgnoreCase(label.trim())
                 ? "'" + w.get("gloss") + "' has no '" + label.trim() + "' form; used '" + fr.get("label") + "'" : null;

@@ -586,6 +586,10 @@ const A = {
     const res = await api('POST', base() + '/auto-sounds/apply', { to: S.autoTo });
     say('Sounds saved: ' + res.added + ' added, ' + res.removed + ' earlier ones replaced, ' + res.keptYours + ' of yours kept as they were.'); renderPanel();
   },
+  autoSoundsQuick: async () => {
+    const res = await api('POST', base() + '/auto-sounds/apply', { to: '' });
+    say('Sounds saved: ' + res.added + ' added. You can adjust them on the Sounds tab.'); S.tab = 'sounds'; renderPanel();
+  },
   approve: async d => { await api('POST', '/rune/api/changes/' + d.id + '/approve'); say('Approved.'); renderPanel(); },
   deny: async d => { await api('POST', '/rune/api/changes/' + d.id + '/deny'); say('Denied.'); renderPanel(); },
   addShare: async () => {

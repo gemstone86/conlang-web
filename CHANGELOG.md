@@ -1,5 +1,15 @@
 # Changes
 
+## v1.109.0 (combined app)
+- **Root and Rune: the Check tab says more** (from a review of the Elven languages).
+  - **Sound changes that change nothing now say why**: no word exists yet at that year, no word has that sound ("No word has m before -3000"), words had it but an earlier change took it away (and which), the pattern matches but gives the same text, or the sounds exist but never in the surroundings the pattern asks for.
+  - **Sounds that come back**: a new check lists rules that put back a sound no word had any more, with the rule that removed the last one and examples.
+  - **Duplicates are separated from real mergers.** Words with the same form whose meanings only differ in brackets, spaces or capitals ("plural" and "(plural)") are listed as Probable duplicates; Words that sound the same now lists only different meanings, with duplicates counted once.
+  - **Meanings per form and words without vowels, by century**: shows where a form carries 3 or more meanings, how many words have no vowel, and the average number of meanings per form.
+  - **Sound classes written out by hand**: flags a rule that lists a class's sounds in brackets (such as [aeiouyöä]) and suggests the class name ({V}); says what differs.
+- **Empty Sounds tab can be filled in with one click**, from the Check tab or the Sounds tab. It builds the table from the words up to the language's last sound change (the old default was year 900).
+- **Sentences match close form names.** "past-per" or "Past-Perfect" is taken for the form called "Past (perfect)" (the same letters ignoring brackets, spaces and capitals, or the start of such a name, when only one name fits) and the build says so. When nothing fits, the error lists names that look similar.
+
 ## v1.108.0 (combined app)
 - **Root and Rune is faster on big languages.** The Missing words and Sentences tabs were worked out again on every visit (about 0.5 to 1 s each on a 3000-word language); they are now kept until something in the data changes, like the dictionary already was. The dictionary, missing words and sentences are also sent with an ETag, so when nothing has changed the browser gets a short "not modified" answer instead of downloading and parsing megabytes of JSON on every tab switch. The dictionary tab no longer builds a hidden pick list with an entry for every word; it is filled when "reference to another word" is ticked.
 

@@ -36,7 +36,7 @@ Object.assign(TAB, {
     for (const c of r.checks) {
       h += `<details class="card checkbox" ${c.count ? 'open' : ''}><summary><strong>${esc(c.title)}</strong> <span class="badge ${c.count ? 'warnb' : ''}">${c.count}</span></summary>
         <p class="muted small">${esc(c.help)}</p>` +
-        (c.items.length ? '<ul class="small">' + c.items.map(i => `<li>${esc(i.text)}${i.word_id ? ` <a data-act="openWord" data-id="${i.word_id}" style="cursor:pointer">open</a>` : ''}</li>`).join('') + '</ul>'
+        (c.items.length ? '<ul class="small">' + c.items.map(i => `<li>${esc(i.text)}${i.word_id ? ` <a data-act="openWord" data-id="${i.word_id}" style="cursor:pointer">open</a>` : ''}${i.action === 'autoSounds' ? ' <button class="primary" data-act="autoSoundsQuick">Fill in the Sounds tab from the words</button>' : ''}</li>`).join('') + '</ul>'
           + (c.count > c.items.length ? `<p class="small muted">…and ${c.count - c.items.length} more.</p>` : '') : '') + '</details>';
     }
     return h;
