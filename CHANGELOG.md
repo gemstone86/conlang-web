@@ -1,5 +1,8 @@
 # Changes
 
+## v1.113.0 (combined app)
+- **Dawn of Mankind: a great wonder under construction now shows what remains** ("Remaining 3 food, 2 production") instead of "Paid x of y". The progress bar and who gave what are unchanged.
+
 ## v1.112.0 (combined app)
 - **Dawn of Mankind: you can stop being done.** After "Done for the round" the button becomes "Stop being done — keep playing", and you can carry on with your turn until the next round begins. Once everyone is done the events start at once, and it's too late.
 - **The First Mine now says where it goes**: "When played: +2 mine slots. Bonus slot (Mine only): +1 production per turn." It is also enforced: it can only be put in the Mine's upgrade slot, not in another type of building.
