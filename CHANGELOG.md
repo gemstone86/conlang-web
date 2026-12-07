@@ -1,5 +1,8 @@
 # Changes
 
+## v1.107.0 (combined app)
+- **Claude can write to Root and Rune, like a Wikipedia bot password.** When an admin makes a connector address, "may edit" and "may delete" can be ticked. Without them the address stays read-only, as before. With them Claude gets `rune_edit` (add, change or, with the delete grant, delete a word, sound change, form, grammar row, sound and so on), `rune_save_sentence` and `rune_undo`, plus `rune_delete_sentence` for delete. Writes run as the address's account with that account's own rights (an editor's change may wait for approval), appear in the edit log, and show in the app log with the address's label. Read-only addresses neither list nor run write tools. The weather generator stays read-only. The address table shows each one's grants.
+
 ## v1.106.0 (combined app)
 - **Dawn fixes.** The Pantheon is "Vindarnas Tempel" in Mundana (was misspelled "Vinarnas"). The dropdown for where a finished wonder is placed now says for each territory whether it is core or not.
 - **Hatshepsut** now gives +1 influence, +1 food and +1 production per turn. **Imhotep** gives +2 production per turn (and still makes buildings 1 production cheaper).

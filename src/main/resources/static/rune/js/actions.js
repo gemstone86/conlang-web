@@ -152,7 +152,8 @@ const A = {
   },
   page: async d => { S.page = d.p; stopLogTimer(); S.openId = null; const m = $('#modal'); if (m) m.hidden = true; render(); },
   connectorCreate: async () => {
-    S.connectorNew = await api('POST', '/rune/api/admin/connector-keys', { username: val('cn_user'), label: val('cn_label') });
+    S.connectorNew = await api('POST', '/rune/api/admin/connector-keys', { username: val('cn_user'), label: val('cn_label'),
+      scopes: ['edit', 'delete'].filter(g => $('#cn_' + g).checked) });
     await connectorPage();
   },
   answerAccess: async d => {

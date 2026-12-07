@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -24,7 +25,8 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * The Claude connector: a Model Context Protocol server at /mcp/&lt;key&gt; (Streamable HTTP transport, answering
  * each request with plain JSON). Add the address in claude.ai under Settings → Connectors → Add custom connector.
- * Read-only tools for Root and Rune and the weather generator ({@link ConnectorTools}), acting as the key's account.
+ * Read-only tools for Root and Rune and the weather generator ({@link ConnectorTools}), acting as the key's account;
+ * plus, for a key that was given the "edit" (and "delete") grant, tools that write to Root and Rune as that account.
  */
 @RestController
 public class McpController {
@@ -51,7 +53,9 @@ public class McpController {
         Map<String, Object> who = keys.resolve(key);
         if (who == null) return ResponseEntity.status(HttpStatus.NOT_FOUND).contentType(MediaType.APPLICATION_JSON).body(Map.of("error", "Not found"));
         ConnectorTools.Ctx ctx = new ConnectorTools.Ctx(((Number) who.get("user_id")).longValue(), (String) who.get("username"),
-                new ConnectorSession(((Number) who.get("user_id")).longValue()));
+                new ConnectorSession(((Number) who.get("user_id")).longValue()),
+                Set.of(String.valueOf(who.get("scopes") == null ? "" : who.get("scopes")).split(",")),
+                who.get("label") == null ? "" : who.get("label").toString());
         if (body == null) return reply(error(null, -32700, "Parse error"));
         if (body.isArray()) {
             ArrayNode out = json.createArrayNode();
@@ -86,7 +90,7 @@ public class McpController {
             return switch (method) {
                 case "initialize" -> result(id, initialize(params, ctx));
                 case "ping" -> result(id, Map.of());
-                case "tools/list" -> result(id, Map.of("tools", toolList()));
+                case "tools/list" -> result(id, Map.of("tools", toolList(ctx)));
                 case "tools/call" -> result(id, call(params, ctx));
                 default -> error(id, -32601, "Method not found: " + method);
             };
@@ -101,22 +105,28 @@ public class McpController {
         out.put("protocolVersion", VERSIONS.contains(asked) ? asked : VERSIONS.get(0));
         out.put("capabilities", Map.of("tools", Map.of("listChanged", false)));
         out.put("serverInfo", Map.of("name", "root-and-rune", "title", "Root and Rune + Weather generator", "version", appVersion));
-        out.put("instructions", "Read-only access to the user's Root and Rune (constructed languages: worlds, languages, dictionaries, "
+        boolean edit = ctx.scopes().contains("edit");
+        out.put("instructions", (edit ? "Read and write access" : "Read-only access") + " to the user's Root and Rune (constructed languages: worlds, languages, dictionaries, "
                 + "sound changes, word forms, grammar, sentences, missing words) and Eon weather generator (regions, daily weather, "
                 + "maps, campaigns, notes), as the account '" + ctx.username() + "'. It sees only what that account may see. "
-                + "For languages, start with rune_list_languages to get ids. Nothing can be changed through these tools.");
+                + "For languages, start with rune_list_languages to get ids. "
+                + (edit ? "You may add and change Root and Rune data (rune_edit, rune_save_sentence, rune_undo)" + (ctx.scopes().contains("delete") ? " and delete it" : ", but not delete it")
+                + ". Everything you write is made as '" + ctx.username() + "' with that account's own rights (a change that needs the owner's approval waits as pending), "
+                + "is in the edit log, and can be taken back with rune_undo. Look before you write, and say what you changed. The weather generator is read-only."
+                : "Nothing can be changed through these tools."));
         return out;
     }
 
-    private List<Map<String, Object>> toolList() {
+    private List<Map<String, Object>> toolList(ConnectorTools.Ctx ctx) {
         List<Map<String, Object>> out = new ArrayList<>();
         for (ConnectorTools.Tool t : tools.all()) {
+            if (!ctx.allows(t)) continue;
             Map<String, Object> d = new LinkedHashMap<>();
             d.put("name", t.name());
             d.put("title", t.title());
             d.put("description", t.description());
             d.put("inputSchema", t.inputSchema());
-            d.put("annotations", Map.of("title", t.title(), "readOnlyHint", true, "destructiveHint", false, "openWorldHint", false));
+            d.put("annotations", Map.of("title", t.title(), "readOnlyHint", t.scope() == null, "destructiveHint", "delete".equals(t.scope()), "openWorldHint", false));
             out.add(d);
         }
         return out;
@@ -125,7 +135,7 @@ public class McpController {
     private Map<String, Object> call(JsonNode params, ConnectorTools.Ctx ctx) {
         String name = params.path("name").asText("");
         ConnectorTools.Tool t = tools.get(name);
-        if (t == null) throw new BadParams("Unknown tool: " + name);
+        if (t == null || !ctx.allows(t)) throw new BadParams("Unknown tool: " + name);
         JsonNode args = params.path("arguments");
         if (!args.isObject()) args = json.createObjectNode();
         Map<String, Object> out = new LinkedHashMap<>();
@@ -133,7 +143,7 @@ public class McpController {
             Object result = t.run().apply(ctx, args);
             out.put("content", List.of(Map.of("type", "text", "text", json.writeValueAsString(result))));
             out.put("isError", false);
-            applog.info("connector", ctx.uid(), "Claude connector: " + name + " " + brief(args));
+            applog.info("connector", ctx.uid(), "Claude connector" + (ctx.keyLabel().isEmpty() ? "" : " '" + ctx.keyLabel() + "'") + ": " + name + " " + brief(args));
         } catch (ApiException e) {
             out.put("content", List.of(Map.of("type", "text", "text", e.getMessage())));
             out.put("isError", true);
