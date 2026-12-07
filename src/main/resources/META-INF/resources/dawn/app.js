@@ -799,7 +799,9 @@ function renderCiv() {
     <div class="row">
       <button ${act && affordable(s.rules.growthCost) ? '' : 'disabled'} data-grow>Grow +1 Population — ${resList(s.rules.growthCost)}</button>
       <button ${act && affordable(s.rules.recruitCost) ? '' : 'disabled'} data-recruit>Train 1 troop — ${resList(s.rules.recruitCost)}</button>
-      <button class="primary" ${myTurn() ? '' : 'disabled'} data-end>Done for the round</button>
+      ${state.phase === 'turns' && me().done
+        ? '<button class="primary" data-resume title="You can keep playing your turn until the next round begins (until everyone is done)">Stop being done — keep playing</button>'
+        : `<button class="primary" ${myTurn() ? '' : 'disabled'} data-end>Done for the round</button>`}
     </div>
     ${s.sharedPool ? `<h3>Shared pool</h3><div class="row">${resList(s.sharedPool, { all: true })}</div>
       <div class="row small">${RES.map(k => `<label class="res r-${k}" style="margin:0">${RES_SHORT[k]} <input type="number" min="0" value="0" data-keep="pool-${k}" data-pres="${k}"></label>`).join('')}</div>
@@ -865,6 +867,7 @@ $('civPanel').onclick = e => {
   }
   else if ('recruit' in d) send({ type: 'recruit' });
   else if ('end' in d) send({ type: 'endTurn' });
+  else if ('resume' in d) send({ type: 'resumeTurn' });
   else if ('deposit' in d || 'withdraw' in d) {
     const resources = {};
     document.querySelectorAll('[data-pres]').forEach(i => { resources[i.dataset.pres] = Math.max(0, +i.value || 0); i.value = 0; });

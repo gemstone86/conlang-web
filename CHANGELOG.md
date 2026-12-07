@@ -1,5 +1,9 @@
 # Changes
 
+## v1.112.0 (combined app)
+- **Dawn of Mankind: you can stop being done.** After "Done for the round" the button becomes "Stop being done — keep playing", and you can carry on with your turn until the next round begins. Once everyone is done the events start at once, and it's too late.
+- **The First Mine now says where it goes**: "When played: +2 mine slots. Bonus slot (Mine only): +1 production per turn." It is also enforced: it can only be put in the Mine's upgrade slot, not in another type of building.
+
 ## v1.111.0 (combined app)
 - **Dawn of Mankind: bigger queue with more players.** Above 2 players, the card queue gets 1 more card for every player above 2 (3 players: 8 cards, 4 players: 10, 5 players: 12; 2 players stay at 6).
 - **An event with a face-down card under it is now plain to see**: the card sticks out like a stack with a card back behind it, and carries a framed note "A card lies face down under this event" (hover: take the event to get it, it is lost if the event leaves the queue untaken).

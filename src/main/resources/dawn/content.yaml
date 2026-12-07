@@ -1127,8 +1127,9 @@ cards:
     name: The First Mine
     type: minor_wonder
     cost: {production: 4}
+    slotIn: [mine]
     effects: [{maxSlots: {mine: 2}}, {income: {production: 1}}]
-    text: +2 mine slots and +1 production per turn.
+    text: "When played: +2 mine slots. Bonus slot (Mine only): +1 production per turn. It can only be put in the Mine's upgrade slot, not in another type of building."
   oral_tradition:
     name: Oral Tradition
     type: minor_wonder

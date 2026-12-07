@@ -1653,4 +1653,31 @@ class GameTest {
         assertEquals(1, Game.territoriesLost(11, 10));
         assertEquals(5, Game.territoriesLost(5, 0), "no defense at all: the strength itself, counted against 1");
     }
+
+    @Test
+    void beingDoneCanBeTakenBackUntilEveryoneIsDone() {
+        Game g = game(2, 79);
+        Player a = g.players.get(0);
+        a.leader = null;
+        g.act(a.seat, Map.of("type", "endTurn"));
+        assertTrue(a.done);
+        assertThrows(GameException.class, () -> g.act(a.seat, Map.of("type", "recruit")), "done: no more actions");
+        g.act(a.seat, Map.of("type", "resumeTurn"));
+        assertFalse(a.done);
+        assertThrows(GameException.class, () -> g.act(a.seat, Map.of("type", "resumeTurn")), "not done: nothing to take back");
+        g.act(a.seat, Map.of("type", "endTurn"));
+        Player b = g.players.get(1);
+        g.act(b.seat, Map.of("type", "endTurn"));   // everyone is done: the events begin
+        assertThrows(GameException.class, () -> g.act(a.seat, Map.of("type", "resumeTurn")), "the events have begun");
+    }
+
+    @Test
+    void theFirstMineOnlyFitsAMine() {
+        Game g = game(1, 73);
+        Player p = g.players.get(0);
+        p.leader = null;
+        p.minorWonders.add(C.cards.get("first_mine"));
+        assertThrows(GameException.class, () -> g.act(0, Map.of("type", "slot", "card", "first_mine", "building", p.buildings.get(0).id)));
+        assertTrue(C.cards.get("first_mine").text.contains("Mine only"));
+    }
 }

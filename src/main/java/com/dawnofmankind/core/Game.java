@@ -946,6 +946,13 @@ public final class Game {
                 if (p.hand.size() > limit) throw new GameException("Discard down to " + limit + " cards before you are done.");
                 endRoundFor(p);
             }
+            case "resumeTurn" -> {
+                // being done can be taken back until everyone is done (then the events begin)
+                if (phase != Phase.TURNS) throw new GameException("The round is over: the events have begun.");
+                if (!p.done) throw new GameException("You are not done for the round.");
+                p.done = false;
+                log(p.name + " is not done after all, and keeps playing.");
+            }
             case "pickTime" -> pickTime(a);
             default -> {
                 myTurn(p);
