@@ -1,5 +1,15 @@
 # Changes
 
+## v1.124.0 (combined app)
+- **Dawn of Mankind: a red arrow for slots that are taken.** When you hover a card that can go into a bonus slot, the arrow is still gold for free slots it fits, and now also red, to slots of a fitting kind that already hold another card (it can't go in until that one is taken out).
+
+## v1.123.0 (combined app)
+- **Dawn of Mankind: the face-down card under an event stands out.** It is now a real card back (gold border, striped pattern, a "?" and a soft pulsing glow) sticking out behind the event, not just a shadow.
+- **End-of-era cards have the type "End of Era"** instead of "Event · ...", on the card and wherever it is shown.
+
+## v1.122.0 (combined app)
+- **Dawn of Mankind: hover an empty bonus slot to see which cards fit it.** A popup lists the technologies and bonuses you hold that can go into that slot, with what each does, or says that nothing fits yet.
+
 ## v1.121.0 (combined app)
 - **Dawn of Mankind: fewer Warbands Gather cards.** Warbands Gather (+2 enemies massing) is now 3 copies in the Prehistoric era deck and 3 in the Ancient (was 4 and 4).
 

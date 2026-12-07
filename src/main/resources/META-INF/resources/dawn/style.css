@@ -85,7 +85,11 @@ label { display: block; font-size: .85rem; color: var(--bone-dim); margin: .6rem
 .queue-ends { display: flex; justify-content: space-between; font-size: .8rem; color: var(--bone-dim); margin-top: .2rem; }
 .facedown { font-size: .78rem; font-weight: 600; color: var(--brass); border: 1px dashed var(--brass); border-radius: 4px; padding: .15rem .35rem; margin: .25rem 0; text-align: center; }
 /* an event with a face-down card under it: a card back sticks out below and to the right, like a stack */
-.cardx.has-under { position: relative; margin-right: 12px; margin-bottom: 12px; box-shadow: 5px 5px 0 -1px #6b4f2a, 10px 10px 0 -2px #3a2c1a, 10px 10px 4px -1px rgba(0,0,0,.5); }
+.cardx.has-under { position: relative; z-index: 1; }
+.undercard { position: relative; padding: 0 26px 26px 0; }
+.undercard .cardback { position: absolute; left: 26px; top: 26px; right: 0; bottom: 0; border: 3px solid #e0b03c; border-radius: 8px; background: repeating-linear-gradient(45deg, #3a2410 0 7px, #5a3a1a 7px 14px); box-shadow: 0 0 10px 2px rgba(240,200,80,.55), 3px 4px 8px rgba(0,0,0,.6); display: flex; align-items: flex-end; justify-content: flex-end; padding: 0 .55rem .2rem 0; animation: slotGlow 2.8s ease-in-out infinite; }
+.undercard .cardback span { font-size: 1.6rem; font-weight: 700; color: #ffd866; text-shadow: 0 0 6px #000, 0 0 3px #000; }
+@media (prefers-reduced-motion: reduce) { .undercard .cardback { animation: none; } }
 .slotno { position: absolute; right: .5rem; top: .35rem; font-size: .75rem; color: var(--bone-dim); }
 .leaving { outline: 1px dashed var(--err); }
 
@@ -292,3 +296,7 @@ details summary { cursor: pointer; color: var(--bone-dim); font-size: .88rem; }
 .queue-wrap.era-near { border: 2px solid #7a1018; border-radius: 10px; padding: .25rem; animation: eraNear 1.1s ease-in-out infinite; }
 @keyframes eraNear { 0%, 100% { border-color: #5a0c12; box-shadow: 0 0 0 rgba(200,20,30,0); } 50% { border-color: #ff3b3b; box-shadow: 0 0 14px 3px rgba(220,30,40,.75); } }
 @media (prefers-reduced-motion: reduce) { .queue-wrap.era-near { animation: none; border-color: #ff3b3b; box-shadow: 0 0 10px 2px rgba(220,30,40,.7); } }
+
+#slotTip { position: fixed; z-index: 70; max-width: 18rem; background: #20180f; border: 1px solid #e0b03c; border-radius: 6px; padding: .45rem .6rem; box-shadow: 0 4px 14px rgba(0,0,0,.6); pointer-events: none; font-size: .8rem; }
+#slotTip .stip-card { margin-top: .35rem; padding-top: .3rem; border-top: 1px solid var(--line); }
+.uslot.pointed-red { box-shadow: 0 0 14px 4px rgba(255,90,74,.85); }

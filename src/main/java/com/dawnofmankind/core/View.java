@@ -564,6 +564,7 @@ public final class View {
         if (hasArt(d.id)) m.put("art", "cards/" + d.id + ".jpg");
         m.put("name", d.name);
         m.put("type", d.type.name().toLowerCase());
+        if (d.eraTrigger) m.put("eraTrigger", true);          // an end-of-era event: its type reads "End of Era"
         m.put("text", d.text);
         if (d.tone != null) m.put("tone", d.tone);
         if ((d.type == CardType.TECH || d.type == CardType.MINOR_WONDER) && (!d.bonus.isEmpty() || d.effects.stream().anyMatch(Effects::needsSlot))) m.put("slottable", true);

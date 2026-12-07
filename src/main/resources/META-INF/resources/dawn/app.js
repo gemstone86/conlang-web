@@ -279,7 +279,7 @@ function renderStatus() {
 
 function cardHtml(c, extra = '', cls = '') {
   const kind = c.type === 'event' ? `event ${c.category || ''} ${c.crisis ? 'crisis' : ''}` : c.type;
-  const typeLabel = c.type === 'event' ? (c.crisis ? 'Crisis' : 'Event · ' + (c.category || ''))
+  const typeLabel = c.eraTrigger || c.type === 'era_end' ? 'End of Era' : c.type === 'event' ? (c.crisis ? 'Crisis' : 'Event · ' + (c.category || ''))
     : c.type === 'great_wonder' ? `Great wonder · ${c.victoryPoints} points` : c.type === 'leader' ? 'great person' : c.type.replace('_', ' ');
   const art = c.art ? ` hasart" style="--art:url('${c.art}')` : '';
   return `<div class="cardx ${kind} ${c.tone ? 'tone-' + c.tone : ''} ${cls}${art}"${c.id != null ? ` data-cid="${c.id}"` : ''}><div class="type">${esc(typeLabel)}${c.slottable ? ' <span class="slottag" title="Its bonus works only while it sits in an upgrade slot of one of your buildings">Bonus slot</span>' : ''}</div><div class="name">${esc(c.name)}</div>
@@ -339,7 +339,9 @@ function renderQueue() {
     if (c.taken) return `<div class="cardx gap" title="Taken; the queue closes up at the end of the round"><div class="muted small">taken</div></div>`;
     if (c.type === 'era_end') return cardHtml(c, `${isLeaving ? '<div class="leave-x" title="Leaves the queue at the end of the round">✕</div>' : ''}<div class="small muted">Can't be taken.</div>`, isLeaving ? 'leaving' : '');
     const btn = `<div class="actions"><button ${canAct() && !pickClosed() ? '' : 'disabled'} data-pick="${i}">${label} (1 action)</button></div>`;
-    return cardHtml(c, `${isLeaving ? '<div class="leave-x" title="Leaves the queue at the end of the round">✕</div>' : ''}${fd}${btn}`, (isLeaving ? 'leaving' : '') + under);
+    const card = cardHtml(c, `${isLeaving ? '<div class="leave-x" title="Leaves the queue at the end of the round">✕</div>' : ''}${fd}${btn}`, (isLeaving ? 'leaving' : '') + under);
+    // an event with a card under it: a real card back sticks out behind it
+    return c.faceDown ? `<div class="undercard"><div class="cardback" title="A face-down card lies under this event. Take the event on to get it."><span>?</span></div>${card}</div>` : card;
   }).reverse().join('');
   $('queuePanel').innerHTML = `<div class="queue-head"><h2>Card queue</h2><span class="muted small">At the end of the round the ${leaving} leftmost card${leaving > 1 ? 's' : ''} (dashed) leave${leaving > 1 ? '' : 's'}; events that leave go to the future deck.</span></div>
     <div class="row small" id="pickBar"><label style="margin:0">Pick time (s, 0 = no limit) <input type="number" min="0" max="3600" step="10" id="pickSecs" value="${s.pickSeconds}" data-keep="pickSecs" style="width:4.5rem"></label><button class="tiny" data-picktime>Set</button></div>
@@ -772,9 +774,9 @@ function renderCiv() {
       ${b.unbuilt ? `<span class="makes muted" title="What each worker here would make every round, once you build it">${eachText(b)}</span>` : ''}
       ${b.id != null ? `<span class="makes" title="${esc(Object.entries(b.each || {}).map(([r, n]) => `${n} ${r} per worker`).join(', ') || 'makes nothing')} (technologies included)">${Object.keys(b.makes || {}).length ? resList(b.makes, { signed: true }) : '<span class="muted">—</span>'}</span>` : ''}
       ${cap != null ? `<span class="small muted">${b.slots}/${cap} slots built</span>` : ''}${b.inactive ? `<span class="small bad">${b.inactive} inactive (over the land limit)</span>` : ''}
-      ${b.id != null ? `<div class="upgrades">${(b.upgrades || []).map(u => `<div class="uslot full">${miniCard(u, `<button class="tiny uout" ${act ? '' : 'disabled'} data-unslot="${u.key}" title="Take it out (1 action)">×</button>`)}</div>`).join('')}${Array.from({ length: Math.max(0, (b.upgradeSlots || 0) - (b.upgrades || []).length) }, () => `<div class="uslot" data-slot-into="${b.id}" data-btype="${b.type}" title="Upgrade slot: drop a technology or minor wonder here (free). Taking it out later costs 1 action."><span>＋<br>upgrade slot</span></div>`).join('')}</div>` : ''}</div>`;
+      ${b.id != null ? `<div class="upgrades">${(b.upgrades || []).map(u => `<div class="uslot full" data-taken-btype="${b.type}">${miniCard(u, `<button class="tiny uout" ${act ? '' : 'disabled'} data-unslot="${u.key}" title="Take it out (1 action)">×</button>`)}</div>`).join('')}${Array.from({ length: Math.max(0, (b.upgradeSlots || 0) - (b.upgrades || []).length) }, () => `<div class="uslot" data-slot-into="${b.id}" data-btype="${b.type}" title="Upgrade slot: drop a technology or minor wonder here (free). Taking it out later costs 1 action."><span>＋<br>upgrade slot</span></div>`).join('')}</div>` : ''}</div>`;
   }).join('');
-  const unitSlot = (key, u) => `${(u.upgrades || []).map(x => `<div class="uslot full">${miniCard(x, `<button class="tiny uout" ${act ? '' : 'disabled'} data-unslot="${x.key}" title="Take it out (1 action)">×</button>`)}</div>`).join('')}${Array.from({ length: Math.max(0, (u.slots || 0) - (u.upgrades || []).length) }, () => `<div class="uslot" data-slot-into="${key}" title="Bonus slot: drop a card here (free). Taking it out later costs 1 action."><span>＋<br>bonus slot</span></div>`).join('')}`;
+  const unitSlot = (key, u) => `${(u.upgrades || []).map(x => `<div class="uslot full" data-taken-unit="${key}">${miniCard(x, `<button class="tiny uout" ${act ? '' : 'disabled'} data-unslot="${x.key}" title="Take it out (1 action)">×</button>`)}</div>`).join('')}${Array.from({ length: Math.max(0, (u.slots || 0) - (u.upgrades || []).length) }, () => `<div class="uslot" data-slot-into="${key}" title="Bonus slot: drop a card here (free). Taking it out later costs 1 action."><span>＋<br>bonus slot</span></div>`).join('')}`;
   const units = p.units || {};
   const peopleRows = `<div class="bld"><span class="bname">Idle population</span><span class="small muted">${p.idle} idle</span>
       ${(units.population?.slots || 0) ? `<div class="upgrades">${unitSlot('population', units.population)}</div>` : '<span class="small muted">no bonus slot</span>'}</div>
@@ -819,29 +821,49 @@ function clearSlotArrows() { const o = document.getElementById('slotArrows'); if
 function drawSlotArrows(cardEl) {
   clearSlotArrows();
   const key = cardEl.dataset.key, targets = [...document.querySelectorAll('.uslot[data-slot-into]')].filter(el => slotFits(key, el));
-  if (!targets.length) return;
+  // slots that are already taken by another card but are of a kind the card fits: a red arrow (it can't go in until that card is taken out)
+  const taken = [...document.querySelectorAll('.uslot.full[data-taken-btype], .uslot.full[data-taken-unit]')].filter(el => takenFits(key, el));
+  if (!targets.length && !taken.length) return;
   const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg');
   svg.id = 'slotArrows';
   svg.setAttribute('style', 'position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:60;overflow:visible');
-  svg.innerHTML = '<defs><marker id="slotArrowHead" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#ffd866"/></marker></defs>';
+  svg.innerHTML = '<defs><marker id="slotArrowHead" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#ffd866"/></marker><marker id="slotArrowHeadRed" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#ff5a4a"/></marker></defs>';
   const a = cardEl.getBoundingClientRect(), ax = a.left + a.width / 2, ay = a.top + a.height / 2;
-  for (const el of targets) {
+  for (const [el, red] of [...targets.map(x => [x, false]), ...taken.map(x => [x, true])]) {
     const b = el.getBoundingClientRect(), bx = b.left + b.width / 2, by = b.top + b.height / 2;
     // stop short of the slot's edge so the head is visible, and bend the line a little
     const dx = bx - ax, dy = by - ay, len = Math.hypot(dx, dy) || 1, off = Math.min(b.width, b.height) / 2 + 6;
     const ex = bx - dx / len * off, ey = by - dy / len * off, cx = (ax + ex) / 2 - dy * 0.12, cy = (ay + ey) / 2 + dx * 0.12;
     const path = document.createElementNS(NS, 'path');
     path.setAttribute('d', `M${ax},${ay} Q${cx},${cy} ${ex},${ey}`);
-    path.setAttribute('fill', 'none'); path.setAttribute('stroke', '#ffd866'); path.setAttribute('stroke-width', '3');
-    path.setAttribute('stroke-dasharray', '7 5'); path.setAttribute('marker-end', 'url(#slotArrowHead)');
-    path.setAttribute('style', 'filter:drop-shadow(0 0 4px rgba(240,200,80,.9))');
+    path.setAttribute('fill', 'none'); path.setAttribute('stroke', red ? '#ff5a4a' : '#ffd866'); path.setAttribute('stroke-width', '3');
+    path.setAttribute('stroke-dasharray', '7 5'); path.setAttribute('marker-end', red ? 'url(#slotArrowHeadRed)' : 'url(#slotArrowHead)');
+    path.setAttribute('style', red ? 'filter:drop-shadow(0 0 4px rgba(255,90,74,.9))' : 'filter:drop-shadow(0 0 4px rgba(240,200,80,.9))');
     svg.appendChild(path);
-    el.classList.add('pointed');
+    el.classList.add(red ? 'pointed-red' : 'pointed');
   }
   document.body.appendChild(svg);
 }
 document.addEventListener('mouseover', e => { const c = e.target.closest && e.target.closest('.minicard.draggable[data-key]'); if (c) drawSlotArrows(c); });
-document.addEventListener('mouseout', e => { const c = e.target.closest && e.target.closest('.minicard.draggable[data-key]'); if (c && !c.contains(e.relatedTarget)) { clearSlotArrows(); document.querySelectorAll('.uslot.pointed').forEach(x => x.classList.remove('pointed')); } });
+document.addEventListener('mouseout', e => { const c = e.target.closest && e.target.closest('.minicard.draggable[data-key]'); if (c && !c.contains(e.relatedTarget)) { clearSlotArrows(); document.querySelectorAll('.uslot.pointed, .uslot.pointed-red').forEach(x => x.classList.remove('pointed', 'pointed-red')); } });
+// Hover an empty bonus slot: a popup lists the cards you hold that fit it (click one, then the slot, or drag it in).
+function hideSlotTip() { const o = document.getElementById('slotTip'); if (o) o.remove(); }
+document.addEventListener('mouseover', e => {
+  const sl = e.target.closest && e.target.closest('.uslot[data-slot-into]:not(.full)');
+  if (!sl || sl.contains(e.relatedTarget)) return;
+  hideSlotTip();
+  const fits = ((me() || {}).slotCards || []).filter(c => slotFits(c.key, sl));
+  const tip = document.createElement('div');
+  tip.id = 'slotTip';
+  tip.innerHTML = fits.length
+    ? `<b>Cards you can put here</b>${fits.map(c => `<div class="stip-card"><b>${esc(c.name)}</b><div class="small muted">${esc(c.text || '')}</div></div>`).join('')}`
+    : '<b>Nothing fits here yet</b><div class="small muted">You hold no technology or bonus that fits this slot.</div>';
+  document.body.appendChild(tip);
+  const r = sl.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
+  tip.style.left = Math.max(4, Math.min(window.innerWidth - w - 4, r.left + r.width / 2 - w / 2)) + 'px';
+  tip.style.top = (r.top - h - 8 > 4 ? r.top - h - 8 : r.bottom + 8) + 'px';
+});
+document.addEventListener('mouseout', e => { const sl = e.target.closest && e.target.closest('.uslot[data-slot-into]'); if (sl && !sl.contains(e.relatedTarget)) hideSlotTip(); });
 // An empty slot glows gold (pulsing) while you hold a bonus card that fits it.
 function markFreeSlots() {
   const cards = (me() || {}).slotCards || [];
@@ -856,6 +878,14 @@ function slotFits(key, slotEl) {
   if (def && def.slotsInto === 'warriors') return slotEl.dataset.slotInto === 'warriors';      // Spearmen go only into the warriors
   if (unit) return false;                                                                       // building bonuses never go into the units
   return !def || !def.slotIn || !slotEl.dataset.btype || def.slotIn.includes(slotEl.dataset.btype);
+}
+// A slot already holding a card, of a kind the card fits (by the building it is in, or the warriors).
+function takenFits(key, slotEl) {
+  const def = ((me() || {}).slotCards || []).find(c => c.key === key);
+  if (!def) return false;
+  if (slotEl.dataset.takenUnit) return def.slotsInto === 'warriors' && slotEl.dataset.takenUnit === 'warriors';
+  if (def.slotsInto === 'warriors') return false;
+  return !def.slotIn || def.slotIn.includes(slotEl.dataset.takenBtype);
 }
 function putInSlot(key, building) {
   const el = document.querySelector(`#techPanel .minicard[data-key="${key}"], #bonusPanel .minicard[data-key="${key}"]`);
