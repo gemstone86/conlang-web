@@ -152,7 +152,8 @@ const A = {
   },
   page: async d => { S.page = d.p; stopLogTimer(); S.openId = null; const m = $('#modal'); if (m) m.hidden = true; render(); },
   connectorCreate: async () => {
-    S.connectorNew = await api('POST', '/rune/api/admin/connector-keys', { username: val('cn_user'), label: val('cn_label') });
+    S.connectorNew = await api('POST', '/rune/api/admin/connector-keys', { username: val('cn_user'), label: val('cn_label'),
+      scopes: ['edit', 'delete'].filter(g => $('#cn_' + g).checked) });
     await connectorPage();
   },
   answerAccess: async d => {
@@ -584,6 +585,10 @@ const A = {
     if (!confirm('Replace the sounds made by an earlier build with these? Sounds you added by hand are not touched.')) return;
     const res = await api('POST', base() + '/auto-sounds/apply', { to: S.autoTo });
     say('Sounds saved: ' + res.added + ' added, ' + res.removed + ' earlier ones replaced, ' + res.keptYours + ' of yours kept as they were.'); renderPanel();
+  },
+  autoSoundsQuick: async () => {
+    const res = await api('POST', base() + '/auto-sounds/apply', { to: '' });
+    say('Sounds saved: ' + res.added + ' added. You can adjust them on the Sounds tab.'); S.tab = 'sounds'; renderPanel();
   },
   approve: async d => { await api('POST', '/rune/api/changes/' + d.id + '/approve'); say('Approved.'); renderPanel(); },
   deny: async d => { await api('POST', '/rune/api/changes/' + d.id + '/deny'); say('Denied.'); renderPanel(); },

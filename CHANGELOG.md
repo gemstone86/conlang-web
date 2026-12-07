@@ -1,5 +1,170 @@
 # Changes
 
+## v1.109.0 (combined app)
+- **Root and Rune: the Check tab says more** (from a review of the Elven languages).
+  - **Sound changes that change nothing now say why**: no word exists yet at that year, no word has that sound ("No word has m before -3000"), words had it but an earlier change took it away (and which), the pattern matches but gives the same text, or the sounds exist but never in the surroundings the pattern asks for.
+  - **Sounds that come back**: a new check lists rules that put back a sound no word had any more, with the rule that removed the last one and examples.
+  - **Duplicates are separated from real mergers.** Words with the same form whose meanings only differ in brackets, spaces or capitals ("plural" and "(plural)") are listed as Probable duplicates; Words that sound the same now lists only different meanings, with duplicates counted once.
+  - **Meanings per form and words without vowels, by century**: shows where a form carries 3 or more meanings, how many words have no vowel, and the average number of meanings per form.
+  - **Sound classes written out by hand**: flags a rule that lists a class's sounds in brackets (such as [aeiouyöä]) and suggests the class name ({V}); says what differs.
+- **Empty Sounds tab can be filled in with one click**, from the Check tab or the Sounds tab. It builds the table from the words up to the language's last sound change (the old default was year 900).
+- **Sentences match close form names.** "past-per" or "Past-Perfect" is taken for the form called "Past (perfect)" (the same letters ignoring brackets, spaces and capitals, or the start of such a name, when only one name fits) and the build says so. When nothing fits, the error lists names that look similar.
+
+## v1.108.0 (combined app)
+- **Root and Rune is faster on big languages.** The Missing words and Sentences tabs were worked out again on every visit (about 0.5 to 1 s each on a 3000-word language); they are now kept until something in the data changes, like the dictionary already was. The dictionary, missing words and sentences are also sent with an ETag, so when nothing has changed the browser gets a short "not modified" answer instead of downloading and parsing megabytes of JSON on every tab switch. The dictionary tab no longer builds a hidden pick list with an entry for every word; it is filled when "reference to another word" is ticked.
+
+## v1.107.0 (combined app)
+- **Claude can write to Root and Rune, like a Wikipedia bot password.** When an admin makes a connector address, "may edit" and "may delete" can be ticked. Without them the address stays read-only, as before. With them Claude gets `rune_edit` (add, change or, with the delete grant, delete a word, sound change, form, grammar row, sound and so on), `rune_save_sentence` and `rune_undo`, plus `rune_delete_sentence` for delete. Writes run as the address's account with that account's own rights (an editor's change may wait for approval), appear in the edit log, and show in the app log with the address's label. Read-only addresses neither list nor run write tools. The weather generator stays read-only. The address table shows each one's grants.
+
+## v1.106.0 (combined app)
+- **Dawn fixes.** The Pantheon is "Vindarnas Tempel" in Mundana (was misspelled "Vinarnas"). The dropdown for where a finished wonder is placed now says for each territory whether it is core or not.
+- **Hatshepsut** now gives +1 influence, +1 food and +1 production per turn. **Imhotep** gives +2 production per turn (and still makes buildings 1 production cheaper).
+- **Stronger invasions take more territories.** When an invasion breaks through, it takes one territory for every whole time its strength is the defense: 15 against 10 takes 1, 20 against 10 takes 2, 30 against 10 takes 3. A core territory that is hit only loses its core status, as before.
+- **Action cards that give food or production give it times the era number** (a +3 card is +3 in Prehistoric, +6 in Ancient, +9 in Classical). Influence, culture, research and the other effects are not scaled; the card texts say so.
+- **The card queue flashes red when the era is about to end** (10 or fewer cards left in the era deck).
+## v1.105.0 (combined app)
+- **Dawn, test: growing and expanding cost more.** Growing a Population now costs 6 food plus 2 for every person beyond the first (before: +1 for every 2 people). So with 3 people it is 10 food, with 5 it is 14. Each expansion of a building still adds exactly one level, but every level a building already has now adds 2 production to the next one (before: 1). Both numbers are one line each in `content.yaml` (`growthPerPerson`, `buildingEscalation`).
+## v1.104.0 (combined app)
+- **Dawn: the era-end card is on the era popup.** When an era ends, the big "The ancient era begins" banner now shows the card that ended the previous era (with its good/neutral/bad glow) under a line "The prehistoric era ends". When there is such a card the banner stays until you click it, instead of fading after 6 seconds. The game view carries the card (`eraEnded`) and the era names.
+## v1.103.0 (combined app)
+- **Timewar map.** The game page now shows the world map above the battlefields: the 12 nations as nodes joined by the borders of the chosen era (tabs for Ancient, Medieval, Modern), with power bars and every agent. Click one of your pulsing agents to light up the nations it can move to and click one to move there. Clicking a nation selects it as before.
+## v1.102.0 (combined app)
+- **Timewar bot.** The host can add a bot in the lobby (up to 4 seats in all), so one person can play alone. The bot buys agents, plays its cards, stacks agents on a battlefield to gather 5 power, moves on once it holds one (leaving a guard), and removes rivals' power when the battlefield is full. It beats random play in 58 of 60 test games. It moves about once every 0.7 seconds.
+## v1.101.0 (combined app)
+- **New game: Timewar** at `/timewar/` (tile on the start page): a conquest of time for 2 to 4 players, played online in rooms like Dawn (room code, lobby, reconnect). First playable version.
+  - The board is the 12 nations of your map file in three eras: 36 battlefields with their start power and per-era borders, with your pictures on the nations (Aztec and Maya share the pre-Columbian map, split in two).
+  - Each player has one agent per era, earns 1 gold per agent in play, and can place, move, gather power, remove power, buy more agents (1, 2, 2, 2, 3, 3, 4, 5, 5 gold) and play cards. Each agent acts once a turn. A battlefield holds 6 power; 5 power on one is a point.
+  - Each turn a world event is drawn with a location and an era and happens on that battlefield (24 events, 8 from your notes and 16 drafts).
+  - Places and historical persons from your list are cards (Senate, Timeline, Trade Centre, Holy Place, Caesar, Genghis Khan, Richard, Saladin, Columbus, Marco Polo).
+  - Win at the end of a round with 5 points and 2 of your 3 secret goals (12 draft goals), or by most points after 20 rounds.
+  - A player who is away for a minute loses their turn.
+  - All numbers, cards and goals are drafts to be tuned. Tests include 120 random-bot games.
+
+## v1.100.0 (combined app)
+- **The end-of-era card stays visible all era.** A tile "End of era: <name>" sits in the top bar next to the era; hover or click it to read the card. Good end-of-era cards glow gold (slowly pulsing, also when the card is drawn and in the new-era splash), neutral ones don't glow, bad ones glow dark red. Each end-of-era event now has a `tone` (good, neutral or bad) in `content.yaml`.
+
+## v1.99.0 (combined app)
+- **End-of-era events reworked.** Prehistory is now *Dawn of Agriculture* (good), *Plough and Spear* (neutral) and *Unstable Climate* (bad). *Cult of the Ancestors* and *Climate Crisis* are out of the deck (Cult of the Ancestors stays in the files).
+  - *Plough and Spear*: every troop is worth +1 strength, every raid draws 1 more enemy card, and 2 *Nomad Raiders* (new raid card) are shuffled into the era deck.
+  - *Unstable Climate*: every farm costs 2 more production to build for the whole era.
+  - *Age of Philosophers*: +1 research, every idle person produces +1 research, hand size -1 and food -1 per turn.
+- New effects `raidDraw`, `idleIncome` and `eraDeckAdd`.
+
+## v1.98.0 (combined app)
+- **The Clintonian Salt Mines are disabled** (kept in the content file). They are now a minor wonder for 2+ players, theme *jealousy*: +2 production and +2 culture per turn and mines cost 2 less production (at least 1). What happens when another player draws a minor or great wonder is not decided yet, so the old great-wonder bonus is gone.
+- **Renamed:** Legion Tactics → *Professional Armies*, Gallic Warband → *Tribal Warband*, The Goths Invade → *Barbarian Invasion* (English and Swedish).
+- **Hannibal at the Gates:** if a player has Hannibal as leader the crisis is cancelled and that player gets +4 influence instead.
+- **End-of-era events:** each era now has exactly one good, one neutral and one bad. Prehistory: *Dawn of Agriculture* (good: +1 farm slot, +1 food), *Cult of the Ancestors* (neutral), *Climate Crisis* (bad: colonies cost 1 more settler, invasions +2). Ancient: *The Iron Age Dawns* (good: +1 mine slot, +1 production), *Age of Philosophers* (neutral), *Bronze Age Collapse* (bad).
+
+## v1.97.0 (combined app)
+
+- Dawn: new Classical great wonder, The Clintonian Salt Mines. When built, every player gets +2 production and +2 culture per turn, and Stability drops by 3. The player who brought the card to the board gets 5 production and 5 culture whenever another player brings a great wonder to the board.
+
+## v1.96.1 (combined app)
+
+- Dawn: a hidden language, Mundana, that only an admin can choose on the create-room screen. It renames the 17 great wonders and the great people, for everyone in that room (it overrides their own language choice); everything else keeps its normal name. Not listed in the language dropdown.
+
+## v1.96.0 (combined app)
+
+- Dawn: a language switch in the header renames every card, great wonder, land, building and era (and those names in the game log). English and Swedish are included; the choice is remembered in the browser. To add a language, copy `dawn/lang/en.json` (a template listing every id), translate the names, and add the file to `languages.json`. Card texts are not translated yet.
+
+## v1.95.7 (combined app)
+
+- Dawn: Great Work with no great wonder being built gives every player +1 production, and the card goes back into the future events deck (it no longer banks the gift).
+
+## v1.95.6 (combined app)
+
+- Dawn: an empty bonus slot glows gold, slowly pulsing, while you hold a bonus card that fits it.
+
+## v1.95.5 (combined app)
+
+- Dawn: great person cards show their picture from the top, so faces (Ramses) are no longer cut off.
+
+## v1.95.4 (combined app)
+
+- Dawn: Great Work now gives 6 of ONE resource that the players choose when it strikes (a button per resource a wonder still needs); it goes into the great wonder nearest completion that needs it and what the wonder does not need is lost (before, it spilled over into other resources). Fixed a bug where the event resolved without asking.
+- Dawn: Spearmen can only be dropped into the Warriors slot, and building bonuses cannot be dropped into the Warriors or Population slots.
+
+## v1.95.3 (combined app)
+
+- Dawn: The Great Hunter gives +2 food per turn (was +1).
+
+## v1.95.2 (combined app)
+
+- Dawn: only 1 card leaves the queue each round, whatever the number of players.
+
+## v1.95.1 (combined app)
+
+- Dawn: Animal Husbandry only fits a Farm slot; Pottery in a Hunters/Gatherers slot gives gatherers +1 food; Mysticism is now a global +1 culture per turn.
+
+## v1.95.0 (combined app)
+
+- Dawn: when an event leaves the queue untaken, a popup shows the face-down card that was lost.
+- Dawn: era decks hold 2+X great people, 20+2X actions, X+1 great wonders and 2+X responses.
+- Dawn: cards now say what is global (always on), what is a bonus (works only in a slot) and what happens when played. Fire (+2 Health, +2 raid defense in a Hunters/Gatherers slot; 1 troop when played), Stone Tools and Lithic Art (Hunters/Gatherers slots only; Lithic Art also +2 influence when played), Hunting (global +1 food, 1 troop), Animal Husbandry (bonus; +2 production when played), Pottery (global +1 food and +1 hand size; +2 food when played) and Mysticism (bonus). When a retired building disappears, the cards in its slots go back to the tech list.
+- Dawn: the Prehistoric great wonders cost about half as much.
+- Dawn: new required event Great Work (two copies in every era deck): 6 of the resource a great wonder needs most go into the wonder closest to done (kept for the next wonder if none is being built).
+
+## v1.94.1 (combined app)
+
+- Dawn: minor wonders no longer cost production upkeep; only great wonders of earlier eras do.
+
+## v1.94.0 (combined app)
+
+- Dawn: the "End of an Era" cards are gone. One era-end event (chosen at random from the era's list) now lies at the very bottom of each era deck, and the era ends when it is turned up; its effects still last through the next era. The last era has a single end card at the bottom that wins the game. Eras now last until the deck is nearly used up, so required cards (Agriculture, Metalworking, Markets) always come up.
+
+## v1.93.11 (combined app)
+
+- Dawn: the face-down card you get with an event is always shown (it used to be skipped when it was a city state or great wonder, which never reach the hand); the turn-start draw pop-up also says what a city state does.
+
+## v1.93.10 (combined app)
+
+- Dawn: New Trading Route is now a standing route: every round you pay 1 of one resource and your ally gets 2 of the other (shown in both players' per-round income).
+
+## v1.93.9 (combined app)
+
+- Dawn: cards with art now show the picture as a banner on top and the text on a solid dark panel below, so it is readable everywhere (hand, queue, event popup, catalogue).
+
+## v1.93.8 (combined app)
+
+- Dawn: card art for the 22 Classical cards: Iron Working, Philosophy, Mathematics, Engineering, Roman Concrete, Pericles, Hannibal, Cleopatra, Cyrus, Augustus, Legion Tactics, Aqueducts, The Forum, Pax Romana, Gallic Warband, The Goths Invade, Hannibal at the Gates, End of an Era (Classical), The Parthenon, The Colosseum, The Pantheon and The Great Wall.
+
+## v1.93.7 (combined app)
+
+- Dawn: card art for 21 more cards: Lithic Art, Legendary Predator, Climate Crisis, Cult of the Ancestors, End of an Era (Prehistoric), Metalworking, Markets, Bronze Age Collapse, The Iron Age Dawns, Age of Philosophers, Hatshepsut, Sargon, King Minos, Imhotep, Irrigation Canals, Sailing, The Pharaoh's Curse, Volcano of Thera, the Palace of Knossos, the Ziggurat of Ur and the Temple of Karnak.
+
+## v1.93.6 (combined app)
+
+- Dawn: the era banner shows the era-end event that closed the previous era as a card (Dawn of Agriculture, Climate Crisis...). When the whole game ends there is no new era and so no card.
+
+## v1.93.5 (combined app)
+
+- Dawn: hover over "Hand N" in The tribe to see that player's cards (the server now sends every player's hand to the team).
+
+## v1.93.4 (combined app)
+
+- Dawn: fixed a required card (Markets, Stone Tools, Agriculture, Metalworking) turning up twice in an era deck: it is put in once, and the random fill no longer draws another copy.
+
+## v1.93.3 (combined app)
+
+- Dawn: before a bot sends resources, troops or settlers to a land found by an event, it checks that the players can pay all of it together. If they can't (the land would be lost anyway), it sends nothing.
+
+## v1.93.2 (combined app)
+
+- Dawn: a big banner opens each era: "Prehistory / The prehistoric era begins…", then "The ancient era begins…" and so on, with the era-end effects carried over listed under it. Click to close, or it fades after a few seconds.
+
+## v1.93.1 (combined app)
+
+- Dawn: lands found by an event, crises and lasting events are laid out in a grid instead of one long column, and the Done / Look at the board buttons of the event pop-up stay in view at the bottom, so you no longer have to zoom out.
+
+## v1.93.0 (combined app, branch new-era)
+
+- Dawn: the Ancient and Classical eras filled out. Ancient: wonders Palace of Knossos, Ziggurat of Ur and Temple of Karnak; great people Hatshepsut, Sargon of Akkad, King Minos and Imhotep; techs Irrigation Canals and Sailing; events Pharaoh's Curse and Volcano of Thera. Classical: wonders The Pantheon and The Great Wall; great people Cleopatra, Cyrus the Great and Augustus; techs Roman Concrete and Legion Tactics (a Warriors slot card); minor wonders Aqueducts and The Forum; the crisis Hannibal at the Gates (a strength-5 card added to the enemy deck each round, then a raid and an invasion) and the boon Pax Romana.
+
+## v1.92.0 (combined app)
+
+- Dawn: a Classical era (iron age, classical Greece, Rome) now follows the Ancient era, and ending it wins the game. The Ancient era is now the early civilisations (bronze age, Egypt, Mesopotamia) and ends with one of three era-end events: Bronze Age Collapse, The Iron Age Dawns or Age of Philosophers. The Greek and Roman cards moved to the Classical era: The Great Library, Great Lighthouse, Colossus, Roman Roads, Tomyris, Alexander, Julius Caesar, Archimedes, Code of Laws. New in Classical: wonders The Parthenon and The Colosseum, great people Pericles and Hannibal, techs Iron Working, Philosophy, Mathematics and Engineering, and the raid and invasion Gallic Warband and The Goths Invade. Hostility is split between the eras (Ancient 2s and 3s, Classical 3s and 5s).
+
 ## v1.91.0 (combined app)
 
 - Dawn: under Buildings there is now a Population section with the idle population and the warriors, each with bonus slots like a building. The population starts with no bonus slot, the warriors with one. Spearmen is now a bonus-slot card for the warriors: slot it to get its stronger troops (and the dearer training and upkeep), take it out (1 action) when the economy needs relief. Troop strength bonuses from slotted cards are per player.

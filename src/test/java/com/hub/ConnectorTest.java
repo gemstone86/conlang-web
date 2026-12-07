@@ -179,4 +179,65 @@ class ConnectorTest {
         assertEquals(200, rv.statusCode(), rv.body());
         assertEquals(404, mcpRaw(key, "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}").statusCode());
     }
+
+    @Test
+    void writeGrants() throws Exception {
+        HttpClient boss = client();
+        post(boss, "/api/auth/register", "{\"username\":\"boss\",\"password\":\"secret-pass\"}", false);
+        post(boss, "/api/auth/login", "{\"username\":\"boss\",\"password\":\"secret-pass\"}", false);
+        long world = om.readTree(post(boss, "/rune/api/worlds", "{\"name\":\"W\"}", false).body()).path("id").asLong();
+        long lang = om.readTree(post(boss, "/rune/api/languages", "{\"worldId\":" + world + ",\"name\":\"L\"}", false).body()).path("id").asLong();
+
+        assertEquals("edit,delete", com.hub.connector.ConnectorKeys.normalizeScopes("delete, bogus ,edit"));
+        assertEquals("", com.hub.connector.ConnectorKeys.normalizeScopes(java.util.List.of("bogus")));
+
+        String ro = keyFor(boss, "{\"username\":\"boss\",\"label\":\"ro\"}");
+        String ed = keyFor(boss, "{\"username\":\"boss\",\"label\":\"ed\",\"scopes\":[\"edit\"]}");
+        String del = keyFor(boss, "{\"username\":\"boss\",\"label\":\"del\",\"scopes\":[\"edit\",\"delete\"]}");
+
+        // read-only key: write tools are neither listed nor callable
+        assertFalse(toolNames(ro).contains("rune_edit"));
+        assertEquals(-32602, rpc(ro, "tools/call", "{\"name\":\"rune_edit\",\"arguments\":{}}").path("error").path("code").asInt());
+        // edit key lists edit tools but not the delete one
+        java.util.Set<String> en = toolNames(ed);
+        assertTrue(en.containsAll(java.util.List.of("rune_edit", "rune_save_sentence", "rune_undo")), en.toString());
+        assertFalse(en.contains("rune_delete_sentence"));
+        assertTrue(toolNames(del).contains("rune_delete_sentence"));
+
+        // create, update through the edit key; the change is really there
+        JsonNode created = data(tool(ed, "rune_edit", "{\"language_id\":" + lang + ",\"entity\":\"word\",\"action\":\"CREATE\",\"payload\":{\"gloss\":\"moon\",\"form\":\"luna\",\"year\":0}}"));
+        assertTrue(get(boss, "/rune/api/languages/" + lang + "/words").body().contains("luna"), created.toString());
+        long wid = om.readTree(get(boss, "/rune/api/languages/" + lang + "/words").body()).findValue("id").asLong();
+        data(tool(ed, "rune_edit", "{\"language_id\":" + lang + ",\"entity\":\"word\",\"action\":\"UPDATE\",\"entity_id\":" + wid + ",\"payload\":{\"form\":\"lunae\"}}"));
+        assertTrue(get(boss, "/rune/api/languages/" + lang + "/words").body().contains("lunae"));
+
+        // delete needs its own grant
+        String delArgs = "{\"language_id\":" + lang + ",\"entity\":\"word\",\"action\":\"DELETE\",\"entity_id\":" + wid + "}";
+        assertTrue(tool(ed, "rune_edit", delArgs).path("isError").asBoolean());
+        assertTrue(get(boss, "/rune/api/languages/" + lang + "/words").body().contains("lunae"));
+        data(tool(del, "rune_edit", delArgs));
+        assertFalse(get(boss, "/rune/api/languages/" + lang + "/words").body().contains("lunae"));
+
+        // undo brings it back
+        data(tool(ed, "rune_undo", "{\"language_id\":" + lang + "}"));
+        assertTrue(get(boss, "/rune/api/languages/" + lang + "/words").body().contains("lunae"));
+        assertTrue(get(boss, "/rune/api/admin/log?category=connector").body().contains("ed"));
+        // leave no keys behind for the other test
+        for (JsonNode k : om.readTree(get(boss, "/rune/api/admin/connector-keys").body()))
+            if ("boss".equals(k.path("username").asText()))
+                boss.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/rune/api/admin/connector-keys/" + k.path("id").asLong())).DELETE().build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    private String keyFor(HttpClient admin, String body) throws Exception {
+        HttpResponse<String> r = post(admin, "/rune/api/admin/connector-keys", body, false);
+        assertEquals(200, r.statusCode(), r.body());
+        String url = om.readTree(r.body()).path("url").asText();
+        return url.substring(url.lastIndexOf('/') + 1);
+    }
+
+    private java.util.Set<String> toolNames(String key) throws Exception {
+        java.util.Set<String> names = new java.util.HashSet<>();
+        for (JsonNode t : rpc(key, "tools/list", "{}").path("result").path("tools")) names.add(t.path("name").asText());
+        return names;
+    }
 }

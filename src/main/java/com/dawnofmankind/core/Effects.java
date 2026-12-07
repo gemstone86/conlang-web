@@ -21,6 +21,7 @@ import java.util.Set;
  * (fewer settlers needed per land), strengthPerTwoTroops (military strength +n for every 2 troops), giveCards (the
  * owner may give up to n cards to teammates for 1 action), freeRecruit (leader: the first troop trained each round takes no action),
  * freeTech (leader: the next technology played is free), healthMod (a land: Health counts n more or less while it is held), troopStrength (every troop is worth n more strength), recruitExtra (troops cost this much more to train),
+ * raidDraw (every raid draws n more enemy cards), idleIncome ({research: 1}: each idle person produces this), eraDeckAdd ({nomad_raiders: 2}: copies added to the deck of the era that begins),
  * troopUpkeep (food per troop each round, may be 0.5), buildingDiscount ({building: temple, production: 1}: that building costs less),
  * retireBuilding (no more of that building can be built or expanded), unlockBuilding (a tech makes a locked building such as the market available to everyone), halveWonderUpkeep (the upkeep of wonders from earlier eras is halved),
  * growthDiscount (growing costs n less food), wonderDouble (resources given to great wonders count double), incomePerTerritory ({food: 1}: per territory in the realm),
@@ -41,10 +42,10 @@ public final class Effects {
 
     static final Set<String> IMMEDIATE = Set.of("gain", "lose", "population", "army", "stability", "health", "draw",
             "extraActions", "addCrisis", "destroyBuilding", "freeBuilding", "discover", "colony", "civilWar", "enemy", "settle", "core", "removeLand", "coreTerritory", "hostility",
-            "threat", "enemyCard", "invadeIfStronger", "raidAll", "invasion", "healthTest", "trade");
+            "wonderGift", "threat", "enemyCard", "invadeIfStronger", "raidAll", "invasion", "healthTest", "trade");
     static final Set<String> LASTING = Set.of("income", "perWorker", "handLimit", "actionsPerTurn", "raidDefense",
             "mitigate", "buildDiscount", "sharedPool", "victoryPoints", "invasionDefense", "faceUpLands", "settleDiscount", "freeSettlers", "strengthPerTwoTroops", "giveCards", "freeRecruit", "strengthBonus", "ownStrengthPerTwoTroops", "maxSlots", "buildCost", "wonderGrowth", "eventUnder", "actionsToHand",
-            "growthDiscount", "wonderDouble", "incomePerTerritory", "noEnemy", "halveEnemy", "healthMod", "troopStrength", "recruitExtra", "troopUpkeep", "freeTech", "buildingDiscount", "halveWonderUpkeep", "unlockBuilding", "retireBuilding", "invasionStrength", "settlerCost");
+            "growthDiscount", "wonderDouble", "incomePerTerritory", "noEnemy", "halveEnemy", "healthMod", "troopStrength", "recruitExtra", "troopUpkeep", "freeTech", "buildingDiscount", "halveWonderUpkeep", "unlockBuilding", "retireBuilding", "invasionStrength", "settlerCost", "raidDraw", "idleIncome", "eraDeckAdd");
     static final Set<String> RESPONSE = Set.of("defense", "halve", "cancel", "healthBonus");
 
     static String key(Map<String, Object> e) {
@@ -74,7 +75,11 @@ public final class Effects {
         public final EnumMap<Res, Integer> buildDiscount = Res.empty();
         public final EnumMap<Res, Integer> poolIncome = Res.empty();
         public final Set<String> mitigate = new HashSet<>();
-        public int handLimit, actionsPerTurn, raidDefense, victoryPoints, invasionDefense, faceUpLands, freeSettlers, strengthPerTwoTroops, giveCards, freeRecruit, strengthBonus, ownStrengthPerTwoTroops, growthDiscount, wonderDouble, healthMod, troopStrength, invasionStrength, settlerCost;
+        public int handLimit, actionsPerTurn, raidDefense, victoryPoints, invasionDefense, faceUpLands, freeSettlers, strengthPerTwoTroops, giveCards, freeRecruit, strengthBonus, ownStrengthPerTwoTroops, growthDiscount, wonderDouble, healthMod, troopStrength, invasionStrength, settlerCost, raidDraw;
+        /** Idle people each produce this (Age of Philosophers). */
+        public final EnumMap<Res, Integer> idleIncome = Res.empty();
+        /** Cards added to the next era deck: id to copies (Plough and Spear). */
+        public final Map<String, Integer> eraDeckAdd = new HashMap<>();
         /** Spear Men: troops cost more to train and eat food. */
         public final EnumMap<Res, Integer> recruitExtra = Res.empty();
         public double troopUpkeep;
@@ -118,6 +123,9 @@ public final class Effects {
                 case "invasionDefense" -> invasionDefense += Y.toInt(v);
                 case "invasionStrength" -> invasionStrength += Y.toInt(v);
                 case "settlerCost" -> settlerCost += Y.toInt(v);
+                case "raidDraw" -> raidDraw += Y.toInt(v);
+                case "idleIncome" -> Res.parse(v).forEach((r, n) -> idleIncome.merge(r, n, Integer::sum));
+                case "eraDeckAdd" -> Y.map(v).forEach((id, n) -> eraDeckAdd.merge(String.valueOf(id), Y.toInt(n), Integer::sum));
                 case "faceUpLands" -> faceUpLands += Y.toInt(v);
                 case "freeSettlers" -> freeSettlers += Y.toInt(v);
                 case "strengthPerTwoTroops" -> strengthPerTwoTroops += Y.toInt(v);
