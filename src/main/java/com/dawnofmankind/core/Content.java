@@ -31,14 +31,16 @@ public final class Content {
         public Map<String, int[]> eraDeck = new LinkedHashMap<>();
         /** Worker slots every player has for land-bound buildings (farm, mine) before any territory. */
         public Map<String, Integer> homeSlots = new LinkedHashMap<>();
-        public int startTerritories, growthStep;
+        /** Upgrade slots of the people themselves: "warriors" (the army) and "population" (idle people). */
+        public Map<String, Integer> unitSlots = new LinkedHashMap<>();
+        public int startTerritories, growthPerPerson;
         /** Extra production for each level a building already has. */
         public int buildingEscalation;
         public EnumMap<Res, Integer> colonizeCostPerPlayer, colonizeEscalationPerPlayer;
         public int colonizeFreeTerritories, faceUpLands, colonizeSettlersPerPlayer;
 
         public int removedPerRound(int players) {
-            return removedPerRound.getOrDefault(players, players <= 2 ? 1 : players <= 4 ? 2 : 3);
+            return removedPerRound.getOrDefault(players, 1);
         }
     }
 
@@ -48,6 +50,10 @@ public final class Content {
         public boolean buildable;
         /** Cannot be built until a tech with {@code unlockBuilding} for it has been researched. */
         public boolean locked;
+        /** The land slots this building uses (territories and maxSlots name it): gatherers use the farm slots, hunters the mine slots. */
+        public String slotKey;
+        /** Cards that change what this building produces (techs, minor wonders) each need one of these; they never grow with the building. */
+        public int upgradeSlots;
         public EnumMap<Res, Integer> cost, perWorker, upkeep;
     }
 
@@ -66,6 +72,8 @@ public final class Content {
         public List<String> respondsTo = List.of();
         // events
         public String category, kind, target;
+        /** An end-of-era event: good, neutral or bad (shown with a gold glow, none, or a dark red glow). */
+        public String tone;
         public int strengthBase, strengthPerPlayer, threshold;
         /** A raid draws this many enemy cards: base + perEra × the era's number. -1 when the card has a fixed strength. */
         public int drawsBase = -1, drawsPerEra;
@@ -77,10 +85,15 @@ public final class Content {
         public List<Map<String, Object>> ongoing = new ArrayList<>();
         public EnumMap<Res, Integer> cleanseCost;
         public boolean eraTrigger, crisis, persistent;
+        /** Techs and minor wonders: lasting effects that are always on, effects that work only while the card sits in an upgrade slot, and the building types whose slots it fits (empty: any). */
+        public List<Map<String, Object>> global = new ArrayList<>(), bonus = new ArrayList<>();
+        public List<String> slotIn = new ArrayList<>();
         /** An era-end event: the era whose end it can be (listed under that era's endEvents). */
         public String eraEnd;
         /** Always in the era deck of the era that lists it (it takes one of the places of its kind). */
         public boolean required;
+        /** How many copies a required card puts in the era deck. */
+        public int requiredCopies = 1;
         /** Minor wonders: the era after which the bonuses stop. */
         public String obsoleteAfter;
         /** The card is only put in the era deck when at least this many play. */
@@ -231,9 +244,10 @@ public final class Content {
             rp.forEach((k, v) -> rules.removedPerRound.put(Y.toInt(k), Y.toInt(v)));
         }
         Y.map(m.get("homeSlots")).forEach((k, v) -> rules.homeSlots.put(k, Y.toInt(v)));
+        Y.map(m.get("unitSlots")).forEach((k, v) -> rules.unitSlots.put(k, Y.toInt(v)));
         rules.startTerritories = Y.i(m, "startTerritories", 2);
         rules.faceUpLands = Y.i(m, "faceUpLands", 2);
-        rules.growthStep = Y.i(m, "growthStep", 4);
+        rules.growthPerPerson = Y.i(m, "growthPerPerson", 2);
         rules.buildingEscalation = Y.i(m, "buildingEscalation", 1);
         Map<String, Object> col = Y.map(m.get("colonize"));
         rules.colonizeCostPerPlayer = Res.parse(col.get("costPerPlayer"));
@@ -254,6 +268,8 @@ public final class Content {
         b.slots = Y.i(m, "slots", 2);
         b.buildable = !m.containsKey("buildable") || Y.b(m, "buildable");
         b.locked = Y.b(m, "locked");
+        b.slotKey = Y.s(m, "slotKey", id);
+        b.upgradeSlots = Y.i(m, "upgradeSlots", 1);
         b.cost = Res.parse(m.get("cost"));
         b.perWorker = Res.parse(m.get("perWorker"));
         b.upkeep = Res.parse(m.get("upkeep"));
@@ -279,8 +295,12 @@ public final class Content {
         c.type = CardType.valueOf(Y.s(m, "type", "action").toUpperCase().replace(' ', '_'));
         c.cost = Res.parse(m.get("cost"));
         c.effects = effects(m.get("effects"));
+        c.global = effects(m.get("global"));
+        c.bonus = effects(m.get("bonus"));
+        c.slotIn.addAll(Y.strings(m.get("slotIn")));
         c.respondsTo = Y.strings(m.get("respondsTo"));
         c.category = Y.s(m, "category", null);
+        c.tone = Y.s(m, "tone", null);
         c.kind = Y.s(m, "kind", "effects");
         c.target = Y.s(m, "target", "civ");
         Map<String, Object> dr = Y.map(m.get("draws"));
@@ -312,6 +332,7 @@ public final class Content {
         c.eraEnd = Y.s(m, "eraEnd", null);
         c.land = Y.s(m, "land", null);
         c.required = Y.b(m, "required");
+        c.requiredCopies = Y.i(m, "requiredCopies", 1);
         c.minPlayers = Y.i(m, "minPlayers", 1);
         c.obsoleteAfter = Y.s(m, "obsoleteAfter", null);
         c.helper = Y.b(m, "helper");

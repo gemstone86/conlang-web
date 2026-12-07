@@ -13,6 +13,7 @@ import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 import java.util.TreeMap;
 
 /**
@@ -54,6 +55,9 @@ public final class View {
         v.put("era", g.era().name);
         v.put("eraIndex", g.eraIndex);
         v.put("eraCount", g.content.eras.size());
+        v.put("eraNames", g.content.eras.stream().map(e -> e.name).toList());
+        v.put("eraBoons", g.eraBoons.stream().map(b -> def(b.def())).toList());
+        v.put("eraEnded", g.eraBoons.stream().filter(b -> b.era() == g.eraIndex).findFirst().map(b -> def(b.def())).orElse(null));   // the card that ended the previous era
         v.put("firstPlayer", g.firstPlayer);
         v.put("actionsLeft", g.players.get(seat).actions);
         v.put("pickSeconds", g.pickSeconds);
@@ -194,6 +198,10 @@ public final class View {
             Map<String, Integer> net = new LinkedHashMap<>(inc);          // after what the round takes: upkeep for wonders of earlier eras
             net.merge(Res.PRODUCTION.key(), -g.wonderUpkeep(p), Integer::sum);
             g.buildingUpkeep(p).forEach((r, amount) -> net.merge(r.key(), -amount, Integer::sum));
+            for (Game.Route rt : g.routes) {
+                if (rt.from() == p.seat) rt.give().forEach((r, n) -> net.merge(r.key(), -n, Integer::sum));
+                if (rt.to() == p.seat) rt.get().forEach((r, n) -> net.merge(r.key(), n, Integer::sum));
+            }
             pm.put("net", net);
             pm.put("incomeSources", incomeSources(g, p));
             pm.put("actionSources", actionSources(g, p));
@@ -215,26 +223,52 @@ public final class View {
                 each.forEach((r, n) -> { if (n * g.working(p, b) != 0) makes.put(r, n * g.working(p, b)); });
                 bm.put("makes", makes);
                 bm.put("each", each);
+                bm.put("upgradeSlots", b.def.upgradeSlots);
+                bm.put("upgrades", b.upgrades.stream().map(View::def).toList());
                 bs.add(bm);
             }
             pm.put("buildings", bs);
+            // researched techs and your minor wonders that make a building better, and are not in a slot yet
+            List<Object> slotCards = new ArrayList<>();
+            for (Content.CardDef c : g.slottable(p)) slotCards.add(def(c));
+            pm.put("slotCards", slotCards);
+            Map<String, Object> units = new LinkedHashMap<>();
+            for (String k : List.of("warriors", "population")) {
+                Map<String, Object> um = new LinkedHashMap<>();
+                um.put("slots", g.content.rules.unitSlots.getOrDefault(k, 0));
+                um.put("upgrades", (k.equals("warriors") ? p.warriorUpgrades : p.populationUpgrades).stream().map(View::def).toList());
+                units.put(k, um);
+            }
+            pm.put("units", units);
             pm.put("techs", p.techs.stream().map(View::def).toList());
             if (p.leader != null) pm.put("leader", def(p.leader));
             if (p.pendingLeader != null) pm.put("pendingLeader", def(p.pendingLeader));
             pm.put("freeTech", g.freeTechAvailable(p));
             pm.put("wonderUpkeep", g.wonderUpkeep(p));
             pm.put("minorWonders", p.minorWonders.stream().map(View::def).toList());
-            if (p.seat == seat) pm.put("hand", p.hand.stream().map(View::card).toList());
+            pm.put("hand", p.hand.stream().map(View::card).toList());          // a team game: everyone may look at the others' hands
             pm.put("done", p.done);
             pm.put("actions", p.actions);
+            if (p.cheat) pm.put("cheat", true);
             if (p.seat == seat && g.phase == Game.Phase.TURNS) {
                 pm.put("turnSeq", p.turnSeq);
                 pm.put("turnEvents", p.turnEvents);
                 if (p.turnDraw != null) pm.put("turnDraw", card(p.turnDraw));
+                pm.put("faceDownSeq", p.faceDownSeq);
+                if (p.faceDown != null) pm.put("faceDown", card(p.faceDown));
             }
             players.add(pm);
         }
         v.put("players", players);
+        List<Object> lost = new ArrayList<>();
+        for (Game.LostCard l : g.lostCards.subList(Math.max(0, g.lostCards.size() - 4), g.lostCards.size())) {
+            Map<String, Object> lm = new LinkedHashMap<>();
+            lm.put("seq", l.seq());
+            lm.put("event", l.event());
+            lm.put("card", def(l.card()));
+            lost.add(lm);
+        }
+        v.put("lostCards", lost);
 
         if (seat >= 0 && seat < g.players.size()) {
             Player me = g.players.get(seat);
@@ -276,6 +310,12 @@ public final class View {
             pm.put("halve", pe.halve);
             pm.put("cancel", pe.cancel);
             pm.put("accept", pe.accept);
+            if (pe.event.def.effects.stream().anyMatch(e -> e.containsKey("wonderGift"))) {
+                List<String> opts = new ArrayList<>();
+                for (Res r : Res.values()) if (g.greatWonders.stream().anyMatch(w -> !w.done && w.def.cost(g.players.size()).get(r) > w.paid.get(r))) opts.add(r.key());
+                pm.put("giftOptions", opts);
+                pm.put("giftChoice", pe.giftChoice == null ? null : pe.giftChoice.key());
+            }
             if (pe.event.def.offerCost != null && !Res.isZero(pe.event.def.offerCost)) pm.put("offerCost", res(pe.event.def.offerCost));
             pm.put("preview", preview(g, pe));
             v.put("pending", pm);
@@ -362,6 +402,14 @@ public final class View {
             b.def.upkeep.forEach((r, n) -> up.put(r, -n));
             add.accept("Upkeep: " + b.def.name, up);
         }
+        for (Game.Route rt : g.routes) {
+            if (rt.from() == p.seat) {
+                EnumMap<Res, Integer> pay = Res.empty();
+                rt.give().forEach((r, n) -> pay.put(r, -n));
+                add.accept("Trading route to " + g.players.get(rt.to()).name, pay);
+            }
+            if (rt.to() == p.seat) add.accept("Trading route from " + g.players.get(rt.from()).name, rt.get());
+        }
         return out;
     }
 
@@ -423,6 +471,9 @@ public final class View {
             if (d.helper) continue;
             Map<String, Object> m = def(d);
             m.put("era", d.era);
+            int copies = 0;
+            for (Content.EraDef e : content.eras) copies += e.cards.getOrDefault(d.id, 0);
+            m.put("copies", copies);
             if (d.minPlayers > 1) m.put("minPlayers", d.minPlayers);
             cards.add(m);
         }
@@ -508,6 +559,10 @@ public final class View {
         m.put("name", d.name);
         m.put("type", d.type.name().toLowerCase());
         m.put("text", d.text);
+        if (d.tone != null) m.put("tone", d.tone);
+        if ((d.type == CardType.TECH || d.type == CardType.MINOR_WONDER) && (!d.bonus.isEmpty() || d.effects.stream().anyMatch(Effects::needsSlot))) m.put("slottable", true);
+        if (!d.slotIn.isEmpty()) m.put("slotIn", d.slotIn);
+        if (Stream.concat(d.effects.stream(), d.bonus.stream()).anyMatch(e -> Effects.UNIT_KEYS.contains(Effects.key(e)))) m.put("slotsInto", "warriors");
         if (!Res.isZero(d.cost)) m.put("cost", res(d.cost));
         if (d.isEvent()) {
             m.put("category", d.category);

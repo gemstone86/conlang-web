@@ -292,6 +292,9 @@ async function fillLoanWords() {
 }
 function syncRefBox() {
   const on = $('#w_isref') && $('#w_isref').checked;
+  // the list of words to refer to is only built when it is needed: it has an entry for every word of the language
+  const dl = $('#w_refs');
+  if (on && dl && !dl.childElementCount) dl.innerHTML = S.words.filter(x => !x.ref_to).map(x => `<option value="${esc(x.gloss)} #${x.id}">${esc(x.form)}</option>`).join('');
   if ($('#w_ref')) $('#w_ref').hidden = !on;
   if ($('#w_form')) $('#w_form').hidden = !!on;
   if (on && $('#w_isloan') && $('#w_isloan').checked) { $('#w_isloan').checked = false; syncLoanBox(); $('#w_form').hidden = true; }

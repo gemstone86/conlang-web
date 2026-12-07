@@ -9,12 +9,15 @@ import com.dawnofmankind.core.Content.WonderDef;
 import com.dawnofmankind.core.Effects.Mods;
 import com.dawnofmankind.core.Player.Building;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * One game of Dawn of Mankind: the whole state and every rule. Not thread-safe; the caller (a room) serialises calls.
@@ -58,6 +61,8 @@ public final class Game {
         public final EnumMap<Res, Integer> paid = Res.empty();
         public final Map<Integer, EnumMap<Res, Integer>> bySeat = new LinkedHashMap<>();
         public boolean done;
+        /** The seat of the player who brought the wonder to the board (-1: nobody). */
+        public int owner = -1;
 
         WonderProgress(WonderDef def) {
             this.def = def;
@@ -132,6 +137,8 @@ public final class Game {
         public int defenseBonus, healthBonus;
         public boolean halve, cancel;
         public Boolean accept;
+        /** Great Work: the resource the players chose for the gift (none: the kind a wonder needs most). */
+        public Res giftChoice;
         /** Sent by a crisis, not drawn from the event deck. */
         boolean fromCrisis;
 
@@ -177,6 +184,14 @@ public final class Game {
     public final EnumMap<Res, Integer> pool = Res.empty();
     public final List<Territory> worldDeck = new ArrayList<>();
     public final List<Territory> realm = new ArrayList<>();
+    /** Standing trading routes: every round `from` pays `give` and `to` receives `get`. */
+    public record Route(int from, int to, EnumMap<Res, Integer> give, EnumMap<Res, Integer> get) { }
+    public final List<Route> routes = new ArrayList<>();
+    /** A face-down card that was lost when its event left the queue untaken. */
+    public record LostCard(int seq, String event, CardDef card) { }
+    public final List<LostCard> lostCards = new ArrayList<>();
+    /** Great Work found no great wonder to help: the card goes back into the future events instead of the past ones. */
+    private boolean greatWorkReturns;
     public final List<Frontier> frontier = new ArrayList<>();
 
     private List<CardInst> drawn = new ArrayList<>();
@@ -184,6 +199,8 @@ public final class Game {
     public Pending pending;
     public int eventsDrawnThisRound;
     private boolean eraEnding;
+    /** The era-end event at the bottom of the era deck (not in the last era): turned up, it ends the era. */
+    private CardInst eraEndCard;
     /** End-of-era cards placed on the queue in this era; the era-end event strikes when the last one is. */
     private int endCardsPlaced;
     /** The era-end events in force: their effects last through the era after the one they ended. */
@@ -334,25 +351,36 @@ public final class Game {
             boolean cycle = !kind.equals("great_wonder") && !kind.equals("hostility");
             List<CardInst> picked = new ArrayList<>(), bag = new ArrayList<>();
             // required cards (the Markets tech) are always in the deck, one copy each
-            for (CardInst c : pool) if (c.def.required && picked.stream().noneMatch(x -> x.def == c.def)) picked.add(inst(c.def));
+            for (CardInst c : pool) if (c.def.required && picked.stream().noneMatch(x -> x.def == c.def)) for (int k = 0; k < c.def.requiredCopies; k++) picked.add(inst(c.def));
             boolean bagUsed = false;
             while (picked.size() < want && !pool.isEmpty()) {
                 if (bag.isEmpty()) {
                     if (bagUsed && !cycle) break;
                     bagUsed = true;
-                    for (CardInst c : pool) bag.add(inst(c.def));
+                    for (CardInst c : pool) if (!c.def.required) bag.add(inst(c.def));      // required cards are already in, once
+                    if (bag.isEmpty()) break;
                     Collections.shuffle(bag, rng);
                 }
                 picked.add(bag.remove(bag.size() - 1));
             }
             if (kind.equals("era_trigger")) triggers.addAll(picked); else eraDeck.addAll(picked);
         });
+        for (EraBoon b : eraBoons)                                    // an era-end event can add cards to this deck (Plough and Spear)
+            if (b.era() == eraIndex) for (Map<String, Object> ef : b.def().effects)
+                if (ef.containsKey("eraDeckAdd")) Y.map(ef.get("eraDeckAdd")).forEach((id, n) -> {
+                    for (int i = 0; i < Y.toInt(n); i++) eraDeck.add(inst(content.cards.get(String.valueOf(id))));
+                });
         Collections.shuffle(eraDeck, rng);
+        eraEndCard = null;
+        if (eraIndex + 1 < content.eras.size() && !e.endEvents.isEmpty()) {          // one of the era-end events lies at the very bottom of the deck
+            eraEndCard = inst(content.cards.get(e.endEvents.get(rng.nextInt(e.endEvents.size()))));
+        }
         // era-trigger events go into the bottom part of the deck: they can end the era early, but not at once
         for (CardInst t : triggers) {
             int from = eraDeck.size() * (100 - content.rules.eraTriggerBottomShare) / 100;
             eraDeck.add(from + rng.nextInt(eraDeck.size() - from + 1), t);
         }
+        if (eraEndCard != null) eraDeck.add(eraEndCard);
         if (!keepQueue) {
             queue.clear();
             refillQueue();
@@ -475,6 +503,7 @@ public final class Game {
                 if (bonus != null) bonus.forEach((r, v) -> gain.merge(r, v * w, Integer::sum));
             }
             m.income.forEach((r, v) -> gain.merge(r, v, Integer::sum));
+            m.idleIncome.forEach((r, v) -> gain.merge(r, v * p.idle, Integer::sum));
             int wonderUpkeep = wonderUpkeep(p);
             if (wonderUpkeep > 0) gain.merge(Res.PRODUCTION, -wonderUpkeep, Integer::sum);
             EnumMap<Res, Integer> running = buildingUpkeep(p);               // e.g. the Market: 1 food and 1 production
@@ -496,6 +525,17 @@ public final class Game {
                 else starving.put(p.seat, starve);
             }
             log(msg);
+        }
+        for (Route r : routes) {                          // trading routes run once everyone has produced; a payer who can't afford it skips the round
+            Player from = players.get(r.from()), to = players.get(r.to());
+            boolean can = Arrays.stream(Res.values()).allMatch(x -> from.res.get(x) >= r.give().get(x));
+            if (!can) {
+                log(from.name + " cannot afford the trading route to " + to.name + " this round.");
+                continue;
+            }
+            r.give().forEach((x, v) -> from.res.merge(x, -v, Integer::sum));
+            r.get().forEach((x, v) -> to.res.merge(x, v, Integer::sum));
+            log("Trading route: " + from.name + " pays " + Res.describe(r.give()) + ", " + to.name + " gets " + Res.describe(r.get()) + ".");
         }
         // a leader like Ramses makes every unfinished great wonder grow by itself
         for (Player p : players) {
@@ -628,7 +668,7 @@ public final class Game {
             List<Integer> cards = List.of();
             if (attack != null && attack.strength() > 0) strength = attack.strength();
             else if ("raid".equals(d.kind) && d.drawsBase >= 0) {
-                int n = d.drawsBase + d.drawsPerEra * (eraIndex + 1);
+                int n = d.drawsBase + d.drawsPerEra * (eraIndex + 1) + civMods().raidDraw;
                 cards = drawEnemies(n, d.name + " draws " + n + " enemy cards");
                 strength = cards.stream().mapToInt(Integer::intValue).sum();
             } else if ("invasion".equals(d.kind)) {
@@ -665,6 +705,7 @@ public final class Game {
         if ("invasion".equals(d.kind)) return players.stream().anyMatch(p -> !p.away && p.army - p.committed > 0)
                 || anyResponseCard(d);
         if ("opportunity".equals(d.kind)) return !players.get(pending.target).away;
+        if (d.effects.stream().anyMatch(e -> e.containsKey("wonderGift")) && nearestWonder(null) != null && players.stream().anyMatch(p -> !p.away)) return true;      // Great Work: the players choose the resource
         return anyResponseCard(d);
     }
 
@@ -700,7 +741,35 @@ public final class Game {
         return null;
     }
 
+    /** Once a building type is retired (gatherers after Agriculture) and nobody works in it or has a card in it, it is gone from the list. */
+    /** Admin cheat mode on or off for a seat: resources and actions are topped up so everything is free. */
+    public void setCheat(int seat, boolean on) {
+        Player p = players.get(seat);
+        p.cheat = on;
+        topUpCheat(p);
+        log(p.name + " (admin) turns cheat mode " + (on ? "on" : "off") + ".");
+        version++;
+    }
+
+    private void topUpCheat(Player p) {
+        if (!p.cheat) return;
+        for (Res r : Res.values()) if (p.res.get(r) < 99) p.res.put(r, 99);
+        if (p.actions < 99) p.actions = 99;
+    }
+
+    private void pruneRetired() {
+        Mods m = civMods();
+        for (Player p : players) {
+            for (Building b : List.copyOf(p.buildings)) {
+                if (!m.retired.contains(b.def.id) || b.workers != 0) continue;
+                for (CardDef c : b.upgrades) log(c.name + " goes back to " + p.name + "'s techs: the " + b.def.name + " is no more.");
+                p.buildings.remove(b);
+            }
+        }
+    }
+
     private void endRound() {
+        pruneRetired();
         // the last k slots leave (an empty one costs nothing); then the gaps close up and the queue is refilled
         int k = Math.min(queue.size(), content.rules.removedPerRound(players.size()));
         for (int i = 0; i < k; i++) {
@@ -712,6 +781,10 @@ public final class Game {
                 Player teller = leaderWith("eventUnder");
                 String tellerLeader = teller == null ? null : teller.leader.name;      // an era could end while cards are drawn
                 CardInst under = s.under;
+                if (under != null && teller == null) {
+                    lostCards.add(new LostCard(lostCards.size() + 1, s.card.def.name, under.def));
+                    log("The face-down card under " + s.card.def.name + " is lost: " + under.def.name + ".");
+                }
                 if (teller != null && under != null) {
                     while (under != null && under.def.isEvent()) {
                         futureEvents.add(under);
@@ -774,27 +847,12 @@ public final class Game {
         return null;
     }
 
-    /** Counts an end-of-era card; the third one brings the era-end event, and the next era's cards are drawn from then on. */
+    /** The last era's end card is turned up: the civilization has endured, and the game is won at the end of the round. */
     private void endCardPlaced(CardInst c) {
-        endCardsPlaced++;
-        int needed = content.rules.eraDeck.get("era_trigger")[0];
-        log(c.def.name + " is turned up on the queue (" + Math.min(endCardsPlaced, needed) + " of " + needed + ").");
-        if (endCardsPlaced < needed) return;
+        log(c.def.name + " is turned up on the queue.");
         endCardsPlaced = 0;
-        boolean lastEra = eraIndex + 1 >= content.eras.size();
-        if (lastEra) {
-            eraEnding = true;                              // the game is won at the end of the round
-            log("The " + era().name + " era draws to its close.");
-            return;
-        }
-        List<String> options = era().endEvents;
-        if (!options.isEmpty()) {
-            CardDef d = content.cards.get(options.get(rng.nextInt(options.size())));
-            log("THE ERA ENDS: " + d.name + " — " + d.text);
-            eraBoons.add(new EraBoon(d, eraIndex + 1));
-            pastEvents.add(inst(d));
-        }
-        advanceEra(true);
+        eraEnding = true;
+        log("The " + era().name + " era draws to its close.");
     }
 
     private CardInst nextFromEraDeck() {
@@ -807,6 +865,15 @@ public final class Game {
                 if (eraDeck.isEmpty()) return null;
             }
             CardInst c = eraDeck.remove(0);
+            if (c == eraEndCard) {                            // the bottom card: this event ends the era
+                eraEndCard = null;
+                log("THE ERA ENDS: " + c.def.name + " — " + c.def.text);
+                eraBoons.add(new EraBoon(c.def, eraIndex + 1));
+                pastEvents.add(c);
+                advanceEra(true);
+                if (result != null) return null;
+                continue;
+            }
             if (c.def.type != CardType.HOSTILITY) return c;
             int n = c.def.effects.stream().filter(e -> e.containsKey("hostility")).mapToInt(e -> Y.toInt(e.get("hostility"))).sum();
             threat += n;
@@ -853,6 +920,7 @@ public final class Game {
         if (seat < 0 || seat >= players.size()) throw new GameException("Not a player in this game.");
         String type = Y.s(a, "type", "");
         Player p = players.get(seat);
+        topUpCheat(p);
         switch (type) {
             // free, at any time
             case "deposit" -> deposit(p, a);
@@ -865,6 +933,7 @@ public final class Game {
             case "ready" -> ready(p);
             case "leader" -> chooseLeader(p, a);
             case "removeBonus" -> removeBonus(p, a);
+            case "slot" -> slot(p, a);                 // free
             case "chooseLand" -> chooseLand(p, a);
             case "colonize" -> colonize(p, a);
             case "starve" -> starve(p, a);
@@ -882,6 +951,7 @@ public final class Game {
                 boolean free = type.equals("recruit") && !p.freeRecruitUsed && mods(p).freeRecruit > 0;   // a leader's free troop
                 if (!free && p.actions <= 0) throw new GameException("No actions left. You can be done for the round.");
                 switch (type) {
+                    case "unslot" -> unslot(p, a);
                     case "move" -> move(p, a);
                     case "build" -> build(p, a);
                     case "pick" -> pick(p, a);
@@ -895,6 +965,8 @@ public final class Game {
                 if (!free) p.actions--;
             }
         }
+        for (Player q : players) topUpCheat(q);
+        pruneRetired();
         version++;
     }
 
@@ -948,17 +1020,19 @@ public final class Game {
         b.cost.forEach((r, v) -> {
             int c = v + (r == Res.PRODUCTION ? levels * content.rules.buildingEscalation : 0);
             int off = m.buildDiscount.get(r) + (m.buildingDiscount.containsKey(b.id) ? m.buildingDiscount.get(b.id).get(r) : 0);
-            cost.put(r, Math.max(0, c - (c > 0 ? off : 0)));
+            cost.put(r, Math.max(c > 0 && off > 0 ? 1 : 0, c - (c > 0 ? off : 0)));
         });
         return cost;
     }
 
     /** Worker slots a player may have in a building type: home slots plus what the realm's territories add. */
     public int capacity(Player p, String type) {
-        Integer home = content.rules.homeSlots.get(type);
+        BuildingDef def = content.buildings.get(type);
+        String key = def == null ? type : def.slotKey;
+        Integer home = content.rules.homeSlots.get(key);
         if (home == null) return Integer.MAX_VALUE;
-        int cap = home + mods(p).maxSlots.getOrDefault(type, 0);
-        for (Territory t : realm) cap += t.def.slots.getOrDefault(type, 0);
+        int cap = home + mods(p).maxSlots.getOrDefault(key, 0);
+        for (Territory t : realm) cap += t.def.slots.getOrDefault(key, 0);
         return cap;
     }
 
@@ -978,10 +1052,10 @@ public final class Game {
         return n;
     }
 
-    /** Food for 3 (base) more for every {@code growthStep} people beyond the first. */
+    /** Base food (6 until Agriculture takes 3 off), +{@code growthPerPerson} for every person beyond the first. */
     public EnumMap<Res, Integer> growthCost(Player p) {
         EnumMap<Res, Integer> c = new EnumMap<>(content.rules.growthCost);
-        int extra = Math.max(0, p.population() - 1) / Math.max(1, content.rules.growthStep);
+        int extra = Math.max(0, p.population() - 1) * content.rules.growthPerPerson;
         c.merge(Res.FOOD, extra - mods(p).growthDiscount, Integer::sum);
         c.put(Res.FOOD, Math.max(0, c.get(Res.FOOD)));
         return c;
@@ -995,14 +1069,14 @@ public final class Game {
 
     /** Whether a building may be built now: locked ones (the market) wait for the tech that unlocks them. */
     public boolean canBuild(BuildingDef b) {
-        return b.buildable && (!b.locked || civMods().unlocked.contains(b.id));
+        return b.buildable && (!b.locked || civMods().unlocked.contains(b.id)) && !civMods().retired.contains(b.id);
     }
 
     private void build(Player p, Map<String, Object> a) {
         String id = Y.s(a, "building", "");
         BuildingDef b = content.buildings.get(id);
         if (b == null || !b.buildable) throw new GameException("You can't build that.");
-        if (!canBuild(b)) throw new GameException("The " + b.name + " isn't available yet: a technology must unlock it first.");
+        if (!canBuild(b)) throw new GameException(civMods().retired.contains(b.id) ? "No more " + b.name.toLowerCase() + "s can be built: a technology has made them obsolete." : "The " + b.name + " isn't available yet: a technology must unlock it first.");
         Building existing = p.ofType(b.id);
         int cap = capacity(p, b.id);
         if ((existing == null ? 0 : existing.slots) >= cap) {
@@ -1045,6 +1119,8 @@ public final class Game {
             under = nextCard();
         }
         if (under != null) take(p, under);
+        p.faceDown = under;                               // shown to the player whatever it was: a city state or a great wonder never reaches the hand
+        p.faceDownSeq++;
     }
 
     private void installLeader(Player p, CardDef d) {
@@ -1061,6 +1137,9 @@ public final class Game {
         CardDef d = p.minorWonders.stream().filter(x -> x.id.equals(id)).findFirst()
                 .orElseThrow(() -> new GameException("You have no such bonus."));
         p.minorWonders.remove(d);
+        for (Building b : p.buildings) b.upgrades.remove(d);
+        p.warriorUpgrades.remove(d);
+        p.populationUpgrades.remove(d);
         log(p.name + " gives up " + d.name + ".");
     }
 
@@ -1090,8 +1169,11 @@ public final class Game {
         WonderDef w = content.greatWonders.get(c.def.wonder);
         boolean known = builtWonders.contains(w) || greatWonders.stream().anyMatch(x -> x.def == w);
         if (known) return;
-        greatWonders.add(new WonderProgress(w));
+        WonderProgress added = new WonderProgress(w);
+        added.owner = p.seat;
+        greatWonders.add(added);
         log(p.name + " brings the great wonder " + w.name + " to the tribe: everyone can now help build it.");
+
     }
 
     private CardInst handCard(Player p, Map<String, Object> a) {
@@ -1158,7 +1240,7 @@ public final class Game {
             tradeAmounts = Res.parse(o.get("give"));
             tradeGets = Res.parse(o.get("get"));
             for (Res r : Res.values()) {
-                if (p.res.get(r) < tradeAmounts.get(r) + d.cost.get(r)) throw new GameException("Not enough " + r.key() + ".");
+                if (p.res.get(r) < d.cost.get(r)) throw new GameException("Not enough " + r.key() + ".");
             }
         }
         final EnumMap<Res, Integer> tradeGet = tradeGets;
@@ -1190,7 +1272,7 @@ public final class Game {
             popFor = p;
         }
         try {
-            applyImmediate(d.effects, List.of(p), p, 1.0, false);
+            applyImmediate(d.type == CardType.ACTION ? scaledByEra(d.effects) : d.effects, List.of(p), p, 1.0, false);
         } finally {
             popInto = null;
             popFor = null;
@@ -1203,10 +1285,8 @@ public final class Game {
             if (!Res.isZero(now.res()) || now.troops() > 0 || now.settlers() > 0) payLand(p, now);
         }
         if (tradeTo != null) {
-            pay(p, tradeAmounts);
-            Player to = tradeTo;
-            tradeGet.forEach((r, v) -> to.res.merge(r, v, Integer::sum));
-            log(p.name + " pays " + Res.describe(tradeAmounts) + " and " + to.name + " gets " + Res.describe(tradeGet) + " along a new trading route.");
+            routes.add(new Route(p.seat, tradeTo.seat, tradeAmounts, tradeGet));
+            log(p.name + " opens a trading route: every round they pay " + Res.describe(tradeAmounts) + " and " + tradeTo.name + " gets " + Res.describe(tradeGet) + ".");
         }
         if (core != null) {
             core.cored = true;
@@ -1257,7 +1337,6 @@ public final class Game {
     public int wonderUpkeep(Player p) {
         int total = 0;
         for (WonderDef w : builtWonders) if (!obsolete(w)) total += eraAge(w.era);
-        for (CardDef c : p.minorWonders) if (!obsolete(c)) total += eraAge(c.era);
         if (mods(p).halveWonderUpkeep) total = (total + 1) / 2;
         return total;
     }
@@ -1404,12 +1483,12 @@ public final class Game {
     /** Military strength of a number of troops: Bronze Working adds 1 for every 2. */
     public int strength(int troops) {
         Mods m = civMods();
-        return troops * (1 + m.troopStrength) + (troops / 2) * m.strengthPerTwoTroops;
+        return troops + (troops / 2) * m.strengthPerTwoTroops;
     }
 
     /** A player's strength for settling lands: Bronze Working's bonus plus a leader like Julius Caesar's. */
     public int strength(Player p, int troops) {
-        return strength(troops) + (troops / 2) * mods(p).ownStrengthPerTwoTroops;
+        return strength(troops) + (troops / 2) * mods(p).ownStrengthPerTwoTroops + troops * mods(p).troopStrength;
     }
 
     /** A player's strength in a raid or invasion: the above plus a leader's flat bonus (Gilgamesh). */
@@ -1673,6 +1752,14 @@ public final class Game {
 
     private void decide(Player p, Map<String, Object> a) {
         Pending pe = pendingFor(p);
+        if (pe.event.def.effects.stream().anyMatch(e -> e.containsKey("wonderGift"))) {
+            try {
+                pe.giftChoice = Res.of(Y.s(a, "resource", ""));
+            } catch (IllegalArgumentException e) {
+                throw new GameException("Choose one of the resources.");
+            }
+            return;
+        }
         if (!"opportunity".equals(pe.event.def.kind) || pe.target != p.seat) throw new GameException("This choice isn't yours.");
         pe.accept = Y.b(a, "accept");
     }
@@ -1722,6 +1809,16 @@ public final class Game {
             if (!d.helper) pastEvents.add(ev);
             return;
         }
+        if (d.id.equals("hannibal_at_the_gates") && players.stream().anyMatch(x -> x.leader != null && x.leader.id.equals("hannibal"))) {
+            // Hannibal is on your side: the crisis is called off, and his player is paid in influence instead
+            for (Player x : players) {
+                if (x.leader == null || !x.leader.id.equals("hannibal")) continue;
+                x.res.merge(Res.INFLUENCE, 4, Integer::sum);
+                log(d.name + " is cancelled: " + x.name + " has Hannibal as leader and gets +4 influence instead.");
+            }
+            pastEvents.add(ev);
+            return;
+        }
         if (d.lasts()) {
             // a lasting crisis: it starts now and acts again every round until it ends
             log("CRISIS IN EFFECT: " + d.name + " — " + d.text);
@@ -1768,6 +1865,9 @@ public final class Game {
         if (d.persistent) {
             persistentEvents.add(ev);
             log(d.name + " lingers until lifted (" + Res.describe(d.cleanseCost) + ").");
+        } else if (greatWorkReturns) {
+            greatWorkReturns = false;
+            futureEvents.add(ev);
         } else if (!d.helper) {
             pastEvents.add(ev);
         }
@@ -1877,11 +1977,18 @@ public final class Game {
         int times = (int) Math.floor(shortfall * factor);
         log(d.name + " (" + s + ") breaks through the defenders (" + total + "): " + casualties + " troops lost, " + times + " times its losses.");
         for (int i = 0; i < times; i++) applyImmediate(d.perShortfall, players, null, 1.0, true);
-        if (!realm.isEmpty()) loseTerritory(realm.get(rng.nextInt(realm.size())));
+        int lost = territoriesLost(s, total);
+        if (lost > 1) log("The enemy is far stronger: " + lost + " territories are struck.");
+        for (int i = 0; i < lost && !realm.isEmpty(); i++) loseTerritory(realm.get(rng.nextInt(realm.size())));
         if (times > 0) {
             stability -= 2;
             log("The invasion shakes the civilization. Stability -2 (now " + stability + ").");
         }
+    }
+
+    /** Territories an invasion takes when it breaks through: one, or one for every whole time its strength is the defense (15 vs 10: 1, 20 vs 10: 2, 30 vs 10: 3). */
+    public static int territoriesLost(int strength, int defense) {
+        return Math.max(1, strength / Math.max(1, defense));
     }
 
     /** Splits casualties between senders in proportion to the troops each sent (largest remainder). */
@@ -1911,6 +2018,63 @@ public final class Game {
      * Applies immediate effects. Losses are multiplied by {@code factor} (rounded down). With {@code civWide},
      * Population losses are spread over the civilization (largest first) instead of hitting each target.
      */
+    /** The great wonder nearest completion that still needs {@code r} (null {@code r}: any resource), or null. */
+    private WonderProgress nearestWonder(Res r) {
+        WonderProgress best = null;
+        int bestLeft = Integer.MAX_VALUE;
+        for (WonderProgress w : greatWonders) {
+            if (w.done) continue;
+            EnumMap<Res, Integer> need = w.def.cost(players.size());
+            int left = 0;
+            for (Res x : Res.values()) left += Math.max(0, need.get(x) - w.paid.get(x));
+            if (left == 0 || (r != null && need.get(r) - w.paid.get(r) <= 0)) continue;
+            if (left < bestLeft) { best = w; bestLeft = left; }
+        }
+        return best;
+    }
+
+    /** Great Work: n of ONE resource into the great wonder nearest completion that needs it; what it does not need is lost. With no wonder being built, every player gets +1 production and the card goes back into the future events. */
+    private void giveToWonder(int n, Res chosen) {
+        if (nearestWonder(null) == null) {
+            for (Player p : players) p.res.merge(Res.PRODUCTION, 1, Integer::sum);
+            greatWorkReturns = true;
+            log("No great wonder is being built: every player gets +1 production, and Great Work goes back into the future events.");
+            return;
+        }
+        Res pick = chosen;
+        if (pick == null) {                                   // no choice made: the kind the nearest wonder needs most
+            WonderProgress w = nearestWonder(null);
+            EnumMap<Res, Integer> need = w.def.cost(players.size());
+            int most = 0;
+            for (Res x : Res.values()) if (need.get(x) - w.paid.get(x) > most) { most = need.get(x) - w.paid.get(x); pick = x; }
+        }
+        WonderProgress best = nearestWonder(pick);
+        if (best == null) {
+            log("Great Work: no great wonder needs " + pick.key() + ", so the " + n + " are lost.");
+            return;
+        }
+        EnumMap<Res, Integer> need = best.def.cost(players.size());
+        int add = Math.min(n, need.get(pick) - best.paid.get(pick));
+        best.paid.merge(pick, add, Integer::sum);
+        log("Great Work: " + add + " " + pick.key() + " go into " + best.def.name + (n > add ? "; the other " + (n - add) + " are lost." : "."));
+        if (best.paid.equals(need)) completeWonder(best, players.get(0), -1);
+    }
+
+    /** Action cards give their food and production times the era number (Prehistoric 1, Ancient 2, Classical 3). */
+    private List<Map<String, Object>> scaledByEra(List<Map<String, Object>> effects) {
+        int times = eraIndex + 1;
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Map<String, Object> e : effects) {
+            if (!e.containsKey("gain")) { out.add(e); continue; }
+            Map<String, Object> g = new LinkedHashMap<>();
+            Res.parse(e.get("gain")).forEach((r, n) -> {
+                if (n != 0) g.put(r.key(), (r == Res.FOOD || r == Res.PRODUCTION) ? n * times : n);
+            });
+            out.add(Map.of("gain", g));
+        }
+        return out;
+    }
+
     private void applyImmediate(List<Map<String, Object>> effects, List<Player> targets, Player actor, double factor, boolean civWide) {
         for (Map<String, Object> e : effects) {
             String k = Effects.key(e);
@@ -1969,6 +2133,7 @@ public final class Game {
                 case "draw" -> {
                     for (Player p : actor == null ? targets : List.of(actor)) for (int i = 0; i < Y.toInt(v); i++) drawFromEraDeck(p);
                 }
+                case "wonderGift" -> giveToWonder(Y.toInt(v), pending == null ? null : pending.giftChoice);
                 case "extraActions" -> {
                     if (actor != null && phase == Phase.TURNS) actor.actions += Y.toInt(v);
                 }
@@ -2156,8 +2321,8 @@ public final class Game {
     /** Technologies are global: every player gets the lasting effects of every tech researched by anyone. */
     public Mods mods(Player p) {
         Mods m = new Mods();
-        for (Player o : players) for (CardDef t : o.techs) m.add(t.effects);
-        for (CardDef w : p.minorWonders) if (!obsolete(w)) m.add(w.effects);
+        for (Player o : players) for (CardDef t : o.techs) m.add(effectsFor(p, t));
+        for (CardDef w : p.minorWonders) if (!obsolete(w)) m.add(effectsFor(p, w));
         if (p.leader != null) m.add(p.leader.effects);
         for (WonderDef w : builtWonders) if (!obsolete(w)) m.add(w.effects);
         for (CardInst e : persistentEvents) m.add(e.def.ongoing);
@@ -2170,8 +2335,8 @@ public final class Game {
     /** Everything that adds lasting effects for a player, by name: techs (everyone's), their minor wonders, their great person, built wonders, lasting events, territories. */
     public List<Map.Entry<String, List<Map<String, Object>>>> effectSources(Player p) {
         List<Map.Entry<String, List<Map<String, Object>>>> out = new ArrayList<>();
-        for (Player o : players) for (CardDef t : o.techs) out.add(Map.entry(t.name, t.effects));
-        for (CardDef w : p.minorWonders) if (!obsolete(w)) out.add(Map.entry(w.name, w.effects));
+        for (Player o : players) for (CardDef t : o.techs) out.add(Map.entry(t.name, effectsFor(p, t)));
+        for (CardDef w : p.minorWonders) if (!obsolete(w)) out.add(Map.entry(w.name, effectsFor(p, w)));
         if (p.leader != null) out.add(Map.entry(p.leader.name, p.leader.effects));
         for (WonderDef w : builtWonders) if (!obsolete(w)) out.add(Map.entry(w.name, w.effects));
         for (CardInst e : persistentEvents) out.add(Map.entry(e.def.name, e.def.ongoing));
@@ -2180,18 +2345,118 @@ public final class Game {
         return out;
     }
 
+    /** Whether a card's building bonuses (per worker, income) need an upgrade slot to work. */
+    public boolean slottable(CardDef c) {
+        return (c.type == CardType.TECH || c.type == CardType.MINOR_WONDER) && (!c.bonus.isEmpty() || c.effects.stream().anyMatch(Effects::needsSlot));
+    }
+
+    /** The researched techs and the player's own minor wonders that make a building better and are not in a slot yet. */
+    public List<CardDef> slottable(Player p) {
+        java.util.LinkedHashSet<CardDef> usable = new java.util.LinkedHashSet<>();
+        for (Player o : players) usable.addAll(o.techs);
+        usable.addAll(p.minorWonders);
+        List<CardDef> out = new ArrayList<>();
+        for (CardDef c : usable) if (slottable(c) && !isSlotted(p, c)) out.add(c);
+        return out;
+    }
+
+    /** Where a card's bonus goes: "warriors" (army effects), else "building". */
+    public String slotKind(CardDef c) {
+        return Stream.concat(c.effects.stream(), c.bonus.stream()).anyMatch(e -> Effects.UNIT_KEYS.contains(Effects.key(e))) ? "warriors" : "building";
+    }
+
+    /** Whether the card sits in any of the player's slots (a building, the warriors or the population). */
+    public boolean isSlotted(Player p, CardDef c) {
+        return slottedIn(p, c) != null || p.warriorUpgrades.contains(c) || p.populationUpgrades.contains(c);
+    }
+
+    /** The building of {@code p} that has the card in an upgrade slot, or null. */
+    public Building slottedIn(Player p, CardDef c) {
+        for (Building b : p.buildings) if (b.upgrades.contains(c)) return b;
+        return null;
+    }
+
+    /** The effects of a tech or minor wonder that work for {@code p}: rule changes always, building bonuses only while slotted ({@code p == null}: rules only). */
+    public List<Map<String, Object>> effectsFor(Player p, CardDef c) {
+        if (!slottable(c)) return c.global.isEmpty() ? c.effects : Stream.concat(c.effects.stream(), c.global.stream()).toList();
+        List<Map<String, Object>> out = new ArrayList<>();
+        boolean in = p != null && isSlotted(p, c);
+        for (Map<String, Object> e : c.effects) if (in || !Effects.needsSlot(e)) out.add(e);
+        out.addAll(c.global);
+        if (in) out.addAll(c.bonus);
+        return out;
+    }
+
+    /** Puts a researched tech or one of your minor wonders into a free upgrade slot of one of your buildings. Free. */
+    private void slot(Player p, Map<String, Object> a) {
+        String id = Y.s(a, "card", "");
+        CardDef d = null;
+        for (Player o : players) for (CardDef t : o.techs) if (t.id.equals(id)) d = t;
+        for (CardDef w : p.minorWonders) if (w.id.equals(id)) d = w;
+        if (d == null) throw new GameException("That card isn't one you can use.");
+        if (!slottable(d)) throw new GameException(d.name + " needs no upgrade slot.");
+        if (isSlotted(p, d)) throw new GameException(d.name + " is already in one of your slots.");
+        String target = String.valueOf(a.get("building"));
+        if (target.equals("warriors") || target.equals("population")) {
+            boolean war = target.equals("warriors");
+            if (!slotKind(d).equals(war ? "warriors" : "population")) throw new GameException(d.name + " doesn't fit " + (war ? "the warriors" : "the population") + ".");
+            List<CardDef> list = war ? p.warriorUpgrades : p.populationUpgrades;
+            if (list.size() >= content.rules.unitSlots.getOrDefault(target, 0)) throw new GameException("The " + target + " have no free bonus slot.");
+            list.add(d);
+            log(p.name + " puts " + d.name + " into the " + target + ".");
+            return;
+        }
+        if (!slotKind(d).equals("building")) throw new GameException(d.name + " is for your warriors, not a building.");
+        Building b = p.buildings.stream().filter(x -> x.id == Y.i(a, "building", -1)).findFirst().orElseThrow(() -> new GameException("You have no such building."));
+        if (b.upgrades.size() >= b.def.upgradeSlots) throw new GameException("The " + b.def.name + " has no free upgrade slot.");
+        if (!d.slotIn.isEmpty() && !d.slotIn.contains(b.def.id)) throw new GameException(d.name + " only fits " + d.slotIn.stream().map(x -> content.buildings.get(x).name).collect(Collectors.joining(" or ")) + ".");
+        b.upgrades.add(d);
+        log(p.name + " puts " + d.name + " into the " + b.def.name + ".");
+    }
+
+    /** Takes a card out of its upgrade slot (1 action). */
+    private void unslot(Player p, Map<String, Object> a) {
+        String id = Y.s(a, "card", "");
+        for (List<CardDef> list : List.of(p.warriorUpgrades, p.populationUpgrades)) {
+            for (CardDef c : list) {
+                if (c.id.equals(id)) {
+                    list.remove(c);
+                    log(p.name + " takes " + c.name + " out of its slot.");
+                    return;
+                }
+            }
+        }
+        for (Building b : p.buildings) {
+            for (CardDef c : b.upgrades) {
+                if (c.id.equals(id)) {
+                    b.upgrades.remove(c);
+                    log(p.name + " takes " + c.name + " out of the " + b.def.name + ".");
+                    return;
+                }
+            }
+        }
+        throw new GameException("That card isn't in one of your buildings.");
+    }
+
     /** Lasting effects that any player has, for team-wide things (shared pool, mitigations). */
     public Mods civMods() {
         Mods m = new Mods();
         for (Player p : players) {
-            for (CardDef t : p.techs) m.add(t.effects);
-            for (CardDef w : p.minorWonders) if (!obsolete(w)) m.add(w.effects);
+            for (CardDef t : p.techs) m.add(effectsFor(null, t));
+            for (CardDef w : p.minorWonders) if (!obsolete(w)) m.add(effectsFor(null, w));
             // a leader like Tomyris defends the whole team
             if (p.leader != null) for (Map<String, Object> e : p.leader.effects) if (e.containsKey("invasionDefense")) m.add(e);
         }
         for (WonderDef w : builtWonders) if (!obsolete(w)) m.add(w.effects);
         for (EraBoon b : eraBoons) m.add(b.def().effects);
         for (Territory t : realm) m.add(t.def.effects);
+        // the health of the world also counts what a slotted card gives (Fire)
+        for (Player p : players) {
+            List<CardDef> slotted = new ArrayList<>(p.warriorUpgrades);
+            slotted.addAll(p.populationUpgrades);
+            for (Building b : p.buildings) slotted.addAll(b.upgrades);
+            for (CardDef c : slotted) for (Map<String, Object> e : c.bonus) if (e.containsKey("healthMod")) m.add(e);
+        }
         return m;
     }
 

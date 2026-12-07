@@ -40,12 +40,14 @@
   .app.rune:hover, .app.rune:focus-visible { border-color: var(--moss); }
   .app.weather:hover, .app.weather:focus-visible { border-color: var(--sky); }
   .app.dawn:hover, .app.dawn:focus-visible { border-color: #e6c27a; }
+  .app.timewar:hover, .app.timewar:focus-visible { border-color: #8fb7e8; }
   .app .glyph { width: 64px; height: 64px; margin-bottom: .3rem; }
   .app img.logo { width: auto; align-self: flex-start; }
   .app h2 { font: 400 1.7rem/1.1 var(--serif); margin: 0; }
   .app.rune h2 { color: #a9d1b5; }
   .app.weather h2 { color: #b5d6ee; }
   .app.dawn h2 { color: #e6c27a; }
+  .app.timewar h2 { color: #8fb7e8; }
   .app p { margin: 0; color: var(--bone-dim); font-size: .95rem; }
   .app .note { margin-top: .5rem; font-size: .82rem; color: var(--brass); min-height: 1.2em; }
   .app .go { position: absolute; right: 1.2rem; top: 1.3rem; font-size: 1.3rem; color: var(--bone-dim); transition: transform .15s; }
@@ -122,6 +124,16 @@
       <h2>Dawn of Mankind</h2>
       <p>A co-operative card game for 1&ndash;6 players: build a civilization together and see it through the ages.</p>
     </a>
+    <a class="app timewar" href="/timewar/">
+      <svg class="glyph" viewBox="0 0 52 52" aria-hidden="true" fill="none" stroke="#8fb7e8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="26" cy="26" r="18"/>
+        <path d="M26 14v12l8 5"/>
+        <path d="M6 12l6 6M46 12l-6 6"/>
+      </svg>
+      <span class="go" aria-hidden="true">&#8594;</span>
+      <h2>Timewar</h2>
+      <p>A conquest of time for 2&ndash;4 players: send agents through three eras and fight for control of the timeline.</p>
+    </a>
   </nav>
 
   <section class="card" id="account" aria-live="polite">
@@ -175,7 +187,7 @@ const state = { me: null, regOpen: true, mode: 'login' };
 // where to go after logging in (?next=/rune/ when an app sent the visitor here); only paths on this site
 const next = (() => {
   const n = new URLSearchParams(location.search).get('next');
-  return n && /^\/(rune|weather|dawn)\//.test(n) ? n : null;
+  return n && /^\/(rune|weather|dawn|timewar)\//.test(n) ? n : null;
 })();
 
 async function api(method, url, body) {

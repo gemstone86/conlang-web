@@ -65,6 +65,9 @@ public final class Room {
     private final AiPlayer ai = new AiPlayer(RANDOM.nextLong());
     private boolean aiScheduled;
 
+    /** A special language for the names in this game (set by an admin when the room is made), or null. */
+    volatile String language;
+
     Room(String code, Content content, Function<Object, String> json, ScheduledExecutorService timer, long aiDelayMillis) {
         this.code = code;
         this.content = content;
@@ -176,6 +179,11 @@ public final class Room {
                 if (seat == host) host = 0;
                 else if (seat < host) host--;
                 gone.sessions.forEach(ws -> closeQuietly(ws));
+            }
+            case "cheatMode" -> {
+                if (!seats.get(seat).admin) throw new GameException("Only admins can do that.");
+                if (game == null) throw new GameException("The game hasn't started yet.");
+                game.setCheat(seat, Boolean.TRUE.equals(msg.get("on")));
             }
             case "cheatWonder" -> {
                 if (!seats.get(seat).admin) throw new GameException("Only admins can do that.");
@@ -305,6 +313,7 @@ public final class Room {
         room.put("you", seat);
         room.put("admin", seat >= 0 && seat < seats.size() && seats.get(seat).admin);
         room.put("started", game != null);
+        room.put("language", language);
         List<Object> ps = new ArrayList<>();
         for (int i = 0; i < seats.size(); i++) {
             Map<String, Object> p = new LinkedHashMap<>();
