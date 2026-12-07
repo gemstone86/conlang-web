@@ -805,7 +805,7 @@ function renderCiv() {
     <div class="row">${build}</div>
     <div class="row">
       <button ${act && affordable(s.rules.growthCost) ? '' : 'disabled'} data-grow>Grow +1 Population — ${resList(s.rules.growthCost)}</button>
-      <button ${act && affordable(s.rules.recruitCost) ? '' : 'disabled'} data-recruit>Train 1 troop — ${resList(s.rules.recruitCost)}</button>
+      <button ${(act || (p.freeRecruit && myTurn())) && affordable(s.rules.recruitCost) ? '' : 'disabled'} data-recruit title="${p.freeRecruit ? 'Your leader trains the first troop each round without an action; it is used first' : ''}">Train 1 troop${p.freeRecruit ? ' (free: no action)' : ''} — ${resList(s.rules.recruitCost)}</button>
       ${state.phase === 'turns' && me().done
         ? '<button class="primary" data-resume title="You can keep playing your turn until the next round begins (until everyone is done)">Stop being done — keep playing</button>'
         : `<button class="primary" ${myTurn() ? '' : 'disabled'} data-end>Done for the round</button>`}

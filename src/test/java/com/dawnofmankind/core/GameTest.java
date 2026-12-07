@@ -1745,4 +1745,21 @@ class GameTest {
         }
         assertTrue(checked > 20, "checked " + checked);
     }
+
+    @Test
+    void gilgameshsFreeTroopWorksWithNoActionsLeft() {
+        Game g = game(1, 84);
+        Player p = g.players.get(0);
+        p.leader = C.cards.get("gilgamesh");
+        p.actions = 0;
+        p.res.put(Res.FOOD, 20); p.res.put(Res.PRODUCTION, 20);
+        int army = p.army;
+        g.act(0, Map.of("type", "recruit"));
+        assertEquals(army + 1, p.army, "the first troop each round takes no action");
+        assertEquals(0, p.actions);
+        assertThrows(GameException.class, () -> g.act(0, Map.of("type", "recruit")), "the second one needs an action");
+        p.actions = 1;
+        g.act(0, Map.of("type", "recruit"));
+        assertEquals(0, p.actions);
+    }
 }

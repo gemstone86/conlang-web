@@ -204,6 +204,7 @@ public final class View {
             }
             pm.put("net", net);
             pm.put("incomeSources", incomeSources(g, p));
+            pm.put("freeRecruit", !p.freeRecruitUsed && g.mods(p).freeRecruit > 0);      // a leader's troop this round that takes no action
             pm.put("actionSources", actionSources(g, p));
             List<Object> bs = new ArrayList<>();
             for (Player.Building b : p.buildings) {

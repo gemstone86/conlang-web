@@ -1,5 +1,8 @@
 # Changes
 
+## v1.119.0 (combined app)
+- **Dawn of Mankind: Gilgamesh's free troop can be trained with no actions left.** The game already allowed it, but the "Train 1 troop" button was greyed out at 0 actions. It now stays available while the free troop of the round is unused, says "(free: no action)", and is always used first, before any action is spent.
+
 ## v1.118.0 (combined app)
 - **Dawn of Mankind: unbuilt buildings show what a worker would make.** A building the land has room for but you haven't built yet (such as the Farm after Agriculture, or the Mine after Metalworking) is listed with "+2 food per worker" etc., technologies included, and "no slots yet: build it to put workers here".
 - **Cards that can go into a bonus slot flash gold**, like the slots do. Hover one and a gold arrow points to every slot it fits (and those slots light up).
