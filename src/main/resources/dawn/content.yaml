@@ -452,7 +452,7 @@ eras:
       great_mother: 1
       # hostility: triggers when revealed, adding enemies to the next invasion
       hostility_1: 4
-      hostility_2: 4
+      hostility_2: 3
       # technologies
       fire: 1
       stone_tools: 1
@@ -528,7 +528,7 @@ eras:
       gilgamesh: 1
       hammurabi: 1
       ramses: 1
-      hostility_2: 4
+      hostility_2: 3
       hostility_3: 3
       metalworking: 1
       bronze_working: 1

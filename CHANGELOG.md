@@ -1,5 +1,8 @@
 # Changes
 
+## v1.121.0 (combined app)
+- **Dawn of Mankind: fewer Warbands Gather cards.** Warbands Gather (+2 enemies massing) is now 3 copies in the Prehistoric era deck and 3 in the Ancient (was 4 and 4).
+
 ## v1.120.0 (combined app)
 - **Dawn of Mankind: Currency reworked.** Every player now gets +1 influence per turn from it, always on, with no bonus slot needed. It still creates the shared pool, but the pool no longer gets influence of its own. The card says so: "Always on: every player gets +1 influence per turn, and the shared pool is created, where players can put resources for the others to take."
 
