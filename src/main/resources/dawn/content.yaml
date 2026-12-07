@@ -850,13 +850,13 @@ cards:
     type: tech
     cost: {research: 2, production: 2}
     effects: [{troopStrength: 1}, {recruitExtra: {production: 1}}, {troopUpkeep: 0.5}]
-    text: Every troop counts for +1 more strength, but training one costs +1 production and each troop eats half a food per round. Put it in the Warriors bonus slot; take it out if your economy needs the relief.
+    text: "Bonus slot (Warriors only): every troop counts for +1 more strength, but training one costs +1 production and each troop eats half a food per round. Take it out if your economy needs the relief."
   herbalism:
     name: Herbalism
     type: tech
     cost: {research: 3}
     effects: [{health: 2}, {income: {research: 1}}]
-    text: +2 Health and +1 research per turn.
+    text: "Always on: +2 Health. Bonus slot (any building): +1 research per turn."
   agriculture:
     name: Agriculture
     type: tech
@@ -882,7 +882,8 @@ cards:
     type: tech
     cost: {research: 4}
     effects: [{perWorker: {building: village, research: 1}}]
-    text: Your village workers produce +1 research.
+    slotIn: [village]
+    text: "Bonus slot (Village only): your village workers produce +1 research."
   masonry:
     name: Masonry
     type: tech
@@ -900,13 +901,13 @@ cards:
     type: tech
     cost: {research: 5, influence: 1}
     effects: [{sharedPool: {income: {influence: 1}}}, {income: {influence: 1}}]
-    text: Creates the shared pool (+1 influence per turn into it). +1 influence per turn for you.
+    text: "Always on: creates the shared pool (+1 influence per turn into it). Bonus slot (any building): +1 influence per turn for you."
   calendar:
     name: Calendar
     type: tech
     cost: {research: 4, culture: 1}
     effects: [{income: {food: 1, culture: 1}}]
-    text: +1 food and +1 culture per turn.
+    text: "Bonus slot (any building): +1 food and +1 culture per turn."
   markets:
     name: Markets
     type: tech
@@ -1113,7 +1114,7 @@ cards:
     type: minor_wonder
     cost: {culture: 3, production: 2}
     effects: [{income: {culture: 1}}, {handLimit: 1}]
-    text: +1 culture per turn, +1 max hand size.
+    text: "Always on: +1 max hand size. Bonus slot (any building): +1 culture per turn."
 
   # ---- minor wonders (a card you play for its cost; the bonus is yours)
   first_farms:
@@ -1122,27 +1123,28 @@ cards:
     cost: {production: 3, food: 2}
     obsoleteAfter: ancient
     effects: [{unlockBuildingOnce: farm}, {maxSlots: {farm: 2}}, {income: {food: 1}}]
-    text: "+2 farm slots and +1 food per turn. Lets you build one Farm (level 1 only, no more) before Agriculture. Fades after the Ancient era."
+    slotIn: [farm]
+    text: "Always on: +2 farm slots, and you may build one Farm (level 1 only, no more) before Agriculture. Bonus slot (Farm only): +1 food per turn. Fades after the Ancient era."
   first_mine:
     name: The First Mine
     type: minor_wonder
     cost: {production: 4}
     slotIn: [mine]
     effects: [{unlockBuildingOnce: mine}, {maxSlots: {mine: 2}}, {income: {production: 1}}]
-    text: "When played: +2 mine slots, and you may build one Mine (level 1 only, no more) before Metalworking. Bonus slot (Mine only): +1 production per turn. It can only be put in the Mine's upgrade slot, not in another type of building."
+    text: "Always on: +2 mine slots, and you may build one Mine (level 1 only, no more) before Metalworking. Bonus slot (Mine only): +1 production per turn."
   oral_tradition:
     name: Oral Tradition
     type: minor_wonder
     cost: {culture: 2, production: 2}
     effects: [{income: {culture: 1}}, {income: {research: 1}}, {freeBuilding: village}]
-    text: +1 culture and +1 research per turn, and a free village level (more village slots).
+    text: "Always on: a free village level (more village slots). Bonus slot (any building): +1 culture and +1 research per turn."
   first_religion:
     name: The First Religion
     type: minor_wonder
     cost: {culture: 2}
     obsoleteAfter: prehistoric
     effects: [{income: {culture: 2}}, {buildingDiscount: {building: temple, production: 1}}]
-    text: +2 culture per turn, temples cost 1 less production. Fades after the Prehistoric era.
+    text: "Always on: temples cost 1 less production. Bonus slot (any building): +2 culture per turn. Fades after the Prehistoric era."
   great_tomb:
     name: The Great Tomb
     type: minor_wonder
@@ -1160,7 +1162,7 @@ cards:
     type: minor_wonder
     cost: {production: 5, food: 3, culture: 2}
     effects: [{income: {food: -2}}, {income: {production: 4}}, {maxSlots: {farm: 1}}, {maxSlots: {mine: 1}}]
-    text: -2 food and +4 production per turn, +1 farm slot and +1 mine slot.
+    text: "Always on: +1 farm slot and +1 mine slot. Bonus slot (any building): -2 food and +4 production per turn."
 
   new_trading_route:
     name: New Trading Route
@@ -1337,19 +1339,21 @@ cards:
     type: tech
     cost: {research: 5, production: 3}
     effects: [{perWorker: {building: mine, production: 1}}]
-    text: Your miners produce +1 production.
+    slotIn: [mine]
+    text: "Bonus slot (Mine only): your miners produce +1 production."
   philosophy:
     name: Philosophy
     type: tech
     cost: {research: 5, culture: 2}
     effects: [{income: {research: 1, culture: 1}}]
-    text: +1 research and +1 culture per turn.
+    text: "Bonus slot (any building): +1 research and +1 culture per turn."
   mathematics:
     name: Mathematics
     type: tech
     cost: {research: 5}
     effects: [{perWorker: {building: village, research: 1}}]
-    text: Your village workers produce +1 research.
+    slotIn: [village]
+    text: "Bonus slot (Village only): your village workers produce +1 research."
   engineering:
     name: Engineering
     type: tech
@@ -1447,13 +1451,14 @@ cards:
     type: tech
     cost: {research: 4, food: 1}
     effects: [{perWorker: {building: farm, food: 1}}]
-    text: Your farmers produce +1 food.
+    slotIn: [farm]
+    text: "Bonus slot (Farm only): your farmers produce +1 food."
   sailing:
     name: Sailing
     type: tech
     cost: {research: 4, production: 1}
     effects: [{faceUpLands: 1}, {income: {influence: 1}}]
-    text: One more land lies face up, and +1 influence per turn.
+    text: "Always on: one more land lies face up. Bonus slot (any building): +1 influence per turn."
   roman_concrete:
     name: Roman Concrete
     type: tech
@@ -1465,7 +1470,7 @@ cards:
     type: tech
     cost: {research: 5, production: 2}
     effects: [{troopStrength: 1}]
-    text: Every troop counts for +1 more strength. Put it in the Warriors bonus slot.
+    text: "Bonus slot (Warriors only): every troop counts for +1 more strength."
   aqueducts:
     name: Aqueducts
     type: minor_wonder
@@ -1477,7 +1482,7 @@ cards:
     type: minor_wonder
     cost: {production: 4, culture: 2}
     effects: [{income: {influence: 1, culture: 1}}]
-    text: +1 influence and +1 culture per turn.
+    text: "Bonus slot (any building): +1 influence and +1 culture per turn."
   clintonian_salt_mines:
     # DISABLED: not in any era's card list. Theme: jealousy. Needs two players (never in a solo game).
     # The "something happens when another player draws a minor or great wonder" part is not decided yet.
@@ -1486,7 +1491,7 @@ cards:
     minPlayers: 2
     cost: {production: 6, culture: 2}
     effects: [{income: {production: 2, culture: 2}}, {buildingDiscount: {building: mine, production: 2}}]
-    text: "+2 production and +2 culture per turn, and mines cost 2 less production (at least 1)."
+    text: "Always on: mines cost 2 less production (at least 1). Bonus slot (any building): +2 production and +2 culture per turn."
   pharaohs_curse:
     name: The Pharaoh's Curse
     type: event

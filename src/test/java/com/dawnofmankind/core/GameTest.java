@@ -1727,4 +1727,22 @@ class GameTest {
         // and nobody else got the mine unlocked
         assertFalse(g.canBuild(C.buildings.get("mine")));
     }
+
+    @Test
+    void everyBonusSlotCardSaysWhichSlotsItFits() {
+        Game g = game(1, 83);
+        int checked = 0;
+        for (Content.CardDef c : C.cards.values()) {
+            if (!g.slottable(c)) continue;
+            checked++;
+            assertTrue(c.text.contains("Bonus slot ("), c.id + " must say where its bonus slot goes: " + c.text);
+            if (c.slotIn.isEmpty()) {
+                String kind = g.slotKind(c).equals("warriors") ? "Bonus slot (Warriors only)" : "Bonus slot (any building)";
+                assertTrue(c.text.contains(kind), c.id + " fits " + kind + ": " + c.text);
+            } else {
+                for (String b : c.slotIn) assertTrue(c.text.contains(C.buildings.get(b).name), c.id + " must name " + C.buildings.get(b).name + ": " + c.text);
+            }
+        }
+        assertTrue(checked > 20, "checked " + checked);
+    }
 }

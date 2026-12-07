@@ -1,5 +1,8 @@
 # Changes
 
+## v1.117.0 (combined app)
+- **Dawn of Mankind: every bonus-slot card says which slots it fits.** All techs and minor wonders with a bonus slot now state it on the card, and split what is always on from what needs the slot: "Bonus slot (Hunters or Gatherers only)", "Bonus slot (Farm only)", "Bonus slot (Mine only)", "Bonus slot (Village only)", "Bonus slot (Warriors only)" or "Bonus slot (any building)". Cards whose bonus names one building (Writing and Mathematics: village workers; Iron Working: miners; Irrigation Canals: farmers; The First Farms: farm) now only fit that building. A test checks every bonus-slot card.
+
 ## v1.116.0 (combined app)
 - **Dawn of Mankind: you see what a worker makes when you choose where a person goes.** The "where does the new person work?" choice and the move-a-worker lists show each building's output per worker (such as "+2 food" or "+1 food +1 production"), including bonuses from technologies and wonders.
 
