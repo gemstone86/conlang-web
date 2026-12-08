@@ -165,6 +165,8 @@ public final class Game {
     public long roundStartedAt;
     public boolean picksLocked;
     public int stability, health;
+    /** Shared happiness: temples build it up each round, and each time it reaches {@link #happinessNeeded()} it turns into 1 Stability. */
+    public int happiness;
     /** Enemies massing from hostility cards; the next invasion adds them to its strength. */
     public int threat;
     /** The last few hostility cards revealed (newest last), for the clients to show them being drawn; {@link #hostilitySeq} counts all of them. */
@@ -522,6 +524,24 @@ public final class Game {
         startEvents();
     }
 
+    /** Happiness needed for the next point of Stability: the rule's factor times the current Stability. */
+    public int happinessNeeded() {
+        return Math.max(1, content.rules.happinessCostPerStability * Math.max(1, stability));
+    }
+
+    void happinessGrows() {
+        int made = 0;
+        for (Player p : players) for (Building b : p.buildings) made += b.def.happiness * working(p, b);
+        if (made <= 0) return;
+        happiness += made;
+        log("Happiness +" + made + " (now " + happiness + "/" + happinessNeeded() + ").");
+        while (stability > 0 && happiness >= happinessNeeded()) {
+            happiness -= happinessNeeded();
+            stability++;
+            log("The people are content. Stability +1 (now " + stability + "), happiness " + happiness + "/" + happinessNeeded() + ".");
+        }
+    }
+
     private void production() {
         Mods anyone = civMods();
         for (Player p : players) {
@@ -557,6 +577,7 @@ public final class Game {
             }
             log(msg);
         }
+        happinessGrows();
         for (Route r : routes) {                          // trading routes run once everyone has produced; a payer who can't afford it skips the round
             Player from = players.get(r.from()), to = players.get(r.to());
             boolean can = Arrays.stream(Res.values()).allMatch(x -> from.res.get(x) >= r.give().get(x));

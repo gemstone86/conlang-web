@@ -1,5 +1,8 @@
 # Changes
 
+## v1.136.0 (combined app)
+- **Dawn of Mankind: happiness.** The tribe now has a shared happiness meter, shown in the top bar as "Happiness x/y". Every working person in a Temple adds 1 to it each round. When it reaches twice the current Stability, that amount is taken out and Stability rises by 1 (so the next point costs more). It is not a resource and cannot be spent or traded. The rule is `happinessCostPerStability` in content.yaml, and `happiness` on a building sets how much it adds.
+
 ## v1.135.0 (combined app)
 - **Dawn of Mankind: hover the Event deck to see what is in it.** A popup lists every event in the deck (alphabetically, with a count where there are several of one), how many cards it holds, and how many will be drawn when the round's events begin. The order is never shown, so which card comes next stays hidden.
 

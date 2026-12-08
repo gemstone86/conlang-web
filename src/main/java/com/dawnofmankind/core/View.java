@@ -63,6 +63,8 @@ public final class View {
         v.put("pickSeconds", g.pickSeconds);
         v.put("pickLeftMs", g.pickLeftMillis());
         v.put("stability", g.stability);
+        v.put("happiness", g.happiness);
+        v.put("happinessNeeded", g.happinessNeeded());
         v.put("health", g.effectiveHealth());
         v.put("threat", g.threat);
         v.put("hostilitySeq", g.hostilitySeq);                       // the hostility cards just revealed, so the page can show them being drawn

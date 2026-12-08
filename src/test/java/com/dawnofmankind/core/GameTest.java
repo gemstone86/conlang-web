@@ -1928,4 +1928,25 @@ class GameTest {
         assertTrue(g.civMods().sharedPool);
         assertFalse(g.slottable(C.cards.get("currency")), "it needs no bonus slot");
     }
+    @Test
+    void templesBuildHappinessThatTurnsIntoStability() {
+        Game g = game(2, 90);
+        for (Player p : g.players) p.buildings.removeIf(b -> b.def.happiness > 0);
+        g.happiness = 0;
+        g.happinessGrows();
+        assertEquals(0, g.happiness, "no temples, no happiness");
+        Player p = g.players.get(0);
+        Player.Building t = new Player.Building(9999, C.buildings.get("temple"));
+        t.slots = 2; t.workers = 2;
+        p.buildings.add(t);
+        g.stability = 10;
+        g.happinessGrows();
+        assertEquals(2, g.happiness, "1 per working person");
+        assertEquals(10, g.stability, "20 are needed at Stability 10");
+        g.happiness = 19;
+        g.happinessGrows();
+        assertEquals(11, g.stability, "21 reaches 2 x 10: +1 Stability");
+        assertEquals(1, g.happiness, "the cost is taken out, the rest stays");
+        assertEquals(22, g.happinessNeeded(), "the next point costs 2 x the new Stability");
+    }
 }
