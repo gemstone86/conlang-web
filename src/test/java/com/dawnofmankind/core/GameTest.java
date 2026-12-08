@@ -1825,6 +1825,19 @@ class GameTest {
     }
 
     @Test
+    void theEventDeckListShowsWhatIsInItButNotTheOrder() {
+        Game g = game(1, 89);
+        g.currentEvents.clear();
+        g.currentEvents.add(card(g, "good_hunt"));
+        g.currentEvents.add(card(g, "cold_night"));
+        g.currentEvents.add(card(g, "foraging"));
+        Map<?, ?> shown = (Map<?, ?>) View.of(g, 0).get("eventDeckContents");
+        assertEquals(List.of(C.cards.get("cold_night").name, C.cards.get("foraging").name, C.cards.get("good_hunt").name).stream().sorted().toList(), new ArrayList<>(shown.keySet()), "alphabetical, whatever the deck order");
+        g.currentEvents.add(0, g.currentEvents.remove(2));
+        assertEquals(new ArrayList<>(shown.keySet()), new ArrayList<>(((Map<?, ?>) View.of(g, 0).get("eventDeckContents")).keySet()), "moving a card in the deck changes nothing shown");
+    }
+
+    @Test
     void aNewPlayerCanJoinAGameThatIsGoing() {
         Game g = game(2, 80);
         Player a = g.players.get(0);

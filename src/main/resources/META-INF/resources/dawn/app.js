@@ -906,6 +906,7 @@ document.addEventListener('mouseout', e => { const c = e.target.closest && e.tar
 function clearHoverHelp() {
   clearSlotArrows();
   hideSlotTip();
+  hideDeckTip();
   document.querySelectorAll('.uslot.pointed, .uslot.pointed-red').forEach(x => x.classList.remove('pointed', 'pointed-red'));
 }
 document.addEventListener('mouseover', e => {
@@ -916,6 +917,23 @@ document.addEventListener('mousedown', clearHoverHelp, true);
 document.addEventListener('scroll', clearHoverHelp, true);
 window.addEventListener('blur', clearHoverHelp);
 document.addEventListener('mouseleave', clearHoverHelp);
+// Hover the event deck: a popup lists every event in it (a count for those that are in it more than once).
+function hideDeckTip() { const o = document.getElementById('deckTip'); if (o) o.remove(); }
+document.addEventListener('mouseover', e => {
+  const pile = e.target.closest && e.target.closest('#eventDeckPile');
+  if (!pile || pile.contains(e.relatedTarget)) return;
+  hideDeckTip();
+  const s = state, entries = Object.entries(s.eventDeckContents || {}).sort((a, b) => a[0].localeCompare(b[0]));
+  const tip = document.createElement('div');
+  tip.id = 'deckTip';
+  tip.innerHTML = `<b>Event deck: ${s.eventDeck} cards</b><div class="small muted">${s.eventsDue} will be drawn when the round's events begin. Events you draw or take on are shuffled in at once. The order is hidden: which one comes next is not shown.</div>`
+    + (entries.length ? `<ul>${entries.map(([n, c]) => `<li>${esc(n)}${c > 1 ? ` <b>×${c}</b>` : ''}</li>`).join('')}</ul>` : '<div class="small muted">The deck is empty.</div>');
+  document.body.appendChild(tip);
+  const r = pile.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
+  tip.style.left = Math.max(4, Math.min(innerWidth - w - 4, r.left - w - 8)) + 'px';
+  tip.style.top = Math.max(4, Math.min(innerHeight - h - 4, r.top + r.height / 2 - h / 2)) + 'px';
+});
+document.addEventListener('mouseout', e => { const pile = e.target.closest && e.target.closest('#eventDeckPile'); if (pile && !pile.contains(e.relatedTarget)) hideDeckTip(); });
 // Hover an empty bonus slot: a popup lists the cards you hold that fit it (click one, then the slot, or drag it in).
 function hideSlotTip() { const o = document.getElementById('slotTip'); if (o) o.remove(); }
 document.addEventListener('mouseover', e => {

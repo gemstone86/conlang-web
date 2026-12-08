@@ -314,3 +314,5 @@ details summary { cursor: pointer; color: var(--bone-dim); font-size: .88rem; }
 .hostFly .cardx { margin: 0; width: 100%; box-shadow: 0 0 0 3px #ff5a4a; }
 .hostFly .hostCap { text-align: center; font: 700 1rem var(--serif, serif); letter-spacing: .05em; color: #fff; background: #a3261c; border-radius: 6px 6px 0 0; padding: .3rem .5rem; }
 .whynot { margin-left: .3rem; font-style: italic; }
+#deckTip { position: fixed; z-index: 70; width: 17rem; max-height: 70vh; overflow: auto; background: #20180f; border: 1px solid #b4543f; border-radius: 6px; padding: .45rem .6rem; box-shadow: 0 4px 14px rgba(0,0,0,.6); pointer-events: none; font-size: .8rem; }
+#deckTip ul { margin: .4rem 0 0; padding-left: 1.1rem; columns: 1; }

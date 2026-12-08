@@ -1,5 +1,8 @@
 # Changes
 
+## v1.135.0 (combined app)
+- **Dawn of Mankind: hover the Event deck to see what is in it.** A popup lists every event in the deck (alphabetically, with a count where there are several of one), how many cards it holds, and how many will be drawn when the round's events begin. The order is never shown, so which card comes next stays hidden.
+
 ## v1.134.0 (combined app)
 - **Dawn of Mankind bots now play False Flag and Preemptive Strike sensibly.** A bot plays False Flag only when the whole tribe can beat the worst invasion it could bring, even with the strongest enemies massed (and only when enemies are massing); it plays Preemptive Strike only against a real massing (4 or more) and keeps at least 2 troops at home. Before, bots played False Flag blindly and could never play Preemptive Strike, which wrecked the balance simulation (2-player bot win rate 6.6%; now 15.0%). Notes from the simulation: the single event deck on its own lowers the bots' win rate from 27% to about 19%.
 
