@@ -1,5 +1,8 @@
 # Changes
 
+## v1.131.0 (combined app)
+- **Dawn of Mankind: fixed the bonus-slot arrows that stayed on screen.** They were only removed when the pointer left the card, which never happened if the game redrew while you hovered it, or you grabbed, clicked or scrolled. They (and the glowing slots and the slot popup) are now cleared in all those cases, and whenever the pointer is not over a card.
+
 ## v1.130.0 (combined app)
 - **Dawn of Mankind: new wording on events with a face-down card:** "When you draw this card, you gain the face down card below it."
 

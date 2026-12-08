@@ -204,6 +204,7 @@ function render(m) {
   document.querySelectorAll('#game [data-keep]').forEach(el => { kept[el.dataset.keep] = el.type === 'checkbox' ? el.checked : el.value; });
   pickEnd = state.pickLeftMs > 0 ? Date.now() + state.pickLeftMs : null;
   tickPickTimer.closed = state.pickLeftMs === 0;
+  clearHoverHelp();                      // a re-render replaces the hovered card, so its mouseout never comes
   renderStatus();
   renderQueue();
   renderRealm();
@@ -857,6 +858,21 @@ function drawSlotArrows(cardEl) {
 }
 document.addEventListener('mouseover', e => { const c = e.target.closest && e.target.closest('.minicard.draggable[data-key]'); if (c) drawSlotArrows(c); });
 document.addEventListener('mouseout', e => { const c = e.target.closest && e.target.closest('.minicard.draggable[data-key]'); if (c && !c.contains(e.relatedTarget)) { clearSlotArrows(); document.querySelectorAll('.uslot.pointed, .uslot.pointed-red').forEach(x => x.classList.remove('pointed', 'pointed-red')); } });
+// Everything the hover help draws (arrows, glowing targets, the slot popup) is dropped whenever the pointer leaves the card, a card
+// is picked up or clicked, the page redraws or scrolls, or the window loses focus: a missed mouseout must never leave it stuck.
+function clearHoverHelp() {
+  clearSlotArrows();
+  hideSlotTip();
+  document.querySelectorAll('.uslot.pointed, .uslot.pointed-red').forEach(x => x.classList.remove('pointed', 'pointed-red'));
+}
+document.addEventListener('mouseover', e => {
+  if (document.getElementById('slotArrows') && !(e.target.closest && e.target.closest('.minicard.draggable[data-key]'))) clearHoverHelp();
+});
+document.addEventListener('dragstart', clearHoverHelp);
+document.addEventListener('mousedown', clearHoverHelp, true);
+document.addEventListener('scroll', clearHoverHelp, true);
+window.addEventListener('blur', clearHoverHelp);
+document.addEventListener('mouseleave', clearHoverHelp);
 // Hover an empty bonus slot: a popup lists the cards you hold that fit it (click one, then the slot, or drag it in).
 function hideSlotTip() { const o = document.getElementById('slotTip'); if (o) o.remove(); }
 document.addEventListener('mouseover', e => {
