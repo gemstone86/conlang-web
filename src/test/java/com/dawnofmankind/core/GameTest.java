@@ -1805,6 +1805,26 @@ class GameTest {
     }
 
     @Test
+    void theBotsPlayFalseFlagOnlyWhenTheTribeWouldWin() {
+        Game g = game(1, 88);
+        Player p = g.players.get(0);
+        Content.CardDef flag = C.cards.get("false_flag");
+        assertNotNull(g.invasionOf(flag));
+        assertNull(g.invasionOf(C.cards.get("preemptive_strike")));
+        g.threat = 3;
+        assertTrue(g.worstInvasionStrength(g.invasionOf(flag)) >= g.invasionOf(flag).strength(1, g.realm.size()) + 3, "the worst case counts the massed enemies");
+        AiPlayer bot = new AiPlayer(1);
+        p.army = 0;
+        Game.CardInst c = card(g, "false_flag");
+        p.hand.add(c);
+        for (int i = 0; i < 3 && p.hand.contains(c); i++) bot.step(g);
+        assertTrue(p.hand.contains(c) || g.log.stream().noneMatch(l -> l.contains("plays False Flag")), "a defenceless tribe doesn't provoke an invasion");
+        p.army = 40;
+        p.hand.add(card(g, "false_flag"));
+        assertTrue(g.tribeStrength() >= g.worstInvasionStrength(g.invasionOf(flag)) + 2);
+    }
+
+    @Test
     void aNewPlayerCanJoinAGameThatIsGoing() {
         Game g = game(2, 80);
         Player a = g.players.get(0);

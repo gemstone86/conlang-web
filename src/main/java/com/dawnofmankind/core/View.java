@@ -142,7 +142,7 @@ public final class View {
         }
         v.put("builtWonders", built);
         v.put("strengthPerTwoTroops", g.civMods().strengthPerTwoTroops);
-        v.put("tribeStrength", g.players.stream().mapToInt(x -> g.fighting(x, x.army)).sum() + g.civMods().invasionDefense);
+        v.put("tribeStrength", g.tribeStrength());
         v.put("freeSettlers", g.civMods().freeSettlers);
 
         List<Object> realm = new ArrayList<>();

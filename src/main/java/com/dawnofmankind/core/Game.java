@@ -1558,6 +1558,25 @@ public final class Game {
         return Math.max(0, per * players.size() + civMods().settlerCost - civMods().freeSettlers);
     }
 
+    /** The whole tribe's strength against an invasion: every player's fighting strength plus what the technologies add. */
+    public int tribeStrength() {
+        return players.stream().mapToInt(x -> fighting(x, x.army)).sum() + civMods().invasionDefense;
+    }
+
+    /** The worst an invasion of this kind could bring now: its own strength plus the strongest enemy cards that could be massed to it. */
+    public int worstInvasionStrength(CardDef invasion) {
+        List<Integer> deck = new ArrayList<>(enemyDeck);
+        deck.sort(java.util.Comparator.reverseOrder());
+        int massed = deck.stream().limit(Math.max(0, threat)).mapToInt(Integer::intValue).sum();
+        return invasion.strength(players.size(), realm.size()) + massed + civMods().invasionStrength;
+    }
+
+    /** What an invasion that a False Flag-like card would bring (null if the card brings none). */
+    public CardDef invasionOf(CardDef card) {
+        for (Map<String, Object> e : card.effects) if (e.get("invasion") != null) return content.cards.get(e.get("invasion").toString());
+        return null;
+    }
+
     /** Military strength of a number of troops: Bronze Working adds 1 for every 2. */
     public int strength(int troops) {
         Mods m = civMods();

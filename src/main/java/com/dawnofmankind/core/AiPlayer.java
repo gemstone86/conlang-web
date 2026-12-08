@@ -103,6 +103,19 @@ public final class AiPlayer {
         // play techs, wonders and actions
         for (CardInst c : List.copyOf(p.hand)) {
             if (c.def.type == CardType.RESPONSE) continue;
+            // a False Flag is played only when the whole tribe can beat the invasion it brings, even at its worst: it is a way to
+            // choose the moment, and to clear the massed enemies, not a gamble
+            Content.CardDef flagged = g.invasionOf(c.def);
+            if (flagged != null) {
+                if (g.threat > 0 && g.tribeStrength() >= g.worstInvasionStrength(flagged) + 2 && tryAct(g, p, Map.of("type", "play", "card", c.id))) return true;
+                continue;
+            }
+            // a Preemptive Strike sends troops against a real massing, keeping the best of the army at home
+            if (c.def.effects.stream().anyMatch(e -> e.containsKey("preemptiveStrike"))) {
+                int free = p.army - p.committed;
+                if (g.threat >= 4 && free >= 3 && tryAct(g, p, Map.of("type", "play", "card", c.id, "troops", Math.min(free - 2, (g.threat + 1) / 2)))) return true;
+                continue;
+            }
             if (tryAct(g, p, Map.of("type", "play", "card", c.id))) return true;
             for (Game.Frontier f : g.frontier) {
                 if (tryAct(g, p, landPay(g, p, f, Map.of("type", "play", "card", c.id)))) return true;

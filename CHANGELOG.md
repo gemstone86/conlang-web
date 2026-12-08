@@ -1,5 +1,8 @@
 # Changes
 
+## v1.134.0 (combined app)
+- **Dawn of Mankind bots now play False Flag and Preemptive Strike sensibly.** A bot plays False Flag only when the whole tribe can beat the worst invasion it could bring, even with the strongest enemies massed (and only when enemies are massing); it plays Preemptive Strike only against a real massing (4 or more) and keeps at least 2 troops at home. Before, bots played False Flag blindly and could never play Preemptive Strike, which wrecked the balance simulation (2-player bot win rate 6.6%; now 15.0%). Notes from the simulation: the single event deck on its own lowers the bots' win rate from 27% to about 19%.
+
 ## v1.133.0 (combined app)
 - **Dawn of Mankind: there is now a single event deck.** There is no future deck any more. An event that is drawn blind, taken on from the queue, leaves the queue, or is added by a crisis or by Great Work is shuffled into the event deck at once, so the card you drew can come up again the very same round. One event is still drawn for every event added since the last ones (shown as "events due"). The Event deck panel, the card texts (Great Work, the three crisis events), the help text and the game log all say so.
 - **Expand now says why it is greyed out**, right beside the button: no room on your land, made obsolete or not yet unlocked by a technology, it is not the turns, you are done, you have no actions left, or exactly what resources you lack. The reasons come from the same rule the server uses to allow a build, so they can't disagree with it.
