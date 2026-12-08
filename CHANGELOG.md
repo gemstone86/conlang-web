@@ -1,5 +1,9 @@
 # Changes
 
+## v1.132.0 (combined app)
+- **Dawn of Mankind: a hostility card drawn is now shown clearly.** When one is revealed while the queue fills, it flies out of the era deck, is held up face-up in the middle of the screen with "HOSTILITY: +N enemies massing", the Enemies massing counter flashes, and the card is then put on the event deck. Several in a row are shown one after another.
+- **The event deck is now a visible deck**, a pile with its card count under the era deck beside the queue.
+
 ## v1.131.0 (combined app)
 - **Dawn of Mankind: fixed the bonus-slot arrows that stayed on screen.** They were only removed when the pointer left the card, which never happened if the game redrew while you hovered it, or you grabbed, clicked or scrolled. They (and the glowing slots and the slot popup) are now cleared in all those cases, and whenever the pointer is not over a card.
 

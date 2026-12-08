@@ -167,6 +167,9 @@ public final class Game {
     public int stability, health;
     /** Enemies massing from hostility cards; the next invasion adds them to its strength. */
     public int threat;
+    /** The last few hostility cards revealed (newest last), for the clients to show them being drawn; {@link #hostilitySeq} counts all of them. */
+    public final List<CardInst> hostilityRecent = new ArrayList<>();
+    public int hostilitySeq;
     /** The enemy deck: each number is the strength of one card. Raids and invasions draw from it; the cards are shuffled back after. */
     public final List<Integer> enemyDeck = new ArrayList<>();
 
@@ -907,6 +910,9 @@ public final class Game {
             int n = c.def.effects.stream().filter(e -> e.containsKey("hostility")).mapToInt(e -> Y.toInt(e.get("hostility"))).sum();
             threat += n;
             pastEvents.add(c);
+            hostilityRecent.add(c);
+            hostilitySeq++;
+            if (hostilityRecent.size() > 6) hostilityRecent.remove(0);
             log("HOSTILITY: " + c.def.name + " — +" + n + " enemies massing (now " + threat + "). The next invasion brings them.");
         }
     }

@@ -65,6 +65,17 @@ public final class View {
         v.put("stability", g.stability);
         v.put("health", g.effectiveHealth());
         v.put("threat", g.threat);
+        v.put("hostilitySeq", g.hostilitySeq);                       // the hostility cards just revealed, so the page can show them being drawn
+        List<Map<String, Object>> hostile = new ArrayList<>();
+        for (int i = 0; i < g.hostilityRecent.size(); i++) {
+            CardInst hc = g.hostilityRecent.get(i);
+            Map<String, Object> hm = new LinkedHashMap<>();
+            hm.put("seq", g.hostilitySeq - (g.hostilityRecent.size() - 1 - i));
+            hm.put("card", card(hc));
+            hm.put("enemies", hc.def.effects.stream().filter(e -> e.containsKey("hostility")).mapToInt(e -> Y.toInt(e.get("hostility"))).sum());
+            hostile.add(hm);
+        }
+        v.put("hostilityRecent", hostile);
         v.put("leaderCost", g.leaderCost());
         Map<Integer, Integer> enemies = new java.util.TreeMap<>();
         for (int s : g.enemyDeck) enemies.merge(s, 1, Integer::sum);

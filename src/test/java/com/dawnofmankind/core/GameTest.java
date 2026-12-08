@@ -1759,6 +1759,19 @@ class GameTest {
     }
 
     @Test
+    void aRevealedHostilityCardIsReportedToTheClients() {
+        Game g = game(1, 85);
+        Game.CardInst h = card(g, "hostility_2");
+        g.eraDeck.add(0, h);
+        int before = g.hostilitySeq;
+        g.act(0, Map.of("type", "endTurn"));
+        assertTrue(g.hostilitySeq > before, "the hostility card was drawn");
+        Map<String, Object> v = View.of(g, 0);
+        assertEquals(g.hostilitySeq, v.get("hostilitySeq"));
+        assertFalse(((java.util.List<?>) v.get("hostilityRecent")).isEmpty());
+    }
+
+    @Test
     void aNewPlayerCanJoinAGameThatIsGoing() {
         Game g = game(2, 80);
         Player a = g.players.get(0);

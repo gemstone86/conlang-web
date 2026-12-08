@@ -306,3 +306,10 @@ details summary { cursor: pointer; color: var(--bone-dim); font-size: .88rem; }
 .arttools { display: flex; flex-wrap: wrap; gap: .25rem; align-items: center; margin-top: .4rem; }
 #slotTip .stip-cards { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .4rem; }
 #slotTip .stip-cards .cardx { flex: 0 0 13rem; margin: 0; }
+
+.piles { flex: 0 0 96px; display: flex; flex-direction: column; gap: .5rem; }
+.piles .deckpile { flex: 1 1 auto; }
+.deckpile.evpile .back { border-color: #8a3a2a; background: repeating-linear-gradient(45deg, #4a2530 0 6px, #3a1d27 6px 12px); }
+.hostFly { position: fixed; left: 0; top: 0; z-index: 90; width: 15rem; pointer-events: none; filter: drop-shadow(0 8px 28px rgba(0,0,0,.8)) drop-shadow(0 0 18px rgba(255,70,50,.55)); }
+.hostFly .cardx { margin: 0; width: 100%; box-shadow: 0 0 0 3px #ff5a4a; }
+.hostFly .hostCap { text-align: center; font: 700 1rem var(--serif, serif); letter-spacing: .05em; color: #fff; background: #a3261c; border-radius: 6px 6px 0 0; padding: .3rem .5rem; }

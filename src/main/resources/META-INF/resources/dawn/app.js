@@ -226,6 +226,7 @@ function render(m) {
   renderDecks();
   renderLog();
   dealAnimations();
+  hostilityAnimations();
   renderOver();
   applyKeywords();
   document.querySelectorAll('#game [data-keep]').forEach(el => {
@@ -313,6 +314,38 @@ function flyIn(el, from, delay = 0) {
     { transform: 'translate(0, 0) scale(1) rotate(0)', opacity: 1, zIndex: 30 }], { duration: 700, delay, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'backwards' });
   anim.onfinish = () => { el.style.zIndex = ''; };
 }
+// A hostility card drawn from the era deck is shown: it flies out of the era deck, is held up for everyone to read, then is put on the
+// event deck, and the enemies-massing counter flashes. Several in a row are shown one after another.
+let seenHostility = null, hostilityChain = Promise.resolve();
+function hostilityAnimations() {
+  const s = state, seq = s.hostilitySeq || 0;
+  if (seenHostility == null || seq < seenHostility) { seenHostility = seq; return; }          // first look at the game (or a restarted one): nothing to replay
+  const fresh = (s.hostilityRecent || []).filter(h => h.seq > seenHostility);
+  seenHostility = seq;
+  for (const h of fresh) hostilityChain = hostilityChain.then(() => showHostility(h)).catch(() => {});
+}
+function flashThreat() {
+  document.querySelectorAll('.threat, .threat-note').forEach(el => el.animate([{ transform: 'scale(1)', filter: 'brightness(1)' }, { transform: 'scale(1.25)', filter: 'brightness(1.8)' }, { transform: 'scale(1)', filter: 'brightness(1)' }], { duration: 700, iterations: 2 }));
+}
+async function showHostility(h) {
+  const from = pileRect(), evPile = $('eventDeckPile'), to = evPile ? evPile.getBoundingClientRect() : null;
+  toast(`Hostility: ${h.card.name}. +${h.enemies} enemies massing.`);
+  if (reducedMotion() || !from || !to) { flashThreat(); return; }
+  const box = document.createElement('div');
+  box.className = 'hostFly';
+  box.innerHTML = `<div class="hostCap">⚔ HOSTILITY — +${h.enemies} enem${h.enemies === 1 ? 'y' : 'ies'} massing</div>${cardHtml(h.card)}`;
+  document.body.appendChild(box);
+  const w = box.offsetWidth, hgt = box.offsetHeight, cx = innerWidth / 2 - w / 2, cy = Math.max(10, innerHeight / 2 - hgt / 2);
+  const at = (r, sc) => `translate(${r.left + r.width / 2 - w / 2}px, ${r.top + r.height / 2 - hgt / 2}px) scale(${sc})`;
+  const mid = `translate(${cx}px, ${cy}px) scale(1.1)`;
+  const opts = { fill: 'forwards' };
+  await box.animate([{ transform: at(from, .25) + ' rotate(-10deg)', opacity: 0 }, { opacity: 1, offset: .25 }, { transform: mid + ' rotate(0)', opacity: 1 }], { ...opts, duration: 650, easing: 'cubic-bezier(.2,.8,.2,1)' }).finished;
+  flashThreat();
+  await box.animate([{ transform: mid }, { transform: mid }], { ...opts, duration: 1500 }).finished;
+  await box.animate([{ transform: mid, opacity: 1 }, { transform: at(to, .25) + ' rotate(6deg)', opacity: .9, offset: .85 }, { transform: at(to, .2) + ' rotate(6deg)', opacity: 0 }], { ...opts, duration: 650, easing: 'ease-in' }).finished;
+  box.remove();
+  evPile.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.12) rotate(2deg)', filter: 'brightness(1.6)' }, { transform: 'scale(1)' }], { duration: 400 });
+}
 const pileRect = () => { const p = $('eraDeckPile'); return p && p.getBoundingClientRect ? p.getBoundingClientRect() : null; };
 // Cards drawn from the era deck fly out of the deck pile beside the queue: into the queue, or into your hand.
 // A card you pick flies from its place in the queue to your hand; a tech put in an upgrade slot flies from its card to the slot.
@@ -358,7 +391,8 @@ function renderQueue() {
   $('queuePanel').innerHTML = `<div class="queue-head"><h2>Card queue</h2><span class="muted small">At the end of the round the ${leaving} leftmost card${leaving > 1 ? 's' : ''} (dashed) leave${leaving > 1 ? '' : 's'}; events that leave go to the future deck.</span></div>
     <div class="row small" id="pickBar"><label style="margin:0">Pick time (s, 0 = no limit) <input type="number" min="0" max="3600" step="10" id="pickSecs" value="${s.pickSeconds}" data-keep="pickSecs" style="width:4.5rem"></label><button class="tiny" data-picktime>Set</button></div>
     <div class="queue-wrap${s.eraDeck <= 10 ? ' era-near' : ''}"${s.eraDeck <= 10 ? ' title="The era deck is almost empty: the era can end any moment"' : ''}><div class="queue-row">${items || '<p class="muted">The queue is empty.</p>'}</div><div class="pick-shade" id="pickShade"></div>
-      <div class="deckpile ${s.eraDeck ? '' : 'empty'}" id="eraDeckPile" title="The era deck: ${s.eraDeck} cards left. New cards come from here."><div class="back b3"></div><div class="back b2"></div><div class="back b1"></div><span class="dcount">${s.eraDeck}</span><span class="dlabel">Era deck</span></div></div>
+      <div class="piles"><div class="deckpile ${s.eraDeck ? '' : 'empty'}" id="eraDeckPile" title="The era deck: ${s.eraDeck} cards left. New cards come from here."><div class="back b3"></div><div class="back b2"></div><div class="back b1"></div><span class="dcount">${s.eraDeck}</span><span class="dlabel">Era deck</span></div>
+      <div class="deckpile evpile ${s.eventDeck ? '' : 'empty'}" id="eventDeckPile" title="The event deck: ${s.eventDeck} cards. Hostility cards drawn from the era deck are put on it."><div class="back b3"></div><div class="back b2"></div><div class="back b1"></div><span class="dcount">${s.eventDeck}</span><span class="dlabel">Event deck</span></div></div></div>
     <div class="queue-ends"><span>← leaves here</span><span>new cards come in here →</span></div>`;
   tickPickTimer();
 }
