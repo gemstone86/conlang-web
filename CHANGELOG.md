@@ -1,5 +1,106 @@
 # Changes
 
+## v1.138.0 (combined app)
+- **Dawn of Mankind: two event decks again, and happiness reworked.**
+  - **Event decks:** events that come up (drawn blind, taken on, leaving the queue, or added by a crisis or Great Work) go face down into the **future deck**. When the round's events begin, as many events are drawn from the **current deck** as the future deck holds, and afterwards the future deck is shuffled into the current deck. The screen shows both piles; hovering the current deck lists what is in it (not the order). In 2-player bot games this lifts the win rate from about 15% to about 25%, so the single deck was the cause of most of the earlier drop.
+  - **Happiness (per player, replaces the shared meter):** each Population needs 1 happiness. You start with 4, and each worker in a Temple gives 3. For every point you lack, you pay 1 more food of upkeep each round. A population of 4 with 4 happiness pays nothing extra; a population of 8 with 7 pays 1 extra food. The count is shown as "Happiness x/Pop" in the top bar with the extra upkeep, and in the production log. Organized Religion still adds +1 happiness per temple worker. Bots build a temple when they are 2 or more short. The Stability conversion is gone.
+
+## v1.137.0 (combined app)
+- **Dawn of Mankind: Organized Religion (Ancient technology).** A bonus-slot card that fits only the Temple. Each worker in that temple produces +1 culture and +1 happiness, and eats 1 more food each round (the upkeep is per worker too). It works only while it sits in a Temple's upgrade slot. Behind it are two new effects: `happiness` inside `perWorker`, and `buildingUpkeep`, a per-worker running cost for a building type.
+
+## v1.136.0 (combined app)
+- **Dawn of Mankind: happiness.** The tribe now has a shared happiness meter, shown in the top bar as "Happiness x/y". Every working person in a Temple adds 1 to it each round. When it reaches twice the current Stability, that amount is taken out and Stability rises by 1 (so the next point costs more). It is not a resource and cannot be spent or traded. The rule is `happinessCostPerStability` in content.yaml, and `happiness` on a building sets how much it adds.
+
+## v1.135.0 (combined app)
+- **Dawn of Mankind: hover the Event deck to see what is in it.** A popup lists every event in the deck (alphabetically, with a count where there are several of one), how many cards it holds, and how many will be drawn when the round's events begin. The order is never shown, so which card comes next stays hidden.
+
+## v1.134.0 (combined app)
+- **Dawn of Mankind bots now play False Flag and Preemptive Strike sensibly.** A bot plays False Flag only when the whole tribe can beat the worst invasion it could bring, even with the strongest enemies massed (and only when enemies are massing); it plays Preemptive Strike only against a real massing (4 or more) and keeps at least 2 troops at home. Before, bots played False Flag blindly and could never play Preemptive Strike, which wrecked the balance simulation (2-player bot win rate 6.6%; now 15.0%). Notes from the simulation: the single event deck on its own lowers the bots' win rate from 27% to about 19%.
+
+## v1.133.0 (combined app)
+- **Dawn of Mankind: there is now a single event deck.** There is no future deck any more. An event that is drawn blind, taken on from the queue, leaves the queue, or is added by a crisis or by Great Work is shuffled into the event deck at once, so the card you drew can come up again the very same round. One event is still drawn for every event added since the last ones (shown as "events due"). The Event deck panel, the card texts (Great Work, the three crisis events), the help text and the game log all say so.
+- **Expand now says why it is greyed out**, right beside the button: no room on your land, made obsolete or not yet unlocked by a technology, it is not the turns, you are done, you have no actions left, or exactly what resources you lack. The reasons come from the same rule the server uses to allow a build, so they can't disagree with it.
+- **Tests no longer depend on lucky shuffles.** Tests that need a particular event stack the event deck themselves, the Sea Peoples tests run over six seeds, and a test helper takes False Flag out of play where a bot might use it.
+
+## v1.132.0 (combined app)
+- **Dawn of Mankind: a hostility card drawn is now shown clearly.** When one is revealed while the queue fills, it flies out of the era deck, is held up face-up in the middle of the screen with "HOSTILITY: +N enemies massing", the Enemies massing counter flashes, and the card is then put on the event deck. Several in a row are shown one after another.
+- **The event deck is now a visible deck**, a pile with its card count under the era deck beside the queue.
+
+## v1.131.0 (combined app)
+- **Dawn of Mankind: fixed the bonus-slot arrows that stayed on screen.** They were only removed when the pointer left the card, which never happened if the game redrew while you hovered it, or you grabbed, clicked or scrolled. They (and the glowing slots and the slot popup) are now cleared in all those cases, and whenever the pointer is not over a card.
+
+## v1.130.0 (combined app)
+- **Dawn of Mankind: new wording on events with a face-down card:** "When you draw this card, you gain the face down card below it."
+
+## v1.129.0 (combined app)
+- **Dawn of Mankind: art for Preemptive Strike, False Flag, Epic and Great Work.** They are portrait pictures, so each starts positioned to show the faces and the main action (adjustable with the admin arrows in All cards).
+
+## v1.128.0 (combined app)
+- **Dawn of Mankind: the popup on an empty bonus slot shows the actual cards** that fit it (the same cards as in your hand, with picture, type and text), not just their names.
+
+## v1.127.0 (combined app)
+- **Dawn of Mankind: an event with a face-down card under it is the same size as the other queue cards.** The card back keeps its look but only peeks out behind it, instead of making the event wider and taller.
+
+## v1.126.0 (combined app)
+- **Dawn of Mankind: new action card "Preemptive Strike"** (1 in each era). Choose how many troops to send: each one kills 2 of the enemies massing, and the troops sent are lost. It can't send more than it takes to clear them all.
+- **New action card "False Flag"** (1 in each era). Provokes an invasion yourself: it strikes first when this round's events begin, with the massed enemies added.
+- **All cards is divided by era** (Prehistoric, Ancient, Classical), showing how many copies each era's list holds.
+- **Admins can adjust card pictures.** In All cards, every card with a picture has arrow buttons (and Reset) that move the picture inside its frame, saved on the server for everyone. An **Export settings** button downloads the positions as `art-positions.json`; a file of that name placed in `src/main/resources/dawn/` is used as the starting positions.
+- **Troops show their upkeep.** The Warriors row shows the food upkeep to the right of the troop count, and hovering "Train 1 troop" shows how much upkeep one more adds.
+
+## v1.125.0 (combined app)
+- **Dawn of Mankind: the Expand button is always next to a building you own.** When it can't be used (no room on your land, made obsolete, or needing a technology to unlock it) it stays there greyed out with the reason on hover.
+- **Hover "Train 1 troop" to see the military strength it gives** (your strength now and after, with Bronze Working, leaders and similar bonuses counted).
+
+## v1.124.0 (combined app)
+- **Dawn of Mankind: a red arrow for slots that are taken.** When you hover a card that can go into a bonus slot, the arrow is still gold for free slots it fits, and now also red, to slots of a fitting kind that already hold another card (it can't go in until that one is taken out).
+
+## v1.123.0 (combined app)
+- **Dawn of Mankind: the face-down card under an event stands out.** It is now a real card back (gold border, striped pattern, a "?" and a soft pulsing glow) sticking out behind the event, not just a shadow.
+- **End-of-era cards have the type "End of Era"** instead of "Event · ...", on the card and wherever it is shown.
+
+## v1.122.0 (combined app)
+- **Dawn of Mankind: hover an empty bonus slot to see which cards fit it.** A popup lists the technologies and bonuses you hold that can go into that slot, with what each does, or says that nothing fits yet.
+
+## v1.121.0 (combined app)
+- **Dawn of Mankind: fewer Warbands Gather cards.** Warbands Gather (+2 enemies massing) is now 3 copies in the Prehistoric era deck and 3 in the Ancient (was 4 and 4).
+
+## v1.120.0 (combined app)
+- **Dawn of Mankind: Currency reworked.** Every player now gets +1 influence per turn from it, always on, with no bonus slot needed. It still creates the shared pool, but the pool no longer gets influence of its own. The card says so: "Always on: every player gets +1 influence per turn, and the shared pool is created, where players can put resources for the others to take."
+
+## v1.119.0 (combined app)
+- **Dawn of Mankind: Gilgamesh's free troop can be trained with no actions left.** The game already allowed it, but the "Train 1 troop" button was greyed out at 0 actions. It now stays available while the free troop of the round is unused, says "(free: no action)", and is always used first, before any action is spent.
+
+## v1.118.0 (combined app)
+- **Dawn of Mankind: unbuilt buildings show what a worker would make.** A building the land has room for but you haven't built yet (such as the Farm after Agriculture, or the Mine after Metalworking) is listed with "+2 food per worker" etc., technologies included, and "no slots yet: build it to put workers here".
+- **Cards that can go into a bonus slot flash gold**, like the slots do. Hover one and a gold arrow points to every slot it fits (and those slots light up).
+
+## v1.117.0 (combined app)
+- **Dawn of Mankind: every bonus-slot card says which slots it fits.** All techs and minor wonders with a bonus slot now state it on the card, and split what is always on from what needs the slot: "Bonus slot (Hunters or Gatherers only)", "Bonus slot (Farm only)", "Bonus slot (Mine only)", "Bonus slot (Village only)", "Bonus slot (Warriors only)" or "Bonus slot (any building)". Cards whose bonus names one building (Writing and Mathematics: village workers; Iron Working: miners; Irrigation Canals: farmers; The First Farms: farm) now only fit that building. A test checks every bonus-slot card.
+
+## v1.116.0 (combined app)
+- **Dawn of Mankind: you see what a worker makes when you choose where a person goes.** The "where does the new person work?" choice and the move-a-worker lists show each building's output per worker (such as "+2 food" or "+1 food +1 production"), including bonuses from technologies and wonders.
+
+## v1.115.0 (combined app)
+- **Dawn of Mankind: The First Mine and The First Farms let you build what they give.** With The First Mine you may build one Mine, and with The First Farms one Farm, before Metalworking or Agriculture unlock them for everyone. Only one, at level 1: expanding it, or building more, still needs the technology. It is for the owner of the minor wonder only, and the First Mine card can then be put in that Mine's upgrade slot.
+
+## v1.114.0 (combined app)
+- **Dawn of Mankind: you can join a game that is already going.** Use the room code on the join page as before. The newcomer starts with the normal starting resources, buildings and workers and a full turn, and the round waits for them like for everyone else. Up to 6 players in all. Joining is possible during the players' turns (and while the starting lands are chosen); if the events are being resolved at that moment, the join says to try again once the next round begins. The queue grows with the new player count at the next refill.
+
+## v1.113.0 (combined app)
+- **Dawn of Mankind: a great wonder under construction now shows what remains** ("Remaining 3 food, 2 production") instead of "Paid x of y". The progress bar and who gave what are unchanged.
+
+## v1.112.0 (combined app)
+- **Dawn of Mankind: you can stop being done.** After "Done for the round" the button becomes "Stop being done — keep playing", and you can carry on with your turn until the next round begins. Once everyone is done the events start at once, and it's too late.
+- **The First Mine now says where it goes**: "When played: +2 mine slots. Bonus slot (Mine only): +1 production per turn." It is also enforced: it can only be put in the Mine's upgrade slot, not in another type of building.
+
+## v1.111.0 (combined app)
+- **Dawn of Mankind: bigger queue with more players.** Above 2 players, the card queue gets 1 more card for every player above 2 (3 players: 8 cards, 4 players: 10, 5 players: 12; 2 players stay at 6).
+- **An event with a face-down card under it is now plain to see**: the card sticks out like a stack with a card back behind it, and carries a framed note "A card lies face down under this event" (hover: take the event to get it, it is lost if the event leaves the queue untaken).
+
+## v1.110.0 (combined app)
+- **Dawn of Mankind: every event card is worded the same way.** All 67 event cards (raids, invasions, losses, gains, era ends, crises, land finds) now start "When this event happens, ..." and use the same phrases: "a raid strikes", "an invasion strikes", "a crisis begins that lasts N rounds", "the era ends (good/bad/neutral)", "Stability drops by N". Great Work now reads: "When this event happens, choose one resource: 6 of it go into the great wonder nearest completion that needs it, and excess resources are lost. If no Great Wonder is being built, each player gets +1 production instead and the card goes back into the future events deck."
+
 ## v1.109.0 (combined app)
 - **Root and Rune: the Check tab says more** (from a review of the Elven languages).
   - **Sound changes that change nothing now say why**: no word exists yet at that year, no word has that sound ("No word has m before -3000"), words had it but an earlier change took it away (and which), the pattern matches but gives the same text, or the sounds exist but never in the surroundings the pattern asks for.

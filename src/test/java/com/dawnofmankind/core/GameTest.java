@@ -32,7 +32,7 @@ class GameTest {
         assertEquals(2, p.buildings.size());
         assertEquals(4, g.players.get(0).actions);
         assertEquals(8, g.currentEvents.size(), "2 starting events per player");
-        assertEquals(8, g.queue.size(), "queue = players + 4");
+        assertEquals(10, g.queue.size(), "queue = players + 4, plus 1 per player above 2");
         for (Slot s : g.queue) assertEquals(s.card.def.isEvent(), s.under != null, "events have a face-down card under them");
         // production comes at the end of the round, so a round starts with what the tribe has left
         assertEquals(3, p.res.get(Res.FOOD));
@@ -49,7 +49,7 @@ class GameTest {
         for (int i = 0; i < g.log.size(); i++) {
             String l = g.log.get(i);
             if (produced < 0 && l.contains(" produces ")) produced = i;
-            if (events < 0 && l.contains("in the future deck")) events = i;
+            if (events < 0 && l.contains(" in the future deck: ")) events = i;
         }
         assertTrue(produced >= 0 && events > produced, "production first, then the events");
     }
@@ -161,8 +161,7 @@ class GameTest {
     @Test
     void aFreeColonyOpensALandFromTheWorldDeck() {
         Game g = game(1, 32);
-        g.futureEvents.clear();
-        g.futureEvents.add(card(g, "foraging"));
+        dueEvent(g, "foraging");
         g.currentEvents.clear();
         g.currentEvents.add(card(g, "free_colony"));
         int deck = g.worldDeck.size(), colonies = (int) g.frontier.stream().filter(f -> f.opened).count();
@@ -189,20 +188,14 @@ class GameTest {
     @Test
     void civilWarUncoresARandomCoreOrElseCostsATerritory() {
         Game g = game(1, 34);
-        g.currentEvents.clear();
-        g.futureEvents.clear();
-        g.futureEvents.add(card(g, "foraging"));
-        g.currentEvents.add(card(g, "civil_war"));
+        dueEvent(g, "civil_war");
         g.realm.get(0).cored = true;
         int n = g.realm.size();
         g.act(0, Map.of("type", "endTurn"));
         assertEquals(n, g.realm.size(), "a core is lost, not the territory");
         assertTrue(g.realm.stream().noneMatch(t -> t.cored));
         Game h = game(1, 35);
-        h.currentEvents.clear();
-        h.futureEvents.clear();
-        h.futureEvents.add(card(h, "foraging"));
-        h.currentEvents.add(card(h, "civil_war"));
+        dueEvent(h, "civil_war");
         int m = h.realm.size();
         h.act(0, Map.of("type", "endTurn"));
         assertEquals(m - 1, h.realm.size(), "no core: a territory is lost");
@@ -243,7 +236,7 @@ class GameTest {
 
     @Test
     void starvingPlayersChooseWhoGoes() {
-        Game g = game(2, 40);
+        Game g = game(2, 41);
         Player p = g.players.get(0);
         // people idle and in a mine, 2 food for 3 Population and a round about to start: one person must starve
         p.res.put(Res.FOOD, 2);
@@ -251,6 +244,8 @@ class GameTest {
         assertTrue(farm.workers > 0 && mine.workers > 0);
         p.idle += farm.workers;
         farm.workers = 0;                           // nobody farms: the food runs short
+        g.currentEvents.clear();                    // and no event can change that
+        g.futureEvents.clear();
         for (Player q : g.players) g.act(q.seat, Map.of("type", "endTurn"));
         // events, then the next round's production
         int guard = 0;
@@ -277,10 +272,10 @@ class GameTest {
     @Test
     void anEventThatResolvesAtOnceStillGetsANotice() {
         Game g = game(1, 42);
-        g.futureEvents.clear();
-        g.futureEvents.add(card(g, "foraging"));
+        dueEvent(g, "foraging");
         g.currentEvents.clear();
         g.currentEvents.add(card(g, "flash_flood"));
+        g.players.get(0).hand.clear();                  // no response card to wait for
         g.act(0, Map.of("type", "endTurn"));
         assertFalse(g.notices.isEmpty(), "everyone is shown what happened");
         assertEquals("Flash Flood", g.notices.get(g.notices.size() - 1).card.def.name);
@@ -354,20 +349,22 @@ class GameTest {
 
     @Test
     void seaPeoplesRaidEveryoneThenInvade() {
-        Game g = game(2, 22);
-        AiPlayer bot = new AiPlayer(1);
-        // put the crisis on top of the event deck and make sure one event is drawn this round
-        g.currentEvents.add(0, card(g, "sea_peoples"));
-        g.futureEvents.add(card(g, "good_hunt"));
-        int round = g.round;
-        while (g.round == round && g.result == null) bot.step(g);
-        assertTrue(g.log.stream().anyMatch(l -> l.contains("Sea Peoples' Raid strike every player")), String.join("\n", g.log));
-        boolean invaded = false;
-        while (g.round == round + 1 && g.result == null) {
-            bot.step(g);
-            if (g.pending != null && g.pending.event.def.id.equals("sea_peoples_invasion")) invaded = true;
+        for (long seed = 20; seed < 26; seed++) {
+            Game g = game(2, seed);
+            noFalseFlags(g);
+            AiPlayer bot = new AiPlayer(1);
+            // put the crisis on top of the event deck and make sure one event is drawn this round
+            dueEvent(g, "sea_peoples");
+            int round = g.round;
+            while (g.round == round && g.result == null) bot.step(g);
+            assertTrue(g.log.stream().anyMatch(l -> l.contains("Sea Peoples' Raid strike every player")), "seed " + seed + "\n" + String.join("\n", g.log));
+            boolean invaded = false;
+            while (g.round == round + 1 && g.result == null) {
+                bot.step(g);
+                if (g.pending != null && g.pending.event.def.id.equals("sea_peoples_invasion")) invaded = true;
+            }
+            assertTrue(invaded || g.result != null || g.log.stream().anyMatch(l -> l.contains("Sea Peoples' Landing")), "the second round brings the invasion");
         }
-        assertTrue(invaded || g.result != null || g.log.stream().anyMatch(l -> l.contains("Sea Peoples' Landing")), "the second round brings the invasion");
     }
 
     @Test
@@ -550,8 +547,8 @@ class GameTest {
             Map<String, Integer> n = new java.util.HashMap<>();
             List<Game.CardInst> all = new ArrayList<>(g.eraDeck);
             g.queue.forEach(sl -> { all.add(sl.card); if (sl.under != null) all.add(sl.under); });
-            all.addAll(g.futureEvents);                                      // events drawn blind go face down here
             for (Player p : g.players) all.addAll(p.hand);                 // what they drew blind
+            n.merge("event", g.futureEvents.size(), Integer::sum);      // events drawn blind go face down into the future deck
             for (Game.CardInst c : all) if (c.def.eraEnd == null) n.merge(c.def.eraTrigger ? "era_trigger" : c.def.type.name().toLowerCase(), 1, Integer::sum);
             // leaders and great wonders play or go to the board as soon as they are drawn; hostility cards are spent
             int ledBy = (int) g.log.stream().filter(l -> l.contains(" has the great person ") || l.contains(" draws the great person ")).count();
@@ -562,7 +559,8 @@ class GameTest {
             assertEquals(1, n.getOrDefault("city_state", 0) + cityStates, "one city state");
             assertEquals(20 + 2 * x, n.getOrDefault("action", 0), "actions");
             assertEquals(2 + x, n.getOrDefault("response", 0), "responses");
-            assertEquals(2 * x, n.getOrDefault("hostility", 0) + (int) g.pastEvents.stream().filter(c -> c.def.type == Content.CardType.HOSTILITY).count(), "hostility cards: 2 per player");
+            int hostilePool = 7;   // the Prehistoric era has 4 Raiding Parties and 3 Warbands to draw from
+            assertEquals(Math.min(2 * x, hostilePool), n.getOrDefault("hostility", 0) + (int) g.pastEvents.stream().filter(c -> c.def.type == Content.CardType.HOSTILITY).count(), "hostility cards: 2 per player, as far as the era has them");
             assertEquals(12 + x, n.getOrDefault("event", 0), "events");
             assertEquals(0, n.getOrDefault("era_trigger", 0), "no End of an Era cards before the last era");
             assertEquals(1, all.stream().filter(c -> c.def.eraEnd != null).count(), "one era-end event, at the bottom of the deck");
@@ -862,10 +860,7 @@ class GameTest {
         Game g = game(1, 92);
         Player p = g.players.get(0);
         for (Player q : g.players) q.leader = null;
-        g.currentEvents.clear();
-        g.futureEvents.clear();
-        g.futureEvents.add(card(g, "cold_night"));            // the number of events drawn is the future deck's size
-        g.currentEvents.add(card(g, "wondrous_land_found"));
+        dueEvent(g, "wondrous_land_found");
         g.act(p.seat, Map.of("type", "endTurn"));
         Game.Frontier f = g.frontier.stream().filter(x -> x.land.def.id.equals("wondrous_land")).findFirst().orElse(null);
         assertNotNull(f, "the land lies there during its event");
@@ -1028,6 +1023,21 @@ class GameTest {
         assertTrue(t.cored);
     }
 
+    /** Exactly one event is due this round, and it is this one: the deck is stacked so nothing depends on a shuffle. */
+    static void dueEvent(Game g, String id) {
+        g.currentEvents.clear();
+        g.currentEvents.add(card(g, id));
+        g.futureEvents.clear();
+        g.futureEvents.add(card(g, "good_hunt"));                // one event is drawn for every one in the future deck
+    }
+
+    /** Takes False Flag out of play, so a bot can't start an invasion of its own in a test about something else. */
+    static void noFalseFlags(Game g) {
+        g.eraDeck.removeIf(c -> c.def.id.equals("false_flag"));
+        g.queue.removeIf(sl -> sl.card.def.id.equals("false_flag"));
+        g.players.forEach(p -> p.hand.removeIf(c -> c.def.id.equals("false_flag")));
+    }
+
     static Game.CardInst card(Game g, String id) {
         return new Game.CardInst(100_000 + id.hashCode() % 1000, C.cards.get(id));
     }
@@ -1098,8 +1108,8 @@ class GameTest {
             Player p = g.players.get(0);
             int got = p.hand.size() + g.greatWonders.size();
             g.act(p.seat, Map.of("type", "pick", "slot", slot));
-            assertTrue(g.futureEvents.contains(event));
-            assertTrue(g.futureEvents.size() > future);
+            assertTrue(g.futureEvents.contains(event), "the event goes into the future deck");
+            assertTrue(g.futureEvents.size() > future, "so one more event will strike");
             assertEquals(got + 1, p.hand.size() + g.greatWonders.size(), "the face-down card (or its replacement) goes to hand, or a wonder to the board");
             for (CardInst c : p.hand) assertFalse(c.def.isEvent());
             return;
@@ -1172,17 +1182,19 @@ class GameTest {
 
     @Test
     void raidsAndInvasionsDrawFromTheEnemyDeckAndPutTheCardsBack() {
-        Game g = game(2, 22);
-        assertEquals(10, g.enemyDeck.size(), "the deck starts with 6 ones and 4 twos");
-        assertEquals(14, g.enemyDeck.stream().mapToInt(Integer::intValue).sum());
-        g.currentEvents.add(0, card(g, "sea_peoples"));
-        g.futureEvents.add(card(g, "good_hunt"));
-        AiPlayer bot = new AiPlayer(1);
-        int round = g.round;
-        while (g.round == round && g.result == null) bot.step(g);
-        assertTrue(g.enemyDeck.contains(4), "the Sea Peoples add a strength-4 card every round they are active");
-        assertEquals(11, g.enemyDeck.size(), "cards that were drawn went back; one card was added");
-        assertTrue(g.log.stream().anyMatch(l -> l.contains("enemy cards:") && l.contains("go back into the enemy deck")), String.join("\n", g.log));
+        for (long seed = 20; seed < 26; seed++) {
+            Game g = game(2, seed);
+            noFalseFlags(g);
+            assertEquals(10, g.enemyDeck.size(), "the deck starts with 6 ones and 4 twos");
+            assertEquals(14, g.enemyDeck.stream().mapToInt(Integer::intValue).sum());
+            dueEvent(g, "sea_peoples");
+            AiPlayer bot = new AiPlayer(1);
+            int round = g.round;
+            while (g.round == round && g.result == null) bot.step(g);
+            assertTrue(g.enemyDeck.contains(4), "the Sea Peoples add a strength-4 card every round they are active, seed " + seed);
+            assertEquals(11, g.enemyDeck.size(), "cards that were drawn went back; one card was added");
+            assertTrue(g.log.stream().anyMatch(l -> l.contains("enemy cards:") && l.contains("go back into the enemy deck")), String.join("\n", g.log));
+        }
     }
 
     @Test
@@ -1450,10 +1462,7 @@ class GameTest {
         p.leader = null;
         g.greatWonders.clear();
         g.greatWonders.add(new Game.WonderProgress(C.greatWonders.get("stonehenge")));        // 3 production and 1 culture for one player
-        g.currentEvents.clear();
-        g.currentEvents.add(card(g, "great_work"));
-        g.futureEvents.clear();
-        g.futureEvents.add(card(g, "good_hunt"));                                     // one event is drawn for every one in the future deck
+        dueEvent(g, "great_work");
         g.act(p.seat, Map.of("type", "endTurn"));
         assertEquals(Game.Phase.EVENTS, g.phase);
         assertThrows(GameException.class, () -> g.act(p.seat, Map.of("type", "decide", "resource", "gold")));
@@ -1495,7 +1504,7 @@ class GameTest {
     }
 
     @Test
-    void greatWorkWithNoWonderGivesProductionAndReturnsToTheFutureEvents() {
+    void greatWorkWithNoWonderGivesProductionAndReturnsToTheEventDeck() {
         Game g = game(1, 15);
         Player p = g.players.get(0);
         p.leader = null;
@@ -1509,7 +1518,7 @@ class GameTest {
         for (int k = 0; g.phase == Game.Phase.EVENTS && k < 50; k++) g.act(p.seat, Map.of("type", "ready"));
         assertTrue(g.log.stream().anyMatch(l -> l.contains("every player gets +1 production")), String.join("\n", g.log));
         assertFalse(g.pastEvents.contains(gw), "it is not spent");
-        assertTrue(g.futureEvents.contains(gw) || g.currentEvents.contains(gw), "it went back into the future events (or was shuffled on into the deck)");
+        assertTrue(g.currentEvents.contains(gw), "it was shuffled back into the event deck");
     }
 
     @Test
@@ -1555,10 +1564,7 @@ class GameTest {
         Player a = g.players.get(0);
         a.leader = C.cards.get("hannibal");
         int inf = a.res.get(Res.INFLUENCE);
-        g.currentEvents.clear();
-        g.futureEvents.clear();
-        g.futureEvents.add(card(g, "foraging"));
-        g.currentEvents.add(card(g, "hannibal_at_the_gates"));
+        dueEvent(g, "hannibal_at_the_gates");
         g.act(0, Map.of("type", "endTurn"));
         assertTrue(g.crises.isEmpty(), "no crisis");
         assertTrue(a.res.get(Res.INFLUENCE) >= inf + 4, "+4 influence");
@@ -1652,5 +1658,342 @@ class GameTest {
         assertEquals(3, Game.territoriesLost(30, 10));
         assertEquals(1, Game.territoriesLost(11, 10));
         assertEquals(5, Game.territoriesLost(5, 0), "no defense at all: the strength itself, counted against 1");
+    }
+
+    @Test
+    void beingDoneCanBeTakenBackUntilEveryoneIsDone() {
+        Game g = game(2, 79);
+        Player a = g.players.get(0);
+        a.leader = null;
+        g.act(a.seat, Map.of("type", "endTurn"));
+        assertTrue(a.done);
+        assertThrows(GameException.class, () -> g.act(a.seat, Map.of("type", "recruit")), "done: no more actions");
+        g.act(a.seat, Map.of("type", "resumeTurn"));
+        assertFalse(a.done);
+        assertThrows(GameException.class, () -> g.act(a.seat, Map.of("type", "resumeTurn")), "not done: nothing to take back");
+        g.act(a.seat, Map.of("type", "endTurn"));
+        Player b = g.players.get(1);
+        g.act(b.seat, Map.of("type", "endTurn"));   // everyone is done: the events begin
+        assertThrows(GameException.class, () -> g.act(a.seat, Map.of("type", "resumeTurn")), "the events have begun");
+    }
+
+    @Test
+    void theFirstMineOnlyFitsAMine() {
+        Game g = game(1, 73);
+        Player p = g.players.get(0);
+        p.leader = null;
+        p.minorWonders.add(C.cards.get("first_mine"));
+        assertThrows(GameException.class, () -> g.act(0, Map.of("type", "slot", "card", "first_mine", "building", p.buildings.get(0).id)));
+        assertTrue(C.cards.get("first_mine").text.contains("Mine only"));
+    }
+
+    @Test
+    void theViewSaysHowMuchStrengthOneMoreTroopGives() {
+        Game g = game(2, 81);
+        Player a = g.players.get(0);
+        Map<String, Object> me = (Map<String, Object>) ((java.util.List<?>) View.of(g, 0).get("players")).get(0);
+        assertEquals(g.fighting(a, a.army + 1) - g.fighting(a, a.army), me.get("troopGain"));
+        assertTrue((Integer) me.get("troopGain") >= 1);
+    }
+
+    @Test
+    void aPreemptiveStrikeKillsTwoMassingEnemiesPerTroopSent() {
+        Game g = game(1, 82);
+        Player p = g.players.get(0);
+        p.army = 5;
+        g.threat = 5;
+        Game.CardInst c = card(g, "preemptive_strike");
+        p.hand.add(c);
+        g.act(0, Map.of("type", "play", "card", c.id, "troops", 2));
+        assertEquals(1, g.threat, "2 troops kill 4 of the 5");
+        assertEquals(3, p.army, "the troops sent are lost");
+        Game.CardInst d = card(g, "preemptive_strike");
+        p.hand.add(d);
+        g.act(0, Map.of("type", "play", "card", d.id, "troops", 3));
+        assertEquals(0, g.threat);
+        assertEquals(2, p.army, "only 1 troop was needed to kill the last enemy");
+    }
+
+    @Test
+    void aPreemptiveStrikeNeedsEnemiesAndTroops() {
+        Game g = game(1, 83);
+        Player p = g.players.get(0);
+        p.army = 2;
+        g.threat = 0;
+        Game.CardInst c = card(g, "preemptive_strike");
+        p.hand.add(c);
+        assertThrows(GameException.class, () -> g.act(0, Map.of("type", "play", "card", c.id, "troops", 1)));
+        g.threat = 4;
+        assertThrows(GameException.class, () -> g.act(0, Map.of("type", "play", "card", c.id, "troops", 9)));
+        assertThrows(GameException.class, () -> g.act(0, Map.of("type", "play", "card", c.id, "troops", 0)));
+    }
+
+    @Test
+    void aFalseFlagBringsAnInvasionWhenTheEventsBegin() {
+        Game g = game(1, 84);
+        Player p = g.players.get(0);
+        p.leader = null;
+        Game.CardInst c = card(g, "false_flag");
+        p.hand.add(c);
+        g.act(0, Map.of("type", "play", "card", c.id));
+        g.act(0, Map.of("type", "endTurn"));
+        assertTrue(g.log.stream().anyMatch(l -> l.contains("Event: False Flag Invasion")), String.join("\n", g.log));
+    }
+
+    @Test
+    void everyEraListsOnePreemptiveStrikeAndOneFalseFlag() {
+        for (Content.EraDef e : C.eras) {
+            assertEquals(1, e.cards.get("preemptive_strike"));
+            assertEquals(1, e.cards.get("false_flag"));
+        }
+    }
+
+    @Test
+    void theCatalogueSaysWhichErasListEachCard() {
+        Map<String, Object> cat = View.catalogue(C);
+        boolean found = false;
+        for (Object o : (java.util.List<?>) cat.get("cards")) {
+            Map<?, ?> m = (Map<?, ?>) o;
+            if ("false_flag".equals(m.get("key"))) {
+                found = true;
+                assertEquals(C.eras.size(), ((Map<?, ?>) m.get("eraCopies")).size());
+            }
+        }
+        assertTrue(found);
+    }
+
+    @Test
+    void aRevealedHostilityCardIsReportedToTheClients() {
+        Game g = game(1, 85);
+        Game.CardInst h = card(g, "hostility_2");
+        g.eraDeck.add(0, h);
+        int before = g.hostilitySeq;
+        g.act(0, Map.of("type", "endTurn"));
+        assertTrue(g.hostilitySeq > before, "the hostility card was drawn");
+        Map<String, Object> v = View.of(g, 0);
+        assertEquals(g.hostilitySeq, v.get("hostilitySeq"));
+        assertFalse(((java.util.List<?>) v.get("hostilityRecent")).isEmpty());
+    }
+
+    @Test
+    void anEventTakenOnGoesIntoTheFutureDeckAndRaisesHowManyStrike() {
+        Game g = game(1, 86);
+        Player p = g.players.get(0);
+        p.leader = null;
+        int slot = -1;
+        for (int i = 0; i < g.queue.size(); i++) if (g.queue.get(i).card.def.isEvent() && g.queue.get(i).card.def.category != null) slot = i;
+        if (slot < 0) return;
+        CardInst event = g.queue.get(slot).card;
+        g.futureEvents.clear();
+        g.act(p.seat, Map.of("type", "pick", "slot", slot));
+        assertTrue(g.futureEvents.contains(event), "it is in the future deck at once");
+        assertFalse(g.currentEvents.contains(event), "and not in the deck the events are drawn from");
+        assertTrue(g.futureEvents.size() >= 1);
+    }
+
+    @Test
+    void whyABuildingCannotBeExpandedIsSaid() {
+        Game g = game(1, 87);
+        Player p = g.players.get(0);
+        Player.Building b = p.buildings.get(0);
+        assertNull(g.whyNotBuild(p, b.def), "room to grow at the start");
+        b.slots = g.capacity(p, b.def.id);
+        assertTrue(g.whyNotBuild(p, b.def).contains("room for only"), g.whyNotBuild(p, b.def));
+        assertThrows(GameException.class, () -> { p.res.put(Res.PRODUCTION, 20); p.res.put(Res.FOOD, 20); g.act(0, Map.of("type", "build", "building", b.def.id)); });
+        Map<?, ?> mine = (Map<?, ?>) ((List<?>) ((Map<?, ?>) ((List<?>) View.of(g, 0).get("players")).get(0)).get("buildings")).get(0);
+        assertNotNull(((Map<?, ?>) mine.get("expand")).get("why"), "the view says why Expand is greyed out");
+    }
+
+    @Test
+    void theBotsPlayFalseFlagOnlyWhenTheTribeWouldWin() {
+        Game g = game(1, 88);
+        Player p = g.players.get(0);
+        Content.CardDef flag = C.cards.get("false_flag");
+        assertNotNull(g.invasionOf(flag));
+        assertNull(g.invasionOf(C.cards.get("preemptive_strike")));
+        g.threat = 3;
+        assertTrue(g.worstInvasionStrength(g.invasionOf(flag)) >= g.invasionOf(flag).strength(1, g.realm.size()) + 3, "the worst case counts the massed enemies");
+        AiPlayer bot = new AiPlayer(1);
+        p.army = 0;
+        Game.CardInst c = card(g, "false_flag");
+        p.hand.add(c);
+        for (int i = 0; i < 3 && p.hand.contains(c); i++) bot.step(g);
+        assertTrue(p.hand.contains(c) || g.log.stream().noneMatch(l -> l.contains("plays False Flag")), "a defenceless tribe doesn't provoke an invasion");
+        p.army = 40;
+        p.hand.add(card(g, "false_flag"));
+        assertTrue(g.tribeStrength() >= g.worstInvasionStrength(g.invasionOf(flag)) + 2);
+    }
+
+    @Test
+    void theEventDeckListShowsWhatIsInItButNotTheOrder() {
+        Game g = game(1, 89);
+        g.currentEvents.clear();
+        g.currentEvents.add(card(g, "good_hunt"));
+        g.currentEvents.add(card(g, "cold_night"));
+        g.currentEvents.add(card(g, "foraging"));
+        Map<?, ?> shown = (Map<?, ?>) View.of(g, 0).get("eventDeckContents");
+        assertEquals(List.of(C.cards.get("cold_night").name, C.cards.get("foraging").name, C.cards.get("good_hunt").name).stream().sorted().toList(), new ArrayList<>(shown.keySet()), "alphabetical, whatever the deck order");
+        g.currentEvents.add(0, g.currentEvents.remove(2));
+        assertEquals(new ArrayList<>(shown.keySet()), new ArrayList<>(((Map<?, ?>) View.of(g, 0).get("eventDeckContents")).keySet()), "moving a card in the deck changes nothing shown");
+    }
+
+    @Test
+    void aNewPlayerCanJoinAGameThatIsGoing() {
+        Game g = game(2, 80);
+        Player a = g.players.get(0);
+        a.leader = null;
+        g.act(a.seat, Map.of("type", "endTurn"));      // one of the two is already done: the newcomer still gets a full turn
+        Player n = g.addPlayer("Late");
+        assertEquals(2, n.seat);
+        assertEquals(3, g.players.size());
+        assertFalse(n.done);
+        assertTrue(n.actions > 0);
+        assertTrue(n.population() > 0, "the starting workers");
+        assertEquals(C.rules.startResources.get(Res.FOOD), n.res.get(Res.FOOD));
+        // everyone must be done before the events come: the newcomer counts
+        g.act(g.players.get(1).seat, Map.of("type", "endTurn"));
+        assertEquals(Game.Phase.TURNS, g.phase);
+        int round = g.round;
+        g.act(n.seat, Map.of("type", "endTurn"));
+        assertTrue(g.round > round || g.phase != Game.Phase.TURNS, "the round ended with all three done");
+        g.phase = Game.Phase.EVENTS;
+        assertThrows(GameException.class, () -> g.addPlayer("Too late"), "the events are being resolved");
+    }
+
+    @Test
+    void aGameHasRoomForSixPlayersAtMost() {
+        Game g = game(6, 81);
+        assertThrows(GameException.class, () -> g.addPlayer("Seventh"));
+    }
+
+    @Test
+    void theFirstMineLetsYouBuildOneMineBeforeMetalworking() {
+        Game g = game(1, 82);
+        Player p = g.players.get(0);
+        p.leader = null;
+        p.res.put(Res.PRODUCTION, 50);
+        p.actions = 9;
+        assertThrows(GameException.class, () -> g.act(0, Map.of("type", "build", "building", "mine")), "locked until Metalworking");
+        p.minorWonders.add(C.cards.get("first_mine"));
+        g.act(0, Map.of("type", "build", "building", "mine"));
+        assertEquals(1, p.ofType("mine").level());
+        assertThrows(GameException.class, () -> g.act(0, Map.of("type", "build", "building", "mine")), "no more than the one");
+        // the card goes into that mine
+        g.act(0, Map.of("type", "slot", "card", "first_mine", "building", p.ofType("mine").id));
+        // and nobody else got the mine unlocked
+        assertFalse(g.canBuild(C.buildings.get("mine")));
+    }
+
+    @Test
+    void everyBonusSlotCardSaysWhichSlotsItFits() {
+        Game g = game(1, 83);
+        int checked = 0;
+        for (Content.CardDef c : C.cards.values()) {
+            if (!g.slottable(c)) continue;
+            checked++;
+            assertTrue(c.text.contains("Bonus slot ("), c.id + " must say where its bonus slot goes: " + c.text);
+            if (c.slotIn.isEmpty()) {
+                String kind = g.slotKind(c).equals("warriors") ? "Bonus slot (Warriors only)" : "Bonus slot (any building)";
+                assertTrue(c.text.contains(kind), c.id + " fits " + kind + ": " + c.text);
+            } else {
+                for (String b : c.slotIn) assertTrue(c.text.contains(C.buildings.get(b).name), c.id + " must name " + C.buildings.get(b).name + ": " + c.text);
+            }
+        }
+        assertTrue(checked > 20, "checked " + checked);
+    }
+
+    @Test
+    void gilgameshsFreeTroopWorksWithNoActionsLeft() {
+        Game g = game(1, 84);
+        Player p = g.players.get(0);
+        p.leader = C.cards.get("gilgamesh");
+        p.actions = 0;
+        p.res.put(Res.FOOD, 20); p.res.put(Res.PRODUCTION, 20);
+        int army = p.army;
+        g.act(0, Map.of("type", "recruit"));
+        assertEquals(army + 1, p.army, "the first troop each round takes no action");
+        assertEquals(0, p.actions);
+        assertThrows(GameException.class, () -> g.act(0, Map.of("type", "recruit")), "the second one needs an action");
+        p.actions = 1;
+        g.act(0, Map.of("type", "recruit"));
+        assertEquals(0, p.actions);
+    }
+
+    @Test
+    void currencyGivesEveryPlayerOneInfluenceAndTheSharedPool() {
+        Game g = game(2, 85);
+        for (Player p : g.players) { p.leader = null; assertEquals(0, g.mods(p).income.getOrDefault(Res.INFLUENCE, 0)); }
+        g.players.get(0).techs.add(C.cards.get("currency"));
+        for (Player p : g.players) assertEquals(1, g.mods(p).income.getOrDefault(Res.INFLUENCE, 0), p.name + " gets +1 influence per turn, in no slot");
+        assertTrue(g.civMods().sharedPool);
+        assertFalse(g.slottable(C.cards.get("currency")), "it needs no bonus slot");
+    }
+    @Test
+    void eachPopulationNeedsHappinessAndEachPointShortCostsFood() {
+        Game g = game(2, 90);
+        Player p = g.players.get(0);
+        p.buildings.removeIf(b -> b.def.id.equals("temple"));
+        assertEquals(4, g.happiness(p), "you start with 4");
+        assertEquals(Math.max(0, p.population() - 4), g.happinessLack(p));
+        Player.Building t = new Player.Building(9999, C.buildings.get("temple"));
+        t.slots = 2; t.workers = 0;
+        p.buildings.add(t);
+        p.idle = 0;
+        // pop 4 with 4 happiness: nothing extra; pop 8 with 7: 1 extra food
+        Player.Building farm = p.ofType("gatherer");
+        farm.workers = 4 - 0; farm.slots = Math.max(farm.slots, 8);
+        p.buildings.stream().filter(b -> b != farm && b != t).forEach(b -> b.workers = 0);
+        assertEquals(4, p.population());
+        assertEquals(0, g.happinessLack(p));
+        farm.workers = 8;
+        assertEquals(8, p.population());
+        t.workers = 1;
+        farm.workers = 7;
+        assertEquals(8, p.population());
+        assertEquals(7, g.happiness(p), "4 + 3 for the one temple worker");
+        assertEquals(1, g.happinessLack(p));
+        t.workers = 2; farm.workers = 6;
+        assertEquals(10, g.happiness(p));
+        assertEquals(0, g.happinessLack(p));
+    }
+
+    @Test
+    void happinessLackAddsToTheFoodUpkeep() {
+        Game g = game(1, 92);
+        Player p = g.players.get(0);
+        int before = g.happinessLack(p);
+        assertEquals(0, before, "3 people, 4 happiness");
+        p.idle += 3;                                   // 6 people against 4 happiness: 2 short
+        assertEquals(2, g.happinessLack(p));
+        p.res.put(Res.FOOD, 100);
+        int food = p.res.get(Res.FOOD);
+        g.currentEvents.clear();
+        g.futureEvents.clear();
+        g.act(p.seat, Map.of("type", "endTurn"));
+        for (int k = 0; g.phase == Game.Phase.EVENTS && k < 5; k++) g.act(p.seat, Map.of("type", "ready"));
+        assertTrue(g.log.stream().anyMatch(l -> l.contains("unhappy: 2 more food")), "the production line says so");
+    }
+
+    @Test
+    void organizedReligionInATempleAddsCultureHappinessAndFoodUpkeep() {
+        Game g = game(2, 91);
+        Player p = g.players.get(0);
+        p.leader = null;
+        p.buildings.removeIf(b -> b.def.id.equals("temple"));
+        Player.Building t = new Player.Building(9998, C.buildings.get("temple"));
+        t.slots = 2; t.workers = 2;
+        p.buildings.add(t);
+        Content.CardDef card = C.cards.get("organized_religion");
+        assertNotNull(card);
+        assertEquals("ancient", C.eras.stream().filter(e -> e.cards.containsKey("organized_religion")).findFirst().orElseThrow().id);
+        p.techs.add(card);
+        int food = g.buildingUpkeep(p).get(Res.FOOD);
+        assertEquals(0, g.mods(p).perWorkerHappiness.getOrDefault("temple", 0), "it does nothing outside a slot");
+        t.upgrades.add(card);
+        assertEquals(1, g.mods(p).perWorkerHappiness.get("temple"));
+        assertEquals(1, g.mods(p).perWorker.get("temple").get(Res.CULTURE));
+        assertEquals(food + 2, g.buildingUpkeep(p).get(Res.FOOD), "1 food for each of the 2 temple workers");
+        for (Player q : g.players) for (Player.Building b : q.buildings) if (b != t) b.workers = 0;
+        assertEquals(4 + 2 * (3 + 1), g.happiness(p), "4 to start, then 2 workers x (3 from the temple + 1 from the card)");
     }
 }

@@ -11,12 +11,23 @@ let ws = null, state = null, room = null, code = null, token = null, retry = 0, 
 
 // ------------------------------------------------------------------ start page
 
+let isAdmin = false, artPos = {};
+const DEFAULT_POS = '50% 50%';
+function applyArtPositions() {
+  let st = document.getElementById('artStyle');
+  if (!st) { st = document.createElement('style'); st.id = 'artStyle'; document.head.appendChild(st); }
+  st.textContent = Object.entries(artPos).map(([id, pos]) => `[style*="cards/${id}.jpg"]::before{background-position:${pos} !important}`).join('\n');
+}
+async function loadArtPositions() {
+  try { artPos = await (await fetch(API + '/art')).json(); applyArtPositions(); } catch (e) { /* the pictures stay centred */ }
+}
 async function boot() {
+  loadArtPositions();
   const params = new URLSearchParams(location.search);
   code = (params.get('room') || '').toUpperCase() || null;
   try {
     const me = await (await fetch(API + '/me')).json();
-    if (me.admin) { $('adminLogs').hidden = false; $('adminLangRow').hidden = false; }
+    if (me.admin) { isAdmin = true; $('adminLogs').hidden = false; $('adminLangRow').hidden = false; }
     if (me.name) {
       $('name').value = me.name;
       $('name').disabled = true;
@@ -193,6 +204,7 @@ function render(m) {
   document.querySelectorAll('#game [data-keep]').forEach(el => { kept[el.dataset.keep] = el.type === 'checkbox' ? el.checked : el.value; });
   pickEnd = state.pickLeftMs > 0 ? Date.now() + state.pickLeftMs : null;
   tickPickTimer.closed = state.pickLeftMs === 0;
+  clearHoverHelp();                      // a re-render replaces the hovered card, so its mouseout never comes
   renderStatus();
   renderQueue();
   renderRealm();
@@ -214,6 +226,7 @@ function render(m) {
   renderDecks();
   renderLog();
   dealAnimations();
+  hostilityAnimations();
   renderOver();
   applyKeywords();
   document.querySelectorAll('#game [data-keep]').forEach(el => {
@@ -270,7 +283,8 @@ function renderStatus() {
   const left = s.phase === 'turns' && !s.result ? (myTurn() ? s.actionsLeft : 0) : null;
   const actions = `<span class="al ${left === 0 ? 'zero' : ''}" data-tipactions>Actions left <b>${left == null ? '–' : left}</b></span>`;
   const you = me();
-  const resLine = you && you.resources ? `<span class="resline">Resources: ${resList(you.resources, { all: true })}<span class="muted small">per round</span> ${resList(you.net || you.income, { signed: true, src: true })}</span>` : '';
+  const happy = you && you.happiness != null ? `<span class="resline" title="Each Population needs 1 happiness. Temple workers give 3 each (you start with 4). Every point you lack costs 1 more food of upkeep each round.">Happiness <b class="${you.happinessLack ? 'bad' : ''}">${you.happiness}</b>/${you.population ?? '?'} Pop${you.happinessLack ? ` <span class="bad">(+${you.happinessLack} food upkeep)</span>` : ''}</span>` : '';
+  const resLine = you && you.resources ? `<span class="resline">Resources: ${resList(you.resources, { all: true })}<span class="muted small">per round</span> ${resList(you.net || you.income, { signed: true, src: true })}</span>${happy}` : '';
   $('status').innerHTML = `<span>${esc(s.era)} era (${s.eraIndex + 1}/${s.eraCount})</span>${(s.eraBoons || []).map(b => `<span class="eratile tone-${b.tone || 'neutral'}"${tipAttr(b)}>End of era: <b>${esc(b.name)}</b></span>`).join('')}<span>Round <b>${s.round}</b></span>
     <span>${phase}</span>${actions}<span>Stability <b class="${s.stability <= 3 ? 'bad' : ''}">${s.stability}</b></span>
     <span>Health <b>${s.health}</b></span><span class="${s.threat ? 'threat' : ''}" title="Enemies massing: that many cards are drawn from the enemy deck when the next invasion comes">Enemies massing <b>${s.threat}</b></span><span title="Raids and invasions draw cards from this deck and shuffle them back. Stronger cards are added by later events.">Enemy deck <b>${(s.enemyDeck || []).map(e => e.n + '×' + e.strength).join(' · ')}</b></span><span>Era deck <b>${s.eraDeck}</b></span><span>Points <b>${s.score}</b></span>
@@ -279,7 +293,7 @@ function renderStatus() {
 
 function cardHtml(c, extra = '', cls = '') {
   const kind = c.type === 'event' ? `event ${c.category || ''} ${c.crisis ? 'crisis' : ''}` : c.type;
-  const typeLabel = c.type === 'event' ? (c.crisis ? 'Crisis' : 'Event · ' + (c.category || ''))
+  const typeLabel = c.eraTrigger || c.type === 'era_end' ? 'End of Era' : c.type === 'event' ? (c.crisis ? 'Crisis' : 'Event · ' + (c.category || ''))
     : c.type === 'great_wonder' ? `Great wonder · ${c.victoryPoints} points` : c.type === 'leader' ? 'great person' : c.type.replace('_', ' ');
   const art = c.art ? ` hasart" style="--art:url('${c.art}')` : '';
   return `<div class="cardx ${kind} ${c.tone ? 'tone-' + c.tone : ''} ${cls}${art}"${c.id != null ? ` data-cid="${c.id}"` : ''}><div class="type">${esc(typeLabel)}${c.slottable ? ' <span class="slottag" title="Its bonus works only while it sits in an upgrade slot of one of your buildings">Bonus slot</span>' : ''}</div><div class="name">${esc(c.name)}</div>
@@ -300,6 +314,38 @@ function flyIn(el, from, delay = 0) {
     { opacity: 1, offset: .2, zIndex: 30 },
     { transform: 'translate(0, 0) scale(1) rotate(0)', opacity: 1, zIndex: 30 }], { duration: 700, delay, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'backwards' });
   anim.onfinish = () => { el.style.zIndex = ''; };
+}
+// A hostility card drawn from the era deck is shown: it flies out of the era deck, is held up for everyone to read, then is put on the
+// event deck, and the enemies-massing counter flashes. Several in a row are shown one after another.
+let seenHostility = null, hostilityChain = Promise.resolve();
+function hostilityAnimations() {
+  const s = state, seq = s.hostilitySeq || 0;
+  if (seenHostility == null || seq < seenHostility) { seenHostility = seq; return; }          // first look at the game (or a restarted one): nothing to replay
+  const fresh = (s.hostilityRecent || []).filter(h => h.seq > seenHostility);
+  seenHostility = seq;
+  for (const h of fresh) hostilityChain = hostilityChain.then(() => showHostility(h)).catch(() => {});
+}
+function flashThreat() {
+  document.querySelectorAll('.threat, .threat-note').forEach(el => el.animate([{ transform: 'scale(1)', filter: 'brightness(1)' }, { transform: 'scale(1.25)', filter: 'brightness(1.8)' }, { transform: 'scale(1)', filter: 'brightness(1)' }], { duration: 700, iterations: 2 }));
+}
+async function showHostility(h) {
+  const from = pileRect(), evPile = $('eventDeckPile'), to = evPile ? evPile.getBoundingClientRect() : null;
+  toast(`Hostility: ${h.card.name}. +${h.enemies} enemies massing.`);
+  if (reducedMotion() || !from || !to) { flashThreat(); return; }
+  const box = document.createElement('div');
+  box.className = 'hostFly';
+  box.innerHTML = `<div class="hostCap">⚔ HOSTILITY — +${h.enemies} enem${h.enemies === 1 ? 'y' : 'ies'} massing</div>${cardHtml(h.card)}`;
+  document.body.appendChild(box);
+  const w = box.offsetWidth, hgt = box.offsetHeight, cx = innerWidth / 2 - w / 2, cy = Math.max(10, innerHeight / 2 - hgt / 2);
+  const at = (r, sc) => `translate(${r.left + r.width / 2 - w / 2}px, ${r.top + r.height / 2 - hgt / 2}px) scale(${sc})`;
+  const mid = `translate(${cx}px, ${cy}px) scale(1.1)`;
+  const opts = { fill: 'forwards' };
+  await box.animate([{ transform: at(from, .25) + ' rotate(-10deg)', opacity: 0 }, { opacity: 1, offset: .25 }, { transform: mid + ' rotate(0)', opacity: 1 }], { ...opts, duration: 650, easing: 'cubic-bezier(.2,.8,.2,1)' }).finished;
+  flashThreat();
+  await box.animate([{ transform: mid }, { transform: mid }], { ...opts, duration: 1500 }).finished;
+  await box.animate([{ transform: mid, opacity: 1 }, { transform: at(to, .25) + ' rotate(6deg)', opacity: .9, offset: .85 }, { transform: at(to, .2) + ' rotate(6deg)', opacity: 0 }], { ...opts, duration: 650, easing: 'ease-in' }).finished;
+  box.remove();
+  evPile.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.12) rotate(2deg)', filter: 'brightness(1.6)' }, { transform: 'scale(1)' }], { duration: 400 });
 }
 const pileRect = () => { const p = $('eraDeckPile'); return p && p.getBoundingClientRect ? p.getBoundingClientRect() : null; };
 // Cards drawn from the era deck fly out of the deck pile beside the queue: into the queue, or into your hand.
@@ -333,17 +379,22 @@ function renderQueue() {
   const s = state, leaving = s.queueRemoved, n = s.queue.length;
   const items = s.queue.map((c, i) => {
     const isLeaving = i >= n - leaving;
-    const fd = c.faceDown ? '<div class="facedown">+ a face-down card underneath</div>' : '';
+    const fd = c.faceDown ? '<div class="facedown" title="A face-down card lies under this event. Take the event on to get it; if the event leaves the queue untaken, the card is lost.">🂠 When you draw this card, you gain the face down card below it</div>' : '';
+    const under = c.faceDown ? ' has-under' : '';
     const label = c.type === 'event' ? 'Take on' : c.type === 'great_wonder' ? 'Start building' : 'Pick';
     if (c.taken) return `<div class="cardx gap" title="Taken; the queue closes up at the end of the round"><div class="muted small">taken</div></div>`;
     if (c.type === 'era_end') return cardHtml(c, `${isLeaving ? '<div class="leave-x" title="Leaves the queue at the end of the round">✕</div>' : ''}<div class="small muted">Can't be taken.</div>`, isLeaving ? 'leaving' : '');
     const btn = `<div class="actions"><button ${canAct() && !pickClosed() ? '' : 'disabled'} data-pick="${i}">${label} (1 action)</button></div>`;
-    return cardHtml(c, `${isLeaving ? '<div class="leave-x" title="Leaves the queue at the end of the round">✕</div>' : ''}${fd}${btn}`, isLeaving ? 'leaving' : '');
+    const card = cardHtml(c, `${isLeaving ? '<div class="leave-x" title="Leaves the queue at the end of the round">✕</div>' : ''}${fd}${btn}`, (isLeaving ? 'leaving' : '') + under);
+    // an event with a card under it: a real card back sticks out behind it
+    return c.faceDown ? `<div class="undercard"><div class="cardback" title="When you draw this card, you gain the face down card below it."><span>?</span></div>${card}</div>` : card;
   }).reverse().join('');
-  $('queuePanel').innerHTML = `<div class="queue-head"><h2>Card queue</h2><span class="muted small">At the end of the round the ${leaving} leftmost card${leaving > 1 ? 's' : ''} (dashed) leave${leaving > 1 ? '' : 's'}; events that leave go to the future deck.</span></div>
+  $('queuePanel').innerHTML = `<div class="queue-head"><h2>Card queue</h2><span class="muted small">At the end of the round the ${leaving} leftmost card${leaving > 1 ? 's' : ''} (dashed) leave${leaving > 1 ? '' : 's'}; events that leave are shuffled into the event deck.</span></div>
     <div class="row small" id="pickBar"><label style="margin:0">Pick time (s, 0 = no limit) <input type="number" min="0" max="3600" step="10" id="pickSecs" value="${s.pickSeconds}" data-keep="pickSecs" style="width:4.5rem"></label><button class="tiny" data-picktime>Set</button></div>
     <div class="queue-wrap${s.eraDeck <= 10 ? ' era-near' : ''}"${s.eraDeck <= 10 ? ' title="The era deck is almost empty: the era can end any moment"' : ''}><div class="queue-row">${items || '<p class="muted">The queue is empty.</p>'}</div><div class="pick-shade" id="pickShade"></div>
-      <div class="deckpile ${s.eraDeck ? '' : 'empty'}" id="eraDeckPile" title="The era deck: ${s.eraDeck} cards left. New cards come from here."><div class="back b3"></div><div class="back b2"></div><div class="back b1"></div><span class="dcount">${s.eraDeck}</span><span class="dlabel">Era deck</span></div></div>
+      <div class="piles"><div class="deckpile ${s.eraDeck ? '' : 'empty'}" id="eraDeckPile" title="The era deck: ${s.eraDeck} cards left. New cards come from here."><div class="back b3"></div><div class="back b2"></div><div class="back b1"></div><span class="dcount">${s.eraDeck}</span><span class="dlabel">Era deck</span></div>
+      <div class="deckpile evpile ${s.eventDeck ? '' : 'empty'}" id="eventDeckPile" title="The current event deck: ${s.eventDeck} cards. ${s.futureEvents} will be drawn from it when the round's events begin."><div class="back b3"></div><div class="back b2"></div><div class="back b1"></div><span class="dcount">${s.eventDeck}</span><span class="dlabel">Current deck</span></div>
+      <div class="deckpile evpile ${s.futureEvents ? '' : 'empty'}" id="futureDeckPile" title="The future deck: ${s.futureEvents} events face down. That many events are drawn from the current deck when the round's events begin; then the future deck is shuffled into the current deck."><div class="back b3"></div><div class="back b2"></div><div class="back b1"></div><span class="dcount">${s.futureEvents}</span><span class="dlabel">Future deck</span></div></div></div>
     <div class="queue-ends"><span>← leaves here</span><span>new cards come in here →</span></div>`;
   tickPickTimer();
 }
@@ -574,7 +625,7 @@ function renderWonders() {
     const by = Object.entries(w.bySeat).map(([n, r]) => `<div class="small muted">${esc(n)}: ${resList(r)}</div>`).join('');
     return `<div class="cardx wonder ${w.done ? 'done' : ''}${w.art ? ` hasart" style="--art:url('${w.art}')` : ''}" data-w="${w.key}"><div class="type">Great wonder · ${w.victoryPoints} points</div>
       <div class="name">${esc(w.name)}${w.done ? ' ✓' : ''}</div><div class="text">${esc(w.text)}</div>
-      <div class="small">Paid ${resList(w.paid, { all: false })} of ${resList(w.cost)}</div><div class="prog"><div style="width:${total ? 100 * paid / total : 0}%"></div></div>${by}${form}</div>`;
+      <div class="small">Remaining ${resList(Object.fromEntries(RES.map(k => [k, Math.max(0, w.cost[k] - w.paid[k])])))}</div><div class="prog"><div style="width:${total ? 100 * paid / total : 0}%"></div></div>${by}${form}</div>`;
   }).join('');
   const built = s.builtWonders.length ? `<p class="small">Built: ${s.builtWonders.map(w => `<span class="chip"${tipAttr({ type: 'great_wonder', ...w })}>${esc(w.name)} (${w.victoryPoints})${w.obsolete ? ' · obsolete' : ''}</span>`).join('')}</p>` : '';
   $('wonderPanel').innerHTML = `<h2>Great wonders</h2><p class="muted small">Great wonders turn up in the queue; take one to start building it together. Each stands in a territory: lose the territory, lose the wonder. Their points, plus 1 per territory, are your final score. Unfinished wonders are lost when the era ends (half is returned).</p>${built}<div class="cards">${list || '<p class="muted">None under construction.</p>'}</div>`;
@@ -645,7 +696,7 @@ function renderEvents() {
         controls += `<button data-decide="1" class="${p.accept === true ? 'primary' : ''}">Accept</button><button data-decide="0" class="${p.accept === false ? 'primary' : ''}">Decline</button>`;
       }
       if (p.giftOptions) {
-        controls += p.giftOptions.length ? `<span class="small">Great Work gives 6 of:</span>` + p.giftOptions.map(r => `<button data-gift="${r}" class="${p.giftChoice === r ? 'primary' : ''}">${r}</button>`).join('') : '<span class="small muted">No great wonder is being built: every player gets +1 production and the card returns to the future events.</span>';
+        controls += p.giftOptions.length ? `<span class="small">Great Work gives 6 of:</span>` + p.giftOptions.map(r => `<button data-gift="${r}" class="${p.giftChoice === r ? 'primary' : ''}">${r}</button>`).join('') : '<span class="small muted">No great wonder is being built: every player gets +1 production and the card is shuffled back into the event deck.</span>';
       }
       controls += `<button class="primary" data-ready>Done — resolve</button><button data-hidepop title="Look at the board first; it stays pending">Look at the board</button>`;
     } else {
@@ -666,7 +717,7 @@ function renderEvents() {
       ${p.kind === 'invasion' ? `<div class="small">Troops sent: ${Object.entries(p.troops).map(([seat, n]) => esc(s.players[seat].name) + ' ' + n).join(', ') || 'none yet'}</div>` : ''}
       <div class="actions">${controls}</div><div class="readylist">${waiting.length ? 'Waiting for: ' + waiting.join(', ') : ''}</div>`, 'pending');
   } else {
-    html += `<p class="muted small">After everyone's turn, as many events are drawn from the event deck as the future deck holds (now <b>${s.futureEvents}</b>).</p>`;
+    html += `<p class="muted small">After everyone's turn, as many events are drawn from the current event deck as the future deck holds (now <b>${s.futureEvents}</b>). Events that come up go face down into the future deck, which is shuffled into the current deck once those events have resolved.</p>`;
     if (s.threat) html += `<p class="threat-note">⚔ ${s.threat} enemies are massing. When the next invasion comes, ${s.threat} cards are drawn from the enemy deck and added to its strength (players × territories = ${s.players.length * s.realm.length}).</p>`;
   }
   if (s.crises.length) {
@@ -726,11 +777,17 @@ $('bonusPanel').onclick = e => {
   send({ type: 'removeBonus', card: b.dataset.removebonus });
 };
 let growCb = null;
+// What one more worker in a building makes each round (technologies and wonders included), e.g. "+2 food +1 production".
+function eachText(b) {
+  const parts = Object.entries(b.each || {}).filter(([, n]) => n).map(([r, n]) => `${n > 0 ? '+' : ''}${n} ${r}`);
+  return `<span class="small al-num">${parts.length ? parts.join(' ') : 'makes nothing'} per worker</span>`;
+}
+
 function openGrowChoice(free, cb) {
   growCb = cb || (id => send({ type: 'grow', building: id }));
   const box = $('growBox');
   box.innerHTML = `<h2>Where does the new person work?</h2><div class="column">${free.map(b =>
-    `<button data-gb="${b.id}">${esc(b.name)} <span class="muted small">(${b.workers}/${b.slots} workers)</span></button>`).join('')}</div>
+    `<button data-gb="${b.id}">${esc(b.name)} <span class="muted small">(${b.workers}/${b.slots} workers)</span> ${eachText(b)}</button>`).join('')}</div>
     <div class="row"><button data-gcancel>Cancel</button></div>`;
   $('growModal').hidden = false;
 }
@@ -746,7 +803,7 @@ function renderCiv() {
   // every building, plus land-bound types the land has room for but that aren't built (all grey)
   const rows = [...p.buildings];
   for (const b of s.buildable || []) {
-    if (b.capacity && !p.buildings.some(x => x.type === b.id)) rows.push({ id: null, type: b.id, name: b.name, workers: 0, slots: 0, level: 0 });
+    if (b.capacity && !p.buildings.some(x => x.type === b.id)) rows.push({ id: null, type: b.id, name: b.name, workers: 0, slots: 0, level: 0, each: b.each, unbuilt: true });
   }
   const blds = rows.map(b => {
     const cap = capOf(b.type);
@@ -754,25 +811,35 @@ function renderCiv() {
     const dots = Array.from({ length: b.slots }, (_, i) => `<span class="slot ${i < b.workers ? 'full' : ''}" title="${i < b.workers ? 'worker' : 'empty slot'}"></span>`).join('')
       + Array.from({ length: b.inactive || 0 }, (_, i) => `<span class="slot off ${b.slots + i < b.workers ? 'full' : ''}" title="inactive: above what your land allows"></span>`).join('')
       + Array.from({ length: room }, () => '<span class="slot room" title="room on your land: build to use it"></span>').join('');
-    const controls = b.id == null ? '<span class="small muted">not built</span>' : `
+    const controls = b.id == null ? '<span class="small muted">no slots yet: build it to put workers here</span>' : `
       <button class="tiny" ${act && p.idle > 0 && b.workers < b.slots ? '' : 'disabled'} data-move-in="${b.id}" title="Move an idle worker here (1 action)">+ worker</button>
       <button class="tiny" ${act && b.workers > 0 ? '' : 'disabled'} data-move-out="${b.id}" title="Make a worker idle (1 action)">− worker</button>`;
-    const bd = b.id != null ? (s.buildable || []).find(x => x.id === b.type) : null;
-    const expand = bd ? (() => { const full = bd.capacity != null && bd.slots >= bd.capacity, add = bd.capacity != null ? Math.min(bd.slotsAdded, bd.capacity - bd.slots) : bd.slotsAdded;
-      return `<button class="tiny" ${act && !full && affordable(bd.cost) ? '' : 'disabled'} data-build="${bd.id}" title="${full ? 'No room on your land: settle more territory' : 'Add worker slots (+' + add + '); each level costs 1 more production'}">${full ? 'Expand: no room' : `Expand (+${add}) — ${resList(bd.cost)}`}</button>`; })() : '';
+    // Expand sits beside every building you own. When it can't be used it stays, greyed out, and says why right beside it.
+    const ex = b.id != null ? b.expand : null;
+    const expand = ex ? (() => {
+      const short = RES.filter(k => (me().resources[k] || 0) < (ex.cost[k] || 0)).map(k => `${(ex.cost[k] || 0) - (me().resources[k] || 0)} more ${RES_SHORT[k]}`);
+      const why = ex.why ? ex.why
+        : s.phase !== 'turns' ? 'You can only expand during the turns.'
+        : me().done ? 'You are done for the round.'
+        : s.actionsLeft <= 0 ? 'You have no actions left this turn.'
+        : short.length ? 'You need ' + short.join(' and ') + '.' : '';
+      const label = why ? 'Expand' : `Expand (+${ex.add}) — ${resList(ex.cost)}`;
+      return `<button class="tiny" ${why ? 'disabled' : ''} data-build="${b.type}" title="${esc(why || 'Add worker slots (+' + ex.add + '); each level costs 1 more production')}">${label}</button>${why ? `<span class="small muted whynot">${esc(why)}</span>` : ''}`;
+    })() : '';
     return `<div class="bld"><span class="bname">${esc(b.name)}${b.level > 1 ? ` <span class="chip">level ${b.level}</span>` : ''}</span>${expand}
       <span class="slots">${dots}</span>${controls}
+      ${b.unbuilt ? `<span class="makes muted" title="What each worker here would make every round, once you build it">${eachText(b)}</span>` : ''}
       ${b.id != null ? `<span class="makes" title="${esc(Object.entries(b.each || {}).map(([r, n]) => `${n} ${r} per worker`).join(', ') || 'makes nothing')} (technologies included)">${Object.keys(b.makes || {}).length ? resList(b.makes, { signed: true }) : '<span class="muted">—</span>'}</span>` : ''}
       ${cap != null ? `<span class="small muted">${b.slots}/${cap} slots built</span>` : ''}${b.inactive ? `<span class="small bad">${b.inactive} inactive (over the land limit)</span>` : ''}
-      ${b.id != null ? `<div class="upgrades">${(b.upgrades || []).map(u => `<div class="uslot full">${miniCard(u, `<button class="tiny uout" ${act ? '' : 'disabled'} data-unslot="${u.key}" title="Take it out (1 action)">×</button>`)}</div>`).join('')}${Array.from({ length: Math.max(0, (b.upgradeSlots || 0) - (b.upgrades || []).length) }, () => `<div class="uslot" data-slot-into="${b.id}" data-btype="${b.type}" title="Upgrade slot: drop a technology or minor wonder here (free). Taking it out later costs 1 action."><span>＋<br>upgrade slot</span></div>`).join('')}</div>` : ''}</div>`;
+      ${b.id != null ? `<div class="upgrades">${(b.upgrades || []).map(u => `<div class="uslot full" data-taken-btype="${b.type}">${miniCard(u, `<button class="tiny uout" ${act ? '' : 'disabled'} data-unslot="${u.key}" title="Take it out (1 action)">×</button>`)}</div>`).join('')}${Array.from({ length: Math.max(0, (b.upgradeSlots || 0) - (b.upgrades || []).length) }, () => `<div class="uslot" data-slot-into="${b.id}" data-btype="${b.type}" title="Upgrade slot: drop a technology or minor wonder here (free). Taking it out later costs 1 action."><span>＋<br>upgrade slot</span></div>`).join('')}</div>` : ''}</div>`;
   }).join('');
-  const unitSlot = (key, u) => `${(u.upgrades || []).map(x => `<div class="uslot full">${miniCard(x, `<button class="tiny uout" ${act ? '' : 'disabled'} data-unslot="${x.key}" title="Take it out (1 action)">×</button>`)}</div>`).join('')}${Array.from({ length: Math.max(0, (u.slots || 0) - (u.upgrades || []).length) }, () => `<div class="uslot" data-slot-into="${key}" title="Bonus slot: drop a card here (free). Taking it out later costs 1 action."><span>＋<br>bonus slot</span></div>`).join('')}`;
+  const unitSlot = (key, u) => `${(u.upgrades || []).map(x => `<div class="uslot full" data-taken-unit="${key}">${miniCard(x, `<button class="tiny uout" ${act ? '' : 'disabled'} data-unslot="${x.key}" title="Take it out (1 action)">×</button>`)}</div>`).join('')}${Array.from({ length: Math.max(0, (u.slots || 0) - (u.upgrades || []).length) }, () => `<div class="uslot" data-slot-into="${key}" title="Bonus slot: drop a card here (free). Taking it out later costs 1 action."><span>＋<br>bonus slot</span></div>`).join('')}`;
   const units = p.units || {};
   const peopleRows = `<div class="bld"><span class="bname">Idle population</span><span class="small muted">${p.idle} idle</span>
       ${(units.population?.slots || 0) ? `<div class="upgrades">${unitSlot('population', units.population)}</div>` : '<span class="small muted">no bonus slot</span>'}</div>
-    <div class="bld"><span class="bname">Warriors</span><span class="small muted">${p.army} troops${p.strength !== p.army ? ` (strength ${p.strength})` : ''}</span>
+    <div class="bld"><span class="bname">Warriors</span><span class="small muted">${p.army} troops${p.strength !== p.army ? ` (strength ${p.strength})` : ''}</span><span class="small" title="Food the troops cost every round">upkeep ${p.troopUpkeep ? '−' + p.troopUpkeep + ' food' : 'none'}</span>
       ${(units.warriors?.slots || 0) ? `<div class="upgrades">${unitSlot('warriors', units.warriors)}</div>` : '<span class="small muted">no bonus slot</span>'}</div>`;
-  const moveOpts = [['idle', `Idle (${p.idle})`], ...p.buildings.map(b => [b.id, `${b.name} #${b.id} (${b.workers}/${b.slots})`])]
+  const moveOpts = [['idle', `Idle (${p.idle})`], ...p.buildings.map(b => [b.id, `${b.name} #${b.id} (${b.workers}/${b.slots})${Object.entries(b.each || {}).filter(([, n]) => n).length ? ' · ' + Object.entries(b.each).filter(([, n]) => n).map(([r, n]) => `${n > 0 ? '+' : ''}${n} ${r}`).join(' ') + ' each' : ''}`])]
     .map(([v, t]) => `<option value="${v}">${esc(t)}</option>`).join('');
   const build = (s.buildable || []).filter(b => !b.owned).map(b => {
     const full = b.capacity != null && b.slots >= b.capacity;
@@ -797,13 +864,96 @@ function renderCiv() {
     <div class="row">${build}</div>
     <div class="row">
       <button ${act && affordable(s.rules.growthCost) ? '' : 'disabled'} data-grow>Grow +1 Population — ${resList(s.rules.growthCost)}</button>
-      <button ${act && affordable(s.rules.recruitCost) ? '' : 'disabled'} data-recruit>Train 1 troop — ${resList(s.rules.recruitCost)}</button>
-      <button class="primary" ${myTurn() ? '' : 'disabled'} data-end>Done for the round</button>
+      <button ${(act || (p.freeRecruit && myTurn())) && affordable(s.rules.recruitCost) ? '' : 'disabled'} data-recruit title="${(p.freeRecruit ? 'Your leader trains the first troop each round without an action; it is used first. ' : '') + 'One more troop adds ' + (p.troopGain ?? 1) + ' military strength (now ' + p.strength + ' → ' + (p.strength + (p.troopGain ?? 1)) + '). Upkeep ' + (p.troopUpkeepGain ? '+' + p.troopUpkeepGain + ' food each round (now ' + p.troopUpkeep + ' → ' + (p.troopUpkeep + p.troopUpkeepGain) + ')' : 'does not rise (troops cost no upkeep, or this one is free)')}">Train 1 troop${p.freeRecruit ? ' (free: no action)' : ''} — ${resList(s.rules.recruitCost)}</button>
+      ${state.phase === 'turns' && me().done
+        ? '<button class="primary" data-resume title="You can keep playing your turn until the next round begins (until everyone is done)">Stop being done — keep playing</button>'
+        : `<button class="primary" ${myTurn() ? '' : 'disabled'} data-end>Done for the round</button>`}
     </div>
     ${s.sharedPool ? `<h3>Shared pool</h3><div class="row">${resList(s.sharedPool, { all: true })}</div>
       <div class="row small">${RES.map(k => `<label class="res r-${k}" style="margin:0">${RES_SHORT[k]} <input type="number" min="0" value="0" data-keep="pool-${k}" data-pres="${k}"></label>`).join('')}</div>
       <div class="row"><button data-deposit>Put in</button><button data-withdraw>Take out</button></div>` : ''}`;
 }
+// Hover a card that can go into a bonus slot: a gold arrow points from it to every slot it fits.
+function clearSlotArrows() { const o = document.getElementById('slotArrows'); if (o) o.remove(); }
+function drawSlotArrows(cardEl) {
+  clearSlotArrows();
+  const key = cardEl.dataset.key, targets = [...document.querySelectorAll('.uslot[data-slot-into]')].filter(el => slotFits(key, el));
+  // slots that are already taken by another card but are of a kind the card fits: a red arrow (it can't go in until that card is taken out)
+  const taken = [...document.querySelectorAll('.uslot.full[data-taken-btype], .uslot.full[data-taken-unit]')].filter(el => takenFits(key, el));
+  if (!targets.length && !taken.length) return;
+  const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg');
+  svg.id = 'slotArrows';
+  svg.setAttribute('style', 'position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:60;overflow:visible');
+  svg.innerHTML = '<defs><marker id="slotArrowHead" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#ffd866"/></marker><marker id="slotArrowHeadRed" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#ff5a4a"/></marker></defs>';
+  const a = cardEl.getBoundingClientRect(), ax = a.left + a.width / 2, ay = a.top + a.height / 2;
+  for (const [el, red] of [...targets.map(x => [x, false]), ...taken.map(x => [x, true])]) {
+    const b = el.getBoundingClientRect(), bx = b.left + b.width / 2, by = b.top + b.height / 2;
+    // stop short of the slot's edge so the head is visible, and bend the line a little
+    const dx = bx - ax, dy = by - ay, len = Math.hypot(dx, dy) || 1, off = Math.min(b.width, b.height) / 2 + 6;
+    const ex = bx - dx / len * off, ey = by - dy / len * off, cx = (ax + ex) / 2 - dy * 0.12, cy = (ay + ey) / 2 + dx * 0.12;
+    const path = document.createElementNS(NS, 'path');
+    path.setAttribute('d', `M${ax},${ay} Q${cx},${cy} ${ex},${ey}`);
+    path.setAttribute('fill', 'none'); path.setAttribute('stroke', red ? '#ff5a4a' : '#ffd866'); path.setAttribute('stroke-width', '3');
+    path.setAttribute('stroke-dasharray', '7 5'); path.setAttribute('marker-end', red ? 'url(#slotArrowHeadRed)' : 'url(#slotArrowHead)');
+    path.setAttribute('style', red ? 'filter:drop-shadow(0 0 4px rgba(255,90,74,.9))' : 'filter:drop-shadow(0 0 4px rgba(240,200,80,.9))');
+    svg.appendChild(path);
+    el.classList.add(red ? 'pointed-red' : 'pointed');
+  }
+  document.body.appendChild(svg);
+}
+document.addEventListener('mouseover', e => { const c = e.target.closest && e.target.closest('.minicard.draggable[data-key]'); if (c) drawSlotArrows(c); });
+document.addEventListener('mouseout', e => { const c = e.target.closest && e.target.closest('.minicard.draggable[data-key]'); if (c && !c.contains(e.relatedTarget)) { clearSlotArrows(); document.querySelectorAll('.uslot.pointed, .uslot.pointed-red').forEach(x => x.classList.remove('pointed', 'pointed-red')); } });
+// Everything the hover help draws (arrows, glowing targets, the slot popup) is dropped whenever the pointer leaves the card, a card
+// is picked up or clicked, the page redraws or scrolls, or the window loses focus: a missed mouseout must never leave it stuck.
+function clearHoverHelp() {
+  clearSlotArrows();
+  hideSlotTip();
+  hideDeckTip();
+  document.querySelectorAll('.uslot.pointed, .uslot.pointed-red').forEach(x => x.classList.remove('pointed', 'pointed-red'));
+}
+document.addEventListener('mouseover', e => {
+  if (document.getElementById('slotArrows') && !(e.target.closest && e.target.closest('.minicard.draggable[data-key]'))) clearHoverHelp();
+});
+document.addEventListener('dragstart', clearHoverHelp);
+document.addEventListener('mousedown', clearHoverHelp, true);
+document.addEventListener('scroll', clearHoverHelp, true);
+window.addEventListener('blur', clearHoverHelp);
+document.addEventListener('mouseleave', clearHoverHelp);
+// Hover the event deck: a popup lists every event in it (a count for those that are in it more than once).
+function hideDeckTip() { const o = document.getElementById('deckTip'); if (o) o.remove(); }
+document.addEventListener('mouseover', e => {
+  const pile = e.target.closest && e.target.closest('#eventDeckPile');
+  if (!pile || pile.contains(e.relatedTarget)) return;
+  hideDeckTip();
+  const s = state, entries = Object.entries(s.eventDeckContents || {}).sort((a, b) => a[0].localeCompare(b[0]));
+  const tip = document.createElement('div');
+  tip.id = 'deckTip';
+  tip.innerHTML = `<b>Current event deck: ${s.eventDeck} cards</b><div class="small muted">${s.futureEvents} will be drawn when the round's events begin. Events you draw or take on go face down into the future deck. The order is hidden: which one comes next is not shown.</div>`
+    + (entries.length ? `<ul>${entries.map(([n, c]) => `<li>${esc(n)}${c > 1 ? ` <b>×${c}</b>` : ''}</li>`).join('')}</ul>` : '<div class="small muted">The deck is empty.</div>');
+  document.body.appendChild(tip);
+  const r = pile.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
+  tip.style.left = Math.max(4, Math.min(innerWidth - w - 4, r.left - w - 8)) + 'px';
+  tip.style.top = Math.max(4, Math.min(innerHeight - h - 4, r.top + r.height / 2 - h / 2)) + 'px';
+});
+document.addEventListener('mouseout', e => { const pile = e.target.closest && e.target.closest('#eventDeckPile'); if (pile && !pile.contains(e.relatedTarget)) hideDeckTip(); });
+// Hover an empty bonus slot: a popup lists the cards you hold that fit it (click one, then the slot, or drag it in).
+function hideSlotTip() { const o = document.getElementById('slotTip'); if (o) o.remove(); }
+document.addEventListener('mouseover', e => {
+  const sl = e.target.closest && e.target.closest('.uslot[data-slot-into]:not(.full)');
+  if (!sl || sl.contains(e.relatedTarget)) return;
+  hideSlotTip();
+  const fits = ((me() || {}).slotCards || []).filter(c => slotFits(c.key, sl));
+  const tip = document.createElement('div');
+  tip.id = 'slotTip';
+  tip.innerHTML = fits.length
+    ? `<b>Cards you can put here</b><div class="stip-cards">${fits.map(c => cardHtml(c)).join('')}</div>`
+    : '<b>Nothing fits here yet</b><div class="small muted">You hold no technology or bonus that fits this slot.</div>';
+  document.body.appendChild(tip);
+  const r = sl.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
+  tip.style.left = Math.max(4, Math.min(window.innerWidth - w - 4, r.left + r.width / 2 - w / 2)) + 'px';
+  tip.style.top = (r.top - h - 8 > 4 ? r.top - h - 8 : r.bottom + 8) + 'px';
+});
+document.addEventListener('mouseout', e => { const sl = e.target.closest && e.target.closest('.uslot[data-slot-into]'); if (sl && !sl.contains(e.relatedTarget)) hideSlotTip(); });
 // An empty slot glows gold (pulsing) while you hold a bonus card that fits it.
 function markFreeSlots() {
   const cards = (me() || {}).slotCards || [];
@@ -818,6 +968,14 @@ function slotFits(key, slotEl) {
   if (def && def.slotsInto === 'warriors') return slotEl.dataset.slotInto === 'warriors';      // Spearmen go only into the warriors
   if (unit) return false;                                                                       // building bonuses never go into the units
   return !def || !def.slotIn || !slotEl.dataset.btype || def.slotIn.includes(slotEl.dataset.btype);
+}
+// A slot already holding a card, of a kind the card fits (by the building it is in, or the warriors).
+function takenFits(key, slotEl) {
+  const def = ((me() || {}).slotCards || []).find(c => c.key === key);
+  if (!def) return false;
+  if (slotEl.dataset.takenUnit) return def.slotsInto === 'warriors' && slotEl.dataset.takenUnit === 'warriors';
+  if (def.slotsInto === 'warriors') return false;
+  return !def.slotIn || def.slotIn.includes(slotEl.dataset.takenBtype);
 }
 function putInSlot(key, building) {
   const el = document.querySelector(`#techPanel .minicard[data-key="${key}"], #bonusPanel .minicard[data-key="${key}"]`);
@@ -864,6 +1022,7 @@ $('civPanel').onclick = e => {
   }
   else if ('recruit' in d) send({ type: 'recruit' });
   else if ('end' in d) send({ type: 'endTurn' });
+  else if ('resume' in d) send({ type: 'resumeTurn' });
   else if ('deposit' in d || 'withdraw' in d) {
     const resources = {};
     document.querySelectorAll('[data-pres]').forEach(i => { resources[i.dataset.pres] = Math.max(0, +i.value || 0); i.value = 0; });
@@ -894,7 +1053,8 @@ function renderHand() {
       : c.target === 'player' ? others.map(o => [o.seat, o.name]) : null;
     const tradeText = o => `every round pay ${resList(o.give)} → your teammate gets ${resList(o.get)} every round`;
     const tradeInputs = c.trade ? `<div class="row small"><select id="opt-${c.id}" data-keep="opt-${c.id}">${c.trade.map((o, k) => `<option value="${k}">${RES.filter(r => o.give[r]).map(r => o.give[r] + ' ' + r).join(', ')} → ${RES.filter(r => o.get[r]).map(r => '+' + o.get[r] + ' ' + r).join(', ')} for them</option>`).join('')}</select></div>` : '';
-    const pickTarget = opts ? `<select id="tgt-${c.id}" data-keep="tgt-${c.id}">${opts.map(([v, t]) => `<option value="${v}">${esc(t)}</option>`).join('')}</select>` : '';
+    const strikeInput = c.target === 'troops' ? `<label class="small">Troops to send <input type="number" id="trp-${c.id}" data-keep="trp-${c.id}" min="1" max="${Math.max(1, Math.min(p.army - p.committed, Math.ceil(s.threat / c.killsPerTroop) || 1))}" value="1" style="width:4rem"></label> <span class="small muted">(${s.threat} massing; each troop kills ${c.killsPerTroop})</span>` : '';
+    const pickTarget = strikeInput + (opts ? `<select id="tgt-${c.id}" data-keep="tgt-${c.id}">${opts.map(([v, t]) => `<option value="${v}">${esc(t)}</option>`).join('')}</select>` : '');
     return cardHtml(c, `${tradeInputs}<div class="actions">${pickTarget}${playable ? `<button ${act && (affordable(c.cost) || (c.type === 'tech' && me().freeTech)) && (!opts || opts.length) ? '' : 'disabled'} data-play="${c.id}" data-target="${c.target || ''}">Play (1 action)</button>` : '<span class="small muted">Play it when an event strikes.</span>'}
       <button class="tiny" data-discard="${c.id}">Discard</button>${give}</div>`);
   }).join('');
@@ -919,6 +1079,7 @@ $('handPanel').onclick = e => {
     const msg = { type: 'play', card: +t.dataset.play };
     const sel = $('tgt-' + t.dataset.play);
     if (t.dataset.target === 'territory') msg.territory = +sel.value;
+    if (t.dataset.target === 'troops') msg.troops = Math.max(1, +($('trp-' + t.dataset.play)?.value || 1));
     if (t.dataset.target === 'player') {
       msg.to = +sel.value;
       msg.option = +($('opt-' + t.dataset.play)?.value || 0);
@@ -965,8 +1126,8 @@ function renderDecks() {
   const s = state;
   const contents = Object.entries(s.eventDeckContents).map(([n, c]) => `${esc(n)}${c > 1 ? ' ×' + c : ''}`).join(', ');
   $('deckPanel').innerHTML = `<h2>Event decks</h2>
-    <div class="small">Event deck: <b>${s.eventDeck}</b> cards <details><summary>What's in it</summary>${contents || 'empty'}</details></div>
-    <div class="small" style="margin-top:.3rem">Future deck (face down): <b>${s.futureEvents}</b> — this many events strike this round</div>
+    <div class="small">Current deck: <b>${s.eventDeck}</b> cards <details><summary>What's in it</summary>${contents || 'empty'}</details></div>
+    <div class="small" style="margin-top:.3rem">Future deck (face down): <b>${s.futureEvents}</b> cards; that many events are drawn when the round's events begin</div>
     <div class="small muted" style="margin-top:.3rem">Crisis cards waiting: ${s.crisisPile}</div>
     <details style="margin-top:.3rem"><summary>Past events (${s.pastEvents.length})</summary><div class="cards">${s.pastEvents.map(c => cardHtml(c)).join('')}</div></details>`;
 }
@@ -1117,12 +1278,18 @@ async function openAllCards() {
     if (!catalogue) catalogue = await (await fetch(API + '/cards')).json();
   } catch (e) { box.innerHTML = '<p class="bad">Could not load the cards.</p>'; return; }
   const cost = c => c ? Object.entries(c).filter(([, v]) => v).map(([k, v]) => v + ' ' + k).join(', ') : '';
-  const item = (name, meta, text, art) => `<div${art ? ` class="hasart" style="--art:url('${art}')"` : ''}><div class="nm">${esc(name)}</div><div class="meta">${esc(meta)}</div><div>${esc(text || '')}</div></div>`;
-  const group = (title, kinds) => {
-    const list = catalogue.cards.filter(c => kinds.includes(c.type));
-    const total = list.reduce((a, c) => a + (c.copies || 0), 0);
+  const artId = art => art ? art.replace(/^cards\//, '').replace(/\.jpg$/, '') : null;
+  const artTools = (art, dflt) => isAdmin && art ? `<div class="arttools" data-artid="${artId(art)}" data-default="${dflt || DEFAULT_POS}"><span class="small muted">Picture:</span>
+      <button class="tiny" data-artmove="0,-10" title="Show more of the top">↑</button><button class="tiny" data-artmove="0,10" title="Show more of the bottom">↓</button>
+      <button class="tiny" data-artmove="-10,0" title="Show more of the left">←</button><button class="tiny" data-artmove="10,0" title="Show more of the right">→</button>
+      <button class="tiny" data-artmove="reset" title="Back to the default">Reset</button><span class="small muted artpos">${esc(artPos[artId(art)] || dflt || DEFAULT_POS)}</span></div>` : '';
+  const item = (name, meta, text, art, dflt) => `<div${art ? ` class="hasart" style="--art:url('${art}')"` : ''}><div class="nm">${esc(name)}</div><div class="meta">${esc(meta)}</div><div>${esc(text || '')}</div>${artTools(art, dflt)}</div>`;
+  const group = (title, kinds, era) => {
+    const list = catalogue.cards.filter(c => kinds.includes(c.type) && (era === undefined || (c.eraCopies || {})[era] > 0 || (era === '' && !Object.keys(c.eraCopies || {}).length)));
+    const copiesIn = c => era ? (c.eraCopies || {})[era] || 0 : c.copies || 0;
+    const total = list.reduce((a, c) => a + copiesIn(c), 0);
     return list.length ? `<h3>${title} (${list.length} different, ${total} copies in all)</h3><div class="catalog">${list.map(c =>
-      item(c.name, [c.type === 'leader' ? 'great person' : c.type.replace('_', ' '), c.era, cost(c.cost) && 'cost ' + cost(c.cost), c.minPlayers && c.minPlayers + '+ players only', c.copies > 0 && `${c.copies} ${c.copies === 1 ? "copy" : "copies"} in the card list`].filter(Boolean).join(' · '), c.text, c.art)).join('')}</div>` : '';
+      item(c.name, [c.type === 'leader' ? 'great person' : c.type.replace('_', ' '), c.era, cost(c.cost) && 'cost ' + cost(c.cost), c.minPlayers && c.minPlayers + '+ players only', copiesIn(c) > 0 && `${copiesIn(c)} ${copiesIn(c) === 1 ? "copy" : "copies"} in ${era ? 'this era\'s' : 'the'} card list`].filter(Boolean).join(' · '), c.text, c.art, c.type === 'leader' ? '50% 0%' : null)).join('')}</div>` : '';
   };
   const types = [...new Set(catalogue.cards.map(c => c.type))].filter(t => t !== 'great_wonder');
   const names = { leader: 'Great people', era_trigger: 'End-of-era cards', hostility: 'Hostility cards', tech: 'Techs', action: 'Actions', response: 'Responses', minor_wonder: 'Minor wonders', great_wonder: 'Great wonders', city_state: 'City states', event: 'Events' };
@@ -1138,12 +1305,38 @@ async function openAllCards() {
   const countTable = `<h3>Number of cards</h3><table class="counts"><tr><th>Kind</th><th>Different cards</th>${eraNames.map(n => `<th>${esc(n)} list</th>`).join('')}<th>In each deck (X = players)</th></tr>
     ${countRows}<tr class="total"><td>Total</td><td>${totals.different}</td>${totals.eras.map(n => `<td>${n}</td>`).join('')}<td>${per({ base: catalogue.counts.reduce((a, c) => a + (c.deck ? c.deck.base : 0), 0), perPlayer: catalogue.counts.reduce((a, c) => a + (c.deck ? c.deck.perPlayer : 0), 0) })}</td></tr></table>
     <p class="muted small">"List" is how many cards each era's list holds (copies counted); every deck draws its set number of each kind from that list. Lands (${catalogue.lands.length}) are a separate deck.</p>`;
-  box.innerHTML = `<div class="row"><h2 style="margin:0">All cards</h2><button data-close style="margin-left:auto">Close</button></div>
+  const eraKeys = [...eraNames, ...(catalogue.cards.some(c => c.type !== 'great_wonder' && !Object.keys(c.eraCopies || {}).length) ? [''] : [])];
+  const eraSections = eraKeys.map(era => `<h2 class="eraHead">${esc(era || 'Cards outside the eras')}</h2>${types.map(t => group(nice(t), [t], era)).join('')}`).join('');
+  box.innerHTML = `<div class="row"><h2 style="margin:0">All cards</h2>${isAdmin ? '<button data-exportart title="Admin: download where every card picture sits, to send for review">Export settings</button>' : ''}<button data-close style="margin-left:auto">Close</button></div>
     ${countTable}
-    ${types.map(t => group(t === 'leader' ? 'Great people' : t.charAt(0).toUpperCase() + t.slice(1).replace('_', ' ') + ' cards', [t])).join('')}
+    ${eraSections}
     <h3>Lands (${catalogue.lands.length})</h3><div class="catalog">${catalogue.lands.map(l => item(l.name, l.special ? 'special land' : 'land', l.text)).join('')}</div>
     <h3>Great wonders (${catalogue.wonders.length})</h3><div class="catalog">${catalogue.wonders.map(w => item(w.name, [w.era, "1 copy"].filter(Boolean).join(' · '), w.text, w.art)).join('')}</div>`;
 }
+$('cardsBox').addEventListener('click', async e => {
+  const exp = e.target.closest('[data-exportart]');
+  if (exp) {
+    const blob = new Blob([JSON.stringify(artPos, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'art-positions.json'; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    return;
+  }
+  const b = e.target.closest('[data-artmove]');
+  if (!b || !isAdmin) return;
+  const box = b.closest('.arttools'), id = box.dataset.artid;
+  let pos;
+  if (b.dataset.artmove !== 'reset') {
+    const [x, y] = (artPos[id] || box.dataset.default).split(' ').map(v => parseFloat(v));
+    const [dx, dy] = b.dataset.artmove.split(',').map(Number);
+    pos = Math.min(100, Math.max(0, x + dx)) + '% ' + Math.min(100, Math.max(0, y + dy)) + '%';
+  } else pos = '';
+  try {
+    const r = await fetch(`${API}/art/${id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ position: pos }) });
+    if (!r.ok) return toast((await r.json().catch(() => ({}))).error || 'Could not save.');
+    artPos = await r.json(); applyArtPositions();
+    box.querySelector('.artpos').textContent = artPos[id] || box.dataset.default;
+  } catch (err) { toast('Could not save.'); }
+});
 $('allCards').onclick = async () => { await openAllCards(); applyKeywords(); };
 $('gameLog').onclick = async () => {
   try {
