@@ -531,7 +531,10 @@ public final class Game {
 
     void happinessGrows() {
         int made = 0;
-        for (Player p : players) for (Building b : p.buildings) made += b.def.happiness * working(p, b);
+        for (Player p : players) {
+            Mods m = mods(p);
+            for (Building b : p.buildings) made += (b.def.happiness + m.perWorkerHappiness.getOrDefault(b.def.id, 0)) * working(p, b);
+        }
         if (made <= 0) return;
         happiness += made;
         log("Happiness +" + made + " (now " + happiness + "/" + happinessNeeded() + ").");
@@ -1422,7 +1425,12 @@ public final class Game {
     /** What a player's buildings cost to keep every round (the Market: 1 food and 1 production). */
     public EnumMap<Res, Integer> buildingUpkeep(Player p) {
         EnumMap<Res, Integer> total = Res.empty();
-        for (Building b : p.buildings) b.def.upkeep.forEach((r, v) -> total.merge(r, v, Integer::sum));
+        Mods m = mods(p);
+        for (Building b : p.buildings) {
+            b.def.upkeep.forEach((r, v) -> total.merge(r, v, Integer::sum));
+            var extra = m.buildingUpkeep.get(b.def.id);
+            if (extra != null) extra.forEach((r, v) -> total.merge(r, v * working(p, b), Integer::sum));   // per working person
+        }
         return total;
     }
 

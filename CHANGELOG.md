@@ -1,5 +1,8 @@
 # Changes
 
+## v1.137.0 (combined app)
+- **Dawn of Mankind: Organized Religion (Ancient technology).** A bonus-slot card that fits only the Temple. Each worker in that temple produces +1 culture and +1 happiness, and eats 1 more food each round (the upkeep is per worker too). It works only while it sits in a Temple's upgrade slot. Behind it are two new effects: `happiness` inside `perWorker`, and `buildingUpkeep`, a per-worker running cost for a building type.
+
 ## v1.136.0 (combined app)
 - **Dawn of Mankind: happiness.** The tribe now has a shared happiness meter, shown in the top bar as "Happiness x/y". Every working person in a Temple adds 1 to it each round. When it reaches twice the current Stability, that amount is taken out and Stability rises by 1 (so the next point costs more). It is not a resource and cannot be spent or traded. The rule is `happinessCostPerStability` in content.yaml, and `happiness` on a building sets how much it adds.
 

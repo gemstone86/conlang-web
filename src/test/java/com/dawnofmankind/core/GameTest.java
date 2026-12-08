@@ -1949,4 +1949,28 @@ class GameTest {
         assertEquals(1, g.happiness, "the cost is taken out, the rest stays");
         assertEquals(22, g.happinessNeeded(), "the next point costs 2 x the new Stability");
     }
+    @Test
+    void organizedReligionInATempleAddsCultureHappinessAndFoodUpkeep() {
+        Game g = game(2, 91);
+        Player p = g.players.get(0);
+        p.leader = null;
+        p.buildings.removeIf(b -> b.def.id.equals("temple"));
+        Player.Building t = new Player.Building(9998, C.buildings.get("temple"));
+        t.slots = 2; t.workers = 2;
+        p.buildings.add(t);
+        Content.CardDef card = C.cards.get("organized_religion");
+        assertNotNull(card);
+        assertEquals("ancient", C.eras.stream().filter(e -> e.cards.containsKey("organized_religion")).findFirst().orElseThrow().id);
+        p.techs.add(card);
+        int food = g.buildingUpkeep(p).get(Res.FOOD);
+        assertEquals(0, g.mods(p).perWorkerHappiness.getOrDefault("temple", 0), "it does nothing outside a slot");
+        t.upgrades.add(card);
+        assertEquals(1, g.mods(p).perWorkerHappiness.get("temple"));
+        assertEquals(1, g.mods(p).perWorker.get("temple").get(Res.CULTURE));
+        assertEquals(food + 2, g.buildingUpkeep(p).get(Res.FOOD), "1 food for each of the 2 temple workers");
+        for (Player q : g.players) for (Player.Building b : q.buildings) if (b != t) b.workers = 0;
+        g.happiness = 0;
+        g.happinessGrows();
+        assertEquals(4, g.happiness, "2 workers x (1 from the temple + 1 from the card)");
+    }
 }

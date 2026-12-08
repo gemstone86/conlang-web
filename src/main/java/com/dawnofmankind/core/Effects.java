@@ -45,7 +45,7 @@ public final class Effects {
             "wonderGift", "threat", "enemyCard", "invadeIfStronger", "raidAll", "invasion", "healthTest", "trade");
     static final Set<String> LASTING = Set.of("income", "perWorker", "handLimit", "actionsPerTurn", "raidDefense",
             "mitigate", "buildDiscount", "sharedPool", "victoryPoints", "invasionDefense", "faceUpLands", "settleDiscount", "freeSettlers", "strengthPerTwoTroops", "giveCards", "freeRecruit", "strengthBonus", "ownStrengthPerTwoTroops", "maxSlots", "buildCost", "wonderGrowth", "eventUnder", "actionsToHand",
-            "growthDiscount", "wonderDouble", "incomePerTerritory", "noEnemy", "halveEnemy", "healthMod", "troopStrength", "recruitExtra", "troopUpkeep", "freeTech", "buildingDiscount", "halveWonderUpkeep", "unlockBuilding", "unlockBuildingOnce", "retireBuilding", "invasionStrength", "settlerCost", "raidDraw", "idleIncome", "eraDeckAdd");
+            "growthDiscount", "wonderDouble", "incomePerTerritory", "noEnemy", "halveEnemy", "healthMod", "troopStrength", "recruitExtra", "troopUpkeep", "freeTech", "buildingDiscount", "halveWonderUpkeep", "unlockBuilding", "unlockBuildingOnce", "retireBuilding", "invasionStrength", "settlerCost", "raidDraw", "idleIncome", "eraDeckAdd", "buildingUpkeep");
     static final Set<String> RESPONSE = Set.of("defense", "halve", "cancel", "healthBonus");
 
     static String key(Map<String, Object> e) {
@@ -63,7 +63,7 @@ public final class Effects {
     /** Effects that change what buildings produce need an upgrade slot; rule changes (hand size, actions, ...) always work. */
     public static boolean needsSlot(Map<String, Object> e) {
         String k = key(e);
-        return k.equals("income") || k.equals("perWorker") || UNIT_KEYS.contains(k);
+        return k.equals("income") || k.equals("perWorker") || k.equals("buildingUpkeep") || UNIT_KEYS.contains(k);
     }
 
     /** Effects on the army (Spearmen): they go in a Warriors slot. */
@@ -72,6 +72,10 @@ public final class Effects {
     public static final class Mods {
         public final EnumMap<Res, Integer> income = Res.empty();
         public final Map<String, EnumMap<Res, Integer>> perWorker = new HashMap<>();
+        /** Happiness each working person adds to the shared happiness, by building type (Organized Religion in a temple). */
+        public final Map<String, Integer> perWorkerHappiness = new HashMap<>();
+        /** Extra upkeep each working person in a building type costs every round (Organized Religion: 1 food per temple worker). */
+        public final Map<String, EnumMap<Res, Integer>> buildingUpkeep = new HashMap<>();
         public final EnumMap<Res, Integer> buildDiscount = Res.empty();
         public final EnumMap<Res, Integer> poolIncome = Res.empty();
         public final Set<String> mitigate = new HashSet<>();
@@ -114,8 +118,17 @@ public final class Effects {
                 case "perWorker" -> {
                     Map<String, Object> m = new HashMap<>(Y.map(v));
                     String building = String.valueOf(m.remove("building"));
+                    Object happy = m.remove("happiness");
+                    if (happy != null) perWorkerHappiness.merge(building, Y.toInt(happy), Integer::sum);
                     EnumMap<Res, Integer> add = Res.parse(m);
                     EnumMap<Res, Integer> cur = perWorker.computeIfAbsent(building, x -> Res.empty());
+                    add.forEach((r, n) -> cur.merge(r, n, Integer::sum));
+                }
+                case "buildingUpkeep" -> {
+                    Map<String, Object> m = new HashMap<>(Y.map(v));
+                    String building = String.valueOf(m.remove("building"));
+                    EnumMap<Res, Integer> add = Res.parse(m);
+                    EnumMap<Res, Integer> cur = buildingUpkeep.computeIfAbsent(building, x -> Res.empty());
                     add.forEach((r, n) -> cur.merge(r, n, Integer::sum));
                 }
                 case "buildDiscount" -> Res.parse(v).forEach((r, n) -> buildDiscount.merge(r, n, Integer::sum));

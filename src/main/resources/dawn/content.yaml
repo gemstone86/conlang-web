@@ -546,6 +546,7 @@ eras:
       irrigation_canals: 1
       sailing: 1
       markets: 1
+      organized_religion: 1
       city_state: 1
       irrigation: 2
       harvest_festival: 2
@@ -924,6 +925,13 @@ cards:
     cost: {research: 4, culture: 1}
     effects: [{unlockBuilding: market}]
     text: Unlocks a new building for everyone, the Market (4 production and 2 culture; upkeep 1 food and 1 production per round). Each worker in it produces 1 influence and 1 culture.
+  organized_religion:
+    name: Organized Religion
+    type: tech
+    cost: {research: 4, culture: 2}
+    effects: [{perWorker: {building: temple, culture: 1, happiness: 1}}, {buildingUpkeep: {building: temple, food: 1}}]
+    slotIn: [temple]
+    text: "Bonus slot (Temple only): each temple worker produces +1 culture and +1 happiness, but each of them eats 1 more food a round."
   ancients_customs:
     name: Ancients Customs
     type: tech
