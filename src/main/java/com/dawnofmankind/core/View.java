@@ -108,7 +108,7 @@ public final class View {
 
         v.put("eventDeck", g.currentEvents.size());
         v.put("eventDeckContents", countByName(g.currentEvents));
-        v.put("futureEvents", g.futureEvents.size()); // face down: only how many
+        v.put("eventsDue", g.eventsDue);              // how many events strike when this round's events begin
         v.put("pastEvents", g.pastEvents.stream().map(View::card).toList().reversed());
         v.put("persistentEvents", g.persistentEvents.stream().map(View::card).toList());
         List<Object> crises = new ArrayList<>();
@@ -240,6 +240,14 @@ public final class View {
                 bm.put("each", each);
                 bm.put("upgradeSlots", b.def.upgradeSlots);
                 bm.put("upgrades", b.upgrades.stream().map(View::def).toList());
+                if (p.seat == seat) {                                             // your own buildings: what expanding would do, or why it can't be done
+                    Map<String, Object> ex = new LinkedHashMap<>();
+                    int xcap = g.capacity(p, b.def.id);
+                    ex.put("why", g.whyNotBuild(p, b.def));
+                    ex.put("cost", res(g.buildCost(p, b.def)));
+                    ex.put("add", Math.max(0, Math.min(b.def.slots, xcap == Integer.MAX_VALUE ? b.def.slots : xcap - b.slots)));
+                    bm.put("expand", ex);
+                }
                 bs.add(bm);
             }
             pm.put("buildings", bs);

@@ -407,10 +407,10 @@ keywords:
     name: "Response"
     match: [response, responses]
     text: "A card played during an event, before you press \"Done\". It helps against the event (more defense, less loss, cancelling a curse) and may cost resources."
-  future_deck:
-    name: "Future deck"
-    match: [future deck]
-    text: "Events that left the queue go face down here. After everyone's turn, as many events as it holds are drawn from the event deck and resolve."
+  event_deck:
+    name: "Event deck"
+    match: [event deck]
+    text: "The one deck of events. An event that is drawn blind, taken on, or leaves the queue is shuffled into it at once, so it can come up again the same round. After everyone's turn, one event is drawn from it for every event that has been added since the last ones."
   idle:
     name: "Idle"
     match: [idle]
@@ -700,7 +700,7 @@ startingEvents:
   wandering_sage: 1
   scouts_return: 1
 
-# Crisis cards: kept apart, added to the future deck only by other events or when a player's Population hits 0.
+# Crisis cards: kept apart, shuffled into the event deck only by other events or when a player's Population hits 0.
 crisisCards: [black_plague, supervolcano, meteor_impact, climate_change]
 # (Rise of a Nomad Empire and the Sea Peoples are crisis cards in the Ancient era deck.)
 
@@ -1293,7 +1293,7 @@ cards:
     required: true
     requiredCopies: 2                    # two copies in every era deck
     effects: [{wonderGift: 6}]
-    text: "When this event happens, choose one resource: 6 of it go into the great wonder nearest completion that needs it, and excess resources are lost. If no Great Wonder is being built, each player gets +1 production instead and the card goes back into the future events deck."
+    text: "When this event happens, choose one resource: 6 of it go into the great wonder nearest completion that needs it, and excess resources are lost. If no Great Wonder is being built, each player gets +1 production instead and the card is shuffled back into the event deck."
   bountiful_season:
     name: Bountiful Season
     type: event
@@ -1674,20 +1674,20 @@ cards:
     category: catastrophe
     target: each
     effects: [{lose: {production: 1}}, {addCrisis: supervolcano}]
-    text: "When this event happens, every player loses 1 production, and the Supervolcano crisis is added to the future deck."
+    text: "When this event happens, every player loses 1 production, and the Supervolcano crisis is shuffled into the event deck."
   comet_sighted:
     name: Comet Sighted
     type: event
     category: unrest
     effects: [{stability: -1}, {addCrisis: meteor_impact}]
-    text: "When this event happens, Stability drops by 1, and the Meteor Impact crisis is added to the future deck."
+    text: "When this event happens, Stability drops by 1, and the Meteor Impact crisis is shuffled into the event deck."
   failing_rains:
     name: Failing Rains
     type: event
     category: catastrophe
     target: each
     effects: [{lose: {food: 1}}, {addCrisis: climate_change}]
-    text: "When this event happens, every player loses 1 food, and the Climate Change crisis is added to the future deck."
+    text: "When this event happens, every player loses 1 food, and the Climate Change crisis is shuffled into the event deck."
   scouts_return:
     name: Scouts Return
     type: event

@@ -23,8 +23,8 @@ import java.util.stream.Stream;
  * One game of Dawn of Mankind: the whole state and every rule. Not thread-safe; the caller (a room) serialises calls.
  *
  * <p>A round: <b>production</b> (automatic), then each player's <b>turn</b> in seat order from the First Player (a
- * free blind draw, then up to 4 actions), then the <b>events</b> phase (draw as many events from the current event
- * deck as the future deck holds, resolve each with a response window, shuffle the future deck in), then the <b>end of
+ * free blind draw, then up to 4 actions), then the <b>events</b> phase (draw one event from the single event deck for
+ * every event that has been shuffled into it since the last ones, and resolve each with a response window), then the <b>end of
  * round</b> (remove cards from the bottom of the queue, refill it, check the era, pass First Player on).
  */
 public final class Game {
@@ -176,7 +176,8 @@ public final class Game {
     public final List<CardInst> eraDeck = new ArrayList<>();
     public final List<Slot> queue = new ArrayList<>();
     public final List<CardInst> currentEvents = new ArrayList<>();
-    public final List<CardInst> futureEvents = new ArrayList<>();
+    /** How many events strike when this round's events begin: one for every event that has been drawn (or added) since the last ones. */
+    public int eventsDue;
     public final List<CardInst> pastEvents = new ArrayList<>();
     public final List<CardInst> persistentEvents = new ArrayList<>();
     public final List<CardInst> crisisPile = new ArrayList<>();
@@ -193,7 +194,7 @@ public final class Game {
     /** A face-down card that was lost when its event left the queue untaken. */
     public record LostCard(int seq, String event, CardDef card) { }
     public final List<LostCard> lostCards = new ArrayList<>();
-    /** Great Work found no great wonder to help: the card goes back into the future events instead of the past ones. */
+    /** Great Work found no great wonder to help: the card is shuffled back into the event deck instead of going to the past events. */
     private boolean greatWorkReturns;
     public final List<Frontier> frontier = new ArrayList<>();
 
@@ -445,12 +446,10 @@ public final class Game {
             p.hand.removeIf(c -> c.def.type == CardType.LEADER);
         }
         // an era's trigger event only ends its own era: leftovers are retired
-        for (List<CardInst> deck : List.of(currentEvents, futureEvents)) {
-            for (CardInst c : List.copyOf(deck)) {
-                if (c.def.eraTrigger) {
-                    deck.remove(c);
-                    pastEvents.add(c);
-                }
+        for (CardInst c : List.copyOf(currentEvents)) {
+            if (c.def.eraTrigger) {
+                currentEvents.remove(c);
+                pastEvents.add(c);
             }
         }
         eraIndex++;
@@ -643,14 +642,20 @@ public final class Game {
         log("Time to pick cards: " + (sec == 0 ? "no limit" : sec + " seconds") + " each round" + (picksLocked ? " (already over this round)." : "."));
     }
 
-    /** Draws for a player: events go to the future deck and the player draws again. Returns the card kept, or null. */
+    /** An event is shuffled into the one event deck at a random place (so it can come up again this very round), and one more event is due. */
+    private void intoEventDeck(CardInst c) {
+        currentEvents.add(rng.nextInt(currentEvents.size() + 1), c);
+        eventsDue++;
+    }
+
+    /** Draws for a player: events are shuffled into the event deck and the player draws again. Returns the card kept, or null. */
     private CardInst drawFromEraDeck(Player p) {
         CardInst c;
         while ((c = nextCard()) != null) {
             if (c.def.isEvent()) {
-                futureEvents.add(c);
+                intoEventDeck(c);
                 p.turnEvents++;
-                log(p.name + " drew an event; it goes face down into the future deck.");
+                log(p.name + " drew an event; it is shuffled into the event deck.");
                 continue;
             }
             take(p, c);
@@ -673,12 +678,13 @@ public final class Game {
 
     private void startEvents() {
         phase = Phase.EVENTS;
-        int n = Math.min(futureEvents.size(), currentEvents.size());
+        int n = Math.min(eventsDue, currentEvents.size());
         drawn = new ArrayList<>(currentEvents.subList(0, n));
         currentEvents.subList(0, n).clear();
         eventsDrawnThisRound = n;
         drawnIndex = 0;
-        log(plural(futureEvents.size(), "event") + " in the future deck: " + plural(n, "event") + " drawn from the event deck.");
+        log(plural(eventsDue, "event") + " due: " + plural(n, "event") + " drawn from the event deck (" + currentEvents.size() + " left).");
+        eventsDue = 0;
         for (ActiveCrisis c : List.copyOf(crises)) tickCrisis(c);
         if (checkDefeat()) return;
         openNextEvent();
@@ -756,12 +762,6 @@ public final class Game {
 
     private void finishEvents() {
         pending = null;
-        if (!futureEvents.isEmpty()) {
-            currentEvents.addAll(futureEvents);
-            log(plural(futureEvents.size(), "event") + " from the future deck shuffled into the event deck.");
-            futureEvents.clear();
-            Collections.shuffle(currentEvents, rng);
-        }
         endRound();
     }
 
@@ -808,8 +808,8 @@ public final class Game {
             Slot s = queue.remove(queue.size() - 1);
             if (s.taken) continue;
             if (s.card.def.isEvent()) {
-                futureEvents.add(s.card);
-                log(s.card.def.name + " leaves the bottom of the queue and goes to the future deck.");
+                intoEventDeck(s.card);
+                log(s.card.def.name + " leaves the bottom of the queue and is shuffled into the event deck.");
                 Player teller = leaderWith("eventUnder");
                 String tellerLeader = teller == null ? null : teller.leader.name;      // an era could end while cards are drawn
                 CardInst under = s.under;
@@ -819,8 +819,8 @@ public final class Game {
                 }
                 if (teller != null && under != null) {
                     while (under != null && under.def.isEvent()) {
-                        futureEvents.add(under);
-                        log("The face-down card was another event; it goes face down into the future deck.");
+                        intoEventDeck(under);
+                        log("The face-down card was another event; it is shuffled into the event deck.");
                         under = nextCard();
                     }
                     if (under != null) {
@@ -1120,20 +1120,30 @@ public final class Game {
         return b.buildable && (!b.locked || civMods().unlocked.contains(b.id)) && !civMods().retired.contains(b.id);
     }
 
+    /**
+     * Why {@code p} can't build or expand this building as things stand (the land, the technologies), or null if they can.
+     * Whether it is their turn and whether they can pay are not part of this: the caller checks those.
+     */
+    public String whyNotBuild(Player p, BuildingDef b) {
+        if (!b.buildable) return "This can't be built or expanded.";
+        if (!canBuild(p, b)) {
+            if (b.locked && !canBuild(b) && mods(p).unlockedOnce.contains(b.id) && p.ofType(b.id) != null)
+                return "Your minor wonder gave you one " + b.name + " but no more: a technology must unlock it first to expand it.";
+            return civMods().retired.contains(b.id) ? "No more " + b.name.toLowerCase() + "s can be built: a technology has made them obsolete." : "The " + b.name + " isn't available yet: a technology must unlock it first.";
+        }
+        Building existing = p.ofType(b.id);
+        int cap = capacity(p, b.id);
+        if ((existing == null ? 0 : existing.slots) >= cap)
+            return "Your land has room for only " + cap + " " + b.name.toLowerCase() + " worker slots. Settle more territory.";
+        return null;
+    }
+
     private void build(Player p, Map<String, Object> a) {
         String id = Y.s(a, "building", "");
         BuildingDef b = content.buildings.get(id);
         if (b == null || !b.buildable) throw new GameException("You can't build that.");
-        if (!canBuild(p, b)) {
-            if (b.locked && !canBuild(b) && mods(p).unlockedOnce.contains(b.id) && p.ofType(b.id) != null)
-                throw new GameException("Your minor wonder gave you one " + b.name + " but no more: a technology must unlock it first to expand it.");
-            throw new GameException(civMods().retired.contains(b.id) ? "No more " + b.name.toLowerCase() + "s can be built: a technology has made them obsolete." : "The " + b.name + " isn't available yet: a technology must unlock it first.");
-        }
-        Building existing = p.ofType(b.id);
-        int cap = capacity(p, b.id);
-        if ((existing == null ? 0 : existing.slots) >= cap) {
-            throw new GameException("Your land has room for only " + cap + " " + b.name.toLowerCase() + " worker slots. Settle more territory.");
-        }
+        String why = whyNotBuild(p, b);
+        if (why != null) throw new GameException(why);
         pay(p, buildCost(p, b));
         Building built = addBuilding(p, b);
         // idle people move into the new slots at once (no action)
@@ -1162,12 +1172,12 @@ public final class Game {
             take(p, s.card);
             return;
         }
-        futureEvents.add(s.card);
-        log(p.name + " takes on the event " + s.card.def.name + " (to the future deck) and gets the face-down card.");
+        intoEventDeck(s.card);
+        log(p.name + " takes on the event " + s.card.def.name + " (shuffled into the event deck) and gets the face-down card.");
         CardInst under = s.under;
         while (under != null && under.def.isEvent()) {
-            futureEvents.add(under);
-            log("The face-down card was another event; it goes face down into the future deck.");
+            intoEventDeck(under);
+            log("The face-down card was another event; it is shuffled into the event deck.");
             under = nextCard();
         }
         if (under != null) take(p, under);
@@ -1935,7 +1945,7 @@ public final class Game {
             log(d.name + " lingers until lifted (" + Res.describe(d.cleanseCost) + ").");
         } else if (greatWorkReturns) {
             greatWorkReturns = false;
-            futureEvents.add(ev);
+            intoEventDeck(ev);
         } else if (!d.helper) {
             pastEvents.add(ev);
         }
@@ -2106,7 +2116,7 @@ public final class Game {
         if (nearestWonder(null) == null) {
             for (Player p : players) p.res.merge(Res.PRODUCTION, 1, Integer::sum);
             greatWorkReturns = true;
-            log("No great wonder is being built: every player gets +1 production, and Great Work goes back into the future events.");
+            log("No great wonder is being built: every player gets +1 production, and Great Work is shuffled back into the event deck.");
             return;
         }
         Res pick = chosen;
@@ -2333,8 +2343,8 @@ public final class Game {
             else if (content.cards.containsKey(which)) c = inst(content.cards.get(which));
         }
         if (c == null) return;
-        futureEvents.add(c);
-        log("CRISIS: " + c.def.name + " is added to the future deck!");
+        intoEventDeck(c);
+        log("CRISIS: " + c.def.name + " is shuffled into the event deck!");
     }
 
     /** Builds a building, or adds a level (more worker slots) to the one of that type the player already has. */

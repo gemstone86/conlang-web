@@ -388,11 +388,11 @@ function renderQueue() {
     // an event with a card under it: a real card back sticks out behind it
     return c.faceDown ? `<div class="undercard"><div class="cardback" title="When you draw this card, you gain the face down card below it."><span>?</span></div>${card}</div>` : card;
   }).reverse().join('');
-  $('queuePanel').innerHTML = `<div class="queue-head"><h2>Card queue</h2><span class="muted small">At the end of the round the ${leaving} leftmost card${leaving > 1 ? 's' : ''} (dashed) leave${leaving > 1 ? '' : 's'}; events that leave go to the future deck.</span></div>
+  $('queuePanel').innerHTML = `<div class="queue-head"><h2>Card queue</h2><span class="muted small">At the end of the round the ${leaving} leftmost card${leaving > 1 ? 's' : ''} (dashed) leave${leaving > 1 ? '' : 's'}; events that leave are shuffled into the event deck.</span></div>
     <div class="row small" id="pickBar"><label style="margin:0">Pick time (s, 0 = no limit) <input type="number" min="0" max="3600" step="10" id="pickSecs" value="${s.pickSeconds}" data-keep="pickSecs" style="width:4.5rem"></label><button class="tiny" data-picktime>Set</button></div>
     <div class="queue-wrap${s.eraDeck <= 10 ? ' era-near' : ''}"${s.eraDeck <= 10 ? ' title="The era deck is almost empty: the era can end any moment"' : ''}><div class="queue-row">${items || '<p class="muted">The queue is empty.</p>'}</div><div class="pick-shade" id="pickShade"></div>
       <div class="piles"><div class="deckpile ${s.eraDeck ? '' : 'empty'}" id="eraDeckPile" title="The era deck: ${s.eraDeck} cards left. New cards come from here."><div class="back b3"></div><div class="back b2"></div><div class="back b1"></div><span class="dcount">${s.eraDeck}</span><span class="dlabel">Era deck</span></div>
-      <div class="deckpile evpile ${s.eventDeck ? '' : 'empty'}" id="eventDeckPile" title="The event deck: ${s.eventDeck} cards. Hostility cards drawn from the era deck are put on it."><div class="back b3"></div><div class="back b2"></div><div class="back b1"></div><span class="dcount">${s.eventDeck}</span><span class="dlabel">Event deck</span></div></div></div>
+      <div class="deckpile evpile ${s.eventDeck ? '' : 'empty'}" id="eventDeckPile" title="The event deck: ${s.eventDeck} cards, the one deck all events are shuffled into. ${s.eventsDue} will be drawn when the round's events begin."><div class="back b3"></div><div class="back b2"></div><div class="back b1"></div><span class="dcount">${s.eventDeck}</span><span class="dlabel">Event deck</span></div></div></div>
     <div class="queue-ends"><span>← leaves here</span><span>new cards come in here →</span></div>`;
   tickPickTimer();
 }
@@ -466,7 +466,7 @@ function checkTurnDraw() {
   try { seen = sessionStorage.getItem(key); } catch (e) {}
   if (seen === String(m.turnSeq)) return;
   try { sessionStorage.setItem(key, String(m.turnSeq)); } catch (e) {}
-  const ev = m.turnEvents ? `<p class="muted small">${m.turnEvents} event${m.turnEvents > 1 ? 's' : ''} came up first and went face down into the future deck.</p>` : '';
+  const ev = m.turnEvents ? `<p class="muted small">${m.turnEvents} event${m.turnEvents > 1 ? 's' : ''} came up first and were shuffled into the event deck.</p>` : '';
   const body = m.turnDraw
     ? `<div class="cards">${cardHtml(m.turnDraw)}</div>${m.turnDraw.type === 'great_wonder' ? '<p class="muted small">A great wonder: it goes on the board for the whole tribe to build.</p>' : ''}${m.turnDraw.type === 'city_state' ? '<p class="muted small">A city state: it now waits among the lands to settle.</p>' : ''}${m.turnDraw.type === 'leader' ? '<p class="muted small">A great person: they take over at once (or you choose, if you already have one) and leave when the era ends.</p>' : ''}`
     : '<p class="muted">The era deck is empty: nothing to draw.</p>';
@@ -694,7 +694,7 @@ function renderEvents() {
         controls += `<button data-decide="1" class="${p.accept === true ? 'primary' : ''}">Accept</button><button data-decide="0" class="${p.accept === false ? 'primary' : ''}">Decline</button>`;
       }
       if (p.giftOptions) {
-        controls += p.giftOptions.length ? `<span class="small">Great Work gives 6 of:</span>` + p.giftOptions.map(r => `<button data-gift="${r}" class="${p.giftChoice === r ? 'primary' : ''}">${r}</button>`).join('') : '<span class="small muted">No great wonder is being built: every player gets +1 production and the card returns to the future events.</span>';
+        controls += p.giftOptions.length ? `<span class="small">Great Work gives 6 of:</span>` + p.giftOptions.map(r => `<button data-gift="${r}" class="${p.giftChoice === r ? 'primary' : ''}">${r}</button>`).join('') : '<span class="small muted">No great wonder is being built: every player gets +1 production and the card is shuffled back into the event deck.</span>';
       }
       controls += `<button class="primary" data-ready>Done — resolve</button><button data-hidepop title="Look at the board first; it stays pending">Look at the board</button>`;
     } else {
@@ -715,7 +715,7 @@ function renderEvents() {
       ${p.kind === 'invasion' ? `<div class="small">Troops sent: ${Object.entries(p.troops).map(([seat, n]) => esc(s.players[seat].name) + ' ' + n).join(', ') || 'none yet'}</div>` : ''}
       <div class="actions">${controls}</div><div class="readylist">${waiting.length ? 'Waiting for: ' + waiting.join(', ') : ''}</div>`, 'pending');
   } else {
-    html += `<p class="muted small">After everyone's turn, as many events are drawn from the event deck as the future deck holds (now <b>${s.futureEvents}</b>).</p>`;
+    html += `<p class="muted small">After everyone's turn, one event is drawn from the event deck for every event that has come up since the last ones (now <b>${s.eventsDue}</b>). New events are shuffled in at once, so one you just drew can strike this round.</p>`;
     if (s.threat) html += `<p class="threat-note">⚔ ${s.threat} enemies are massing. When the next invasion comes, ${s.threat} cards are drawn from the enemy deck and added to its strength (players × territories = ${s.players.length * s.realm.length}).</p>`;
   }
   if (s.crises.length) {
@@ -812,9 +812,18 @@ function renderCiv() {
     const controls = b.id == null ? '<span class="small muted">no slots yet: build it to put workers here</span>' : `
       <button class="tiny" ${act && p.idle > 0 && b.workers < b.slots ? '' : 'disabled'} data-move-in="${b.id}" title="Move an idle worker here (1 action)">+ worker</button>
       <button class="tiny" ${act && b.workers > 0 ? '' : 'disabled'} data-move-out="${b.id}" title="Make a worker idle (1 action)">− worker</button>`;
-    const bd = b.id != null ? (s.buildable || []).find(x => x.id === b.type) : null;
-    const expand = bd ? (() => { const full = bd.capacity != null && bd.slots >= bd.capacity, add = bd.capacity != null ? Math.min(bd.slotsAdded, bd.capacity - bd.slots) : bd.slotsAdded;
-      return `<button class="tiny" ${act && !full && affordable(bd.cost) ? '' : 'disabled'} data-build="${bd.id}" title="${full ? 'No room on your land: settle more territory' : 'Add worker slots (+' + add + '); each level costs 1 more production'}">${full ? 'Expand: no room' : `Expand (+${add}) — ${resList(bd.cost)}`}</button>`; })() : (b.id != null ? `<button class="tiny" disabled title="Can\'t be expanded now: a technology has made it obsolete, or a technology must unlock it first">Expand: unavailable</button>` : '');
+    // Expand sits beside every building you own. When it can't be used it stays, greyed out, and says why right beside it.
+    const ex = b.id != null ? b.expand : null;
+    const expand = ex ? (() => {
+      const short = RES.filter(k => (me().resources[k] || 0) < (ex.cost[k] || 0)).map(k => `${(ex.cost[k] || 0) - (me().resources[k] || 0)} more ${RES_SHORT[k]}`);
+      const why = ex.why ? ex.why
+        : s.phase !== 'turns' ? 'You can only expand during the turns.'
+        : me().done ? 'You are done for the round.'
+        : s.actionsLeft <= 0 ? 'You have no actions left this turn.'
+        : short.length ? 'You need ' + short.join(' and ') + '.' : '';
+      const label = why ? 'Expand' : `Expand (+${ex.add}) — ${resList(ex.cost)}`;
+      return `<button class="tiny" ${why ? 'disabled' : ''} data-build="${b.type}" title="${esc(why || 'Add worker slots (+' + ex.add + '); each level costs 1 more production')}">${label}</button>${why ? `<span class="small muted whynot">${esc(why)}</span>` : ''}`;
+    })() : '';
     return `<div class="bld"><span class="bname">${esc(b.name)}${b.level > 1 ? ` <span class="chip">level ${b.level}</span>` : ''}</span>${expand}
       <span class="slots">${dots}</span>${controls}
       ${b.unbuilt ? `<span class="makes muted" title="What each worker here would make every round, once you build it">${eachText(b)}</span>` : ''}
@@ -1096,9 +1105,9 @@ function renderTeam() {
 function renderDecks() {
   const s = state;
   const contents = Object.entries(s.eventDeckContents).map(([n, c]) => `${esc(n)}${c > 1 ? ' ×' + c : ''}`).join(', ');
-  $('deckPanel').innerHTML = `<h2>Event decks</h2>
+  $('deckPanel').innerHTML = `<h2>Event deck</h2>
     <div class="small">Event deck: <b>${s.eventDeck}</b> cards <details><summary>What's in it</summary>${contents || 'empty'}</details></div>
-    <div class="small" style="margin-top:.3rem">Future deck (face down): <b>${s.futureEvents}</b> — this many events strike this round</div>
+    <div class="small" style="margin-top:.3rem">Events due when the round's events begin: <b>${s.eventsDue}</b></div>
     <div class="small muted" style="margin-top:.3rem">Crisis cards waiting: ${s.crisisPile}</div>
     <details style="margin-top:.3rem"><summary>Past events (${s.pastEvents.length})</summary><div class="cards">${s.pastEvents.map(c => cardHtml(c)).join('')}</div></details>`;
 }

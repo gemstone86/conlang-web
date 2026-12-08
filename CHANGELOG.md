@@ -1,5 +1,10 @@
 # Changes
 
+## v1.133.0 (combined app)
+- **Dawn of Mankind: there is now a single event deck.** There is no future deck any more. An event that is drawn blind, taken on from the queue, leaves the queue, or is added by a crisis or by Great Work is shuffled into the event deck at once, so the card you drew can come up again the very same round. One event is still drawn for every event added since the last ones (shown as "events due"). The Event deck panel, the card texts (Great Work, the three crisis events), the help text and the game log all say so.
+- **Expand now says why it is greyed out**, right beside the button: no room on your land, made obsolete or not yet unlocked by a technology, it is not the turns, you are done, you have no actions left, or exactly what resources you lack. The reasons come from the same rule the server uses to allow a build, so they can't disagree with it.
+- **Tests no longer depend on lucky shuffles.** Tests that need a particular event stack the event deck themselves, the Sea Peoples tests run over six seeds, and a test helper takes False Flag out of play where a bot might use it.
+
 ## v1.132.0 (combined app)
 - **Dawn of Mankind: a hostility card drawn is now shown clearly.** When one is revealed while the queue fills, it flies out of the era deck, is held up face-up in the middle of the screen with "HOSTILITY: +N enemies massing", the Enemies massing counter flashes, and the card is then put on the event deck. Several in a row are shown one after another.
 - **The event deck is now a visible deck**, a pile with its card count under the era deck beside the queue.
