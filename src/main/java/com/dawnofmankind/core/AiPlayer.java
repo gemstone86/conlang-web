@@ -133,6 +133,7 @@ public final class AiPlayer {
         }
         int food = p.res.get(Res.FOOD), pop = p.population();
         if (food >= 3 + pop && g.freeSlots(p) > 0 && tryAct(g, p, Map.of("type", "grow"))) return true;
+        if (g.happinessLack(p) >= 2 && p.ofType("temple") == null && tryAct(g, p, Map.of("type", "build", "building", "temple"))) return true;   // unhappy people eat more
         if (g.freeSlots(p) == 0) {
             boolean farms = g.canBuild(g.content.buildings.get("farm")), mines = g.canBuild(g.content.buildings.get("mine"));
             String foodB = farms ? "farm" : "gatherer", prod = mines ? "mine" : "hunter";

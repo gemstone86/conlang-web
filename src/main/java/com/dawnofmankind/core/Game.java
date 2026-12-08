@@ -23,8 +23,8 @@ import java.util.stream.Stream;
  * One game of Dawn of Mankind: the whole state and every rule. Not thread-safe; the caller (a room) serialises calls.
  *
  * <p>A round: <b>production</b> (automatic), then each player's <b>turn</b> in seat order from the First Player (a
- * free blind draw, then up to 4 actions), then the <b>events</b> phase (draw one event from the single event deck for
- * every event that has been shuffled into it since the last ones, and resolve each with a response window), then the <b>end of
+ * free blind draw, then up to 4 actions), then the <b>events</b> phase (draw as many events from the current event
+ * deck as the future deck holds, resolve each with a response window, shuffle the future deck in), then the <b>end of
  * round</b> (remove cards from the bottom of the queue, refill it, check the era, pass First Player on).
  */
 public final class Game {
@@ -165,8 +165,6 @@ public final class Game {
     public long roundStartedAt;
     public boolean picksLocked;
     public int stability, health;
-    /** Shared happiness: temples build it up each round, and each time it reaches {@link #happinessNeeded()} it turns into 1 Stability. */
-    public int happiness;
     /** Enemies massing from hostility cards; the next invasion adds them to its strength. */
     public int threat;
     /** The last few hostility cards revealed (newest last), for the clients to show them being drawn; {@link #hostilitySeq} counts all of them. */
@@ -178,8 +176,8 @@ public final class Game {
     public final List<CardInst> eraDeck = new ArrayList<>();
     public final List<Slot> queue = new ArrayList<>();
     public final List<CardInst> currentEvents = new ArrayList<>();
-    /** How many events strike when this round's events begin: one for every event that has been drawn (or added) since the last ones. */
-    public int eventsDue;
+    /** Events that came into play since the last ones, face down: as many events as it holds are drawn from the current deck, then it is shuffled into it. */
+    public final List<CardInst> futureEvents = new ArrayList<>();
     public final List<CardInst> pastEvents = new ArrayList<>();
     public final List<CardInst> persistentEvents = new ArrayList<>();
     public final List<CardInst> crisisPile = new ArrayList<>();
@@ -196,7 +194,7 @@ public final class Game {
     /** A face-down card that was lost when its event left the queue untaken. */
     public record LostCard(int seq, String event, CardDef card) { }
     public final List<LostCard> lostCards = new ArrayList<>();
-    /** Great Work found no great wonder to help: the card is shuffled back into the event deck instead of going to the past events. */
+    /** Great Work found no great wonder to help: the card goes back into the future events instead of going to the past events. */
     private boolean greatWorkReturns;
     public final List<Frontier> frontier = new ArrayList<>();
 
@@ -448,10 +446,12 @@ public final class Game {
             p.hand.removeIf(c -> c.def.type == CardType.LEADER);
         }
         // an era's trigger event only ends its own era: leftovers are retired
-        for (CardInst c : List.copyOf(currentEvents)) {
-            if (c.def.eraTrigger) {
-                currentEvents.remove(c);
-                pastEvents.add(c);
+        for (List<CardInst> deck : List.of(currentEvents, futureEvents)) {
+            for (CardInst c : List.copyOf(deck)) {
+                if (c.def.eraTrigger) {
+                    deck.remove(c);
+                    pastEvents.add(c);
+                }
             }
         }
         eraIndex++;
@@ -524,25 +524,17 @@ public final class Game {
         startEvents();
     }
 
-    /** Happiness needed for the next point of Stability: the rule's factor times the current Stability. */
-    public int happinessNeeded() {
-        return Math.max(1, content.rules.happinessCostPerStability * Math.max(1, stability));
+    /** A player's happiness: the starting amount plus what their working people in temples (and the cards in them) make. Each Population needs 1. */
+    public int happiness(Player p) {
+        Mods m = mods(p);
+        int h = content.rules.startHappiness;
+        for (Building b : p.buildings) h += (b.def.happiness + m.perWorkerHappiness.getOrDefault(b.def.id, 0)) * working(p, b);
+        return h;
     }
 
-    void happinessGrows() {
-        int made = 0;
-        for (Player p : players) {
-            Mods m = mods(p);
-            for (Building b : p.buildings) made += (b.def.happiness + m.perWorkerHappiness.getOrDefault(b.def.id, 0)) * working(p, b);
-        }
-        if (made <= 0) return;
-        happiness += made;
-        log("Happiness +" + made + " (now " + happiness + "/" + happinessNeeded() + ").");
-        while (stability > 0 && happiness >= happinessNeeded()) {
-            happiness -= happinessNeeded();
-            stability++;
-            log("The people are content. Stability +1 (now " + stability + "), happiness " + happiness + "/" + happinessNeeded() + ".");
-        }
+    /** How many points of happiness the player is short: each costs 1 more food of upkeep every round. */
+    public int happinessLack(Player p) {
+        return Math.max(0, p.population() - happiness(p));
     }
 
     private void production() {
@@ -563,11 +555,13 @@ public final class Game {
             EnumMap<Res, Integer> running = buildingUpkeep(p);               // e.g. the Market: 1 food and 1 production
             for (Res r : Res.values()) if (r != Res.FOOD && running.get(r) > 0) gain.merge(r, -running.get(r), Integer::sum);
             gain.forEach((r, v) -> p.res.put(r, Math.max(0, p.res.get(r) + v)));
-            int upkeep = p.population() * content.rules.foodUpkeepPerPop + troopUpkeep(p) + running.get(Res.FOOD);
+            int lack = happinessLack(p);                                       // each point of happiness short costs 1 more food
+            int upkeep = p.population() * content.rules.foodUpkeepPerPop + troopUpkeep(p) + running.get(Res.FOOD) + lack;
             int food = p.res.get(Res.FOOD);
             String msg = p.name + " produces " + Res.describe(gain)
                     + (wonderUpkeep > 0 ? " (after " + wonderUpkeep + " production upkeep for wonders of earlier eras)" : "")
-                    + (!Res.isZero(running) ? " (building upkeep " + Res.describe(running) + ")" : "") + "; feeds " + p.population() + " Population.";
+                    + (!Res.isZero(running) ? " (building upkeep " + Res.describe(running) + ")" : "")
+                    + (lack > 0 ? " (unhappy: " + lack + " more food, happiness " + happiness(p) + " for " + p.population() + " Population)" : "") + "; feeds " + p.population() + " Population.";
             if (food >= upkeep) {
                 p.res.put(Res.FOOD, food - upkeep);
             } else {
@@ -580,7 +574,6 @@ public final class Game {
             }
             log(msg);
         }
-        happinessGrows();
         for (Route r : routes) {                          // trading routes run once everyone has produced; a payer who can't afford it skips the round
             Player from = players.get(r.from()), to = players.get(r.to());
             boolean can = Arrays.stream(Res.values()).allMatch(x -> from.res.get(x) >= r.give().get(x));
@@ -666,20 +659,19 @@ public final class Game {
         log("Time to pick cards: " + (sec == 0 ? "no limit" : sec + " seconds") + " each round" + (picksLocked ? " (already over this round)." : "."));
     }
 
-    /** An event is shuffled into the one event deck at a random place (so it can come up again this very round), and one more event is due. */
-    private void intoEventDeck(CardInst c) {
-        currentEvents.add(rng.nextInt(currentEvents.size() + 1), c);
-        eventsDue++;
+    /** An event goes face down into the future deck: it raises how many events strike, and joins the current deck once they have. */
+    private void intoFutureDeck(CardInst c) {
+        futureEvents.add(c);
     }
 
-    /** Draws for a player: events are shuffled into the event deck and the player draws again. Returns the card kept, or null. */
+    /** Draws for a player: events go face down into the future deck and the player draws again. Returns the card kept, or null. */
     private CardInst drawFromEraDeck(Player p) {
         CardInst c;
         while ((c = nextCard()) != null) {
             if (c.def.isEvent()) {
-                intoEventDeck(c);
+                intoFutureDeck(c);
                 p.turnEvents++;
-                log(p.name + " drew an event; it is shuffled into the event deck.");
+                log(p.name + " drew an event; it goes face down into the future deck.");
                 continue;
             }
             take(p, c);
@@ -702,13 +694,12 @@ public final class Game {
 
     private void startEvents() {
         phase = Phase.EVENTS;
-        int n = Math.min(eventsDue, currentEvents.size());
+        int n = Math.min(futureEvents.size(), currentEvents.size());
         drawn = new ArrayList<>(currentEvents.subList(0, n));
         currentEvents.subList(0, n).clear();
         eventsDrawnThisRound = n;
         drawnIndex = 0;
-        log(plural(eventsDue, "event") + " due: " + plural(n, "event") + " drawn from the event deck (" + currentEvents.size() + " left).");
-        eventsDue = 0;
+        log(plural(futureEvents.size(), "event") + " in the future deck: " + plural(n, "event") + " drawn from the current event deck (" + currentEvents.size() + " left).");
         for (ActiveCrisis c : List.copyOf(crises)) tickCrisis(c);
         if (checkDefeat()) return;
         openNextEvent();
@@ -786,6 +777,12 @@ public final class Game {
 
     private void finishEvents() {
         pending = null;
+        if (!futureEvents.isEmpty()) {
+            currentEvents.addAll(futureEvents);
+            log(plural(futureEvents.size(), "event") + " from the future deck shuffled into the current deck.");
+            futureEvents.clear();
+            Collections.shuffle(currentEvents, rng);
+        }
         endRound();
     }
 
@@ -832,8 +829,8 @@ public final class Game {
             Slot s = queue.remove(queue.size() - 1);
             if (s.taken) continue;
             if (s.card.def.isEvent()) {
-                intoEventDeck(s.card);
-                log(s.card.def.name + " leaves the bottom of the queue and is shuffled into the event deck.");
+                intoFutureDeck(s.card);
+                log(s.card.def.name + " leaves the bottom of the queue and goes to the future deck.");
                 Player teller = leaderWith("eventUnder");
                 String tellerLeader = teller == null ? null : teller.leader.name;      // an era could end while cards are drawn
                 CardInst under = s.under;
@@ -843,8 +840,8 @@ public final class Game {
                 }
                 if (teller != null && under != null) {
                     while (under != null && under.def.isEvent()) {
-                        intoEventDeck(under);
-                        log("The face-down card was another event; it is shuffled into the event deck.");
+                        intoFutureDeck(under);
+                        log("The face-down card was another event; it goes face down into the future deck.");
                         under = nextCard();
                     }
                     if (under != null) {
@@ -1196,12 +1193,12 @@ public final class Game {
             take(p, s.card);
             return;
         }
-        intoEventDeck(s.card);
-        log(p.name + " takes on the event " + s.card.def.name + " (shuffled into the event deck) and gets the face-down card.");
+        intoFutureDeck(s.card);
+        log(p.name + " takes on the event " + s.card.def.name + " (to the future deck) and gets the face-down card.");
         CardInst under = s.under;
         while (under != null && under.def.isEvent()) {
-            intoEventDeck(under);
-            log("The face-down card was another event; it is shuffled into the event deck.");
+            intoFutureDeck(under);
+            log("The face-down card was another event; it goes face down into the future deck.");
             under = nextCard();
         }
         if (under != null) take(p, under);
@@ -1993,7 +1990,7 @@ public final class Game {
             log(d.name + " lingers until lifted (" + Res.describe(d.cleanseCost) + ").");
         } else if (greatWorkReturns) {
             greatWorkReturns = false;
-            intoEventDeck(ev);
+            intoFutureDeck(ev);
         } else if (!d.helper) {
             pastEvents.add(ev);
         }
@@ -2164,7 +2161,7 @@ public final class Game {
         if (nearestWonder(null) == null) {
             for (Player p : players) p.res.merge(Res.PRODUCTION, 1, Integer::sum);
             greatWorkReturns = true;
-            log("No great wonder is being built: every player gets +1 production, and Great Work is shuffled back into the event deck.");
+            log("No great wonder is being built: every player gets +1 production, and Great Work goes back into the future events.");
             return;
         }
         Res pick = chosen;
@@ -2391,8 +2388,8 @@ public final class Game {
             else if (content.cards.containsKey(which)) c = inst(content.cards.get(which));
         }
         if (c == null) return;
-        intoEventDeck(c);
-        log("CRISIS: " + c.def.name + " is shuffled into the event deck!");
+        intoFutureDeck(c);
+        log("CRISIS: " + c.def.name + " is added to the future deck!");
     }
 
     /** Builds a building, or adds a level (more worker slots) to the one of that type the player already has. */

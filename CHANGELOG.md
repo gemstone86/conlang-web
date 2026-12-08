@@ -1,5 +1,10 @@
 # Changes
 
+## v1.138.0 (combined app)
+- **Dawn of Mankind: two event decks again, and happiness reworked.**
+  - **Event decks:** events that come up (drawn blind, taken on, leaving the queue, or added by a crisis or Great Work) go face down into the **future deck**. When the round's events begin, as many events are drawn from the **current deck** as the future deck holds, and afterwards the future deck is shuffled into the current deck. The screen shows both piles; hovering the current deck lists what is in it (not the order). In 2-player bot games this lifts the win rate from about 15% to about 25%, so the single deck was the cause of most of the earlier drop.
+  - **Happiness (per player, replaces the shared meter):** each Population needs 1 happiness. You start with 4, and each worker in a Temple gives 3. For every point you lack, you pay 1 more food of upkeep each round. A population of 4 with 4 happiness pays nothing extra; a population of 8 with 7 pays 1 extra food. The count is shown as "Happiness x/Pop" in the top bar with the extra upkeep, and in the production log. Organized Religion still adds +1 happiness per temple worker. Bots build a temple when they are 2 or more short. The Stability conversion is gone.
+
 ## v1.137.0 (combined app)
 - **Dawn of Mankind: Organized Religion (Ancient technology).** A bonus-slot card that fits only the Temple. Each worker in that temple produces +1 culture and +1 happiness, and eats 1 more food each round (the upkeep is per worker too). It works only while it sits in a Temple's upgrade slot. Behind it are two new effects: `happiness` inside `perWorker`, and `buildingUpkeep`, a per-worker running cost for a building type.
 

@@ -21,7 +21,7 @@ public final class Content {
     /** Rule numbers from the {@code rules:} block. */
     public static final class Rules {
         public int actionsPerTurn, handLimit, foodUpkeepPerPop, startStability, startHealth, queueExtra,
-                startingEventsPerPlayer, eraTriggerBottomShare, happinessCostPerStability;
+                startingEventsPerPlayer, eraTriggerBottomShare, startHappiness;
         /** The enemy deck at the start: strength to number of cards. Raids and invasions draw from it. */
         public final Map<Integer, Integer> enemyDeck = new java.util.TreeMap<>();
         public EnumMap<Res, Integer> startResources, growthCost, recruitCost;
@@ -55,7 +55,7 @@ public final class Content {
         /** Cards that change what this building produces (techs, minor wonders) each need one of these; they never grow with the building. */
         public int upgradeSlots;
         public EnumMap<Res, Integer> cost, perWorker, upkeep;
-        /** Happiness each working person here adds to the tribe's shared happiness every round. */
+        /** Happiness each working person here gives their player (each Population needs 1). */
         public int happiness;
     }
 
@@ -234,7 +234,7 @@ public final class Content {
         rules.foodUpkeepPerPop = Y.i(m, "foodUpkeepPerPop", 1);
         rules.startStability = Y.i(m, "startStability", 10);
         rules.startHealth = Y.i(m, "startHealth", 0);
-        rules.happinessCostPerStability = Y.i(m, "happinessCostPerStability", 2);
+        rules.startHappiness = Y.i(m, "startHappiness", 4);
         rules.queueExtra = Y.i(m, "queueExtra", 2);
         rules.startingEventsPerPlayer = Y.i(m, "startingEventsPerPlayer", 2);
         rules.eraTriggerBottomShare = Y.i(m, "eraTriggerBottomPercent", 40);

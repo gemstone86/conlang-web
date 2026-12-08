@@ -283,9 +283,10 @@ function renderStatus() {
   const left = s.phase === 'turns' && !s.result ? (myTurn() ? s.actionsLeft : 0) : null;
   const actions = `<span class="al ${left === 0 ? 'zero' : ''}" data-tipactions>Actions left <b>${left == null ? '–' : left}</b></span>`;
   const you = me();
-  const resLine = you && you.resources ? `<span class="resline">Resources: ${resList(you.resources, { all: true })}<span class="muted small">per round</span> ${resList(you.net || you.income, { signed: true, src: true })}</span>` : '';
+  const happy = you && you.happiness != null ? `<span class="resline" title="Each Population needs 1 happiness. Temple workers give 3 each (you start with 4). Every point you lack costs 1 more food of upkeep each round.">Happiness <b class="${you.happinessLack ? 'bad' : ''}">${you.happiness}</b>/${you.population ?? '?'} Pop${you.happinessLack ? ` <span class="bad">(+${you.happinessLack} food upkeep)</span>` : ''}</span>` : '';
+  const resLine = you && you.resources ? `<span class="resline">Resources: ${resList(you.resources, { all: true })}<span class="muted small">per round</span> ${resList(you.net || you.income, { signed: true, src: true })}</span>${happy}` : '';
   $('status').innerHTML = `<span>${esc(s.era)} era (${s.eraIndex + 1}/${s.eraCount})</span>${(s.eraBoons || []).map(b => `<span class="eratile tone-${b.tone || 'neutral'}"${tipAttr(b)}>End of era: <b>${esc(b.name)}</b></span>`).join('')}<span>Round <b>${s.round}</b></span>
-    <span>${phase}</span>${actions}<span>Stability <b class="${s.stability <= 3 ? 'bad' : ''}">${s.stability}</b></span><span title="Shared happiness. Temples add 1 per working person each round. When it reaches ${s.happinessNeeded} (2 x Stability) it turns into +1 Stability.">Happiness <b>${s.happiness ?? 0}/${s.happinessNeeded ?? '–'}</b></span>
+    <span>${phase}</span>${actions}<span>Stability <b class="${s.stability <= 3 ? 'bad' : ''}">${s.stability}</b></span>
     <span>Health <b>${s.health}</b></span><span class="${s.threat ? 'threat' : ''}" title="Enemies massing: that many cards are drawn from the enemy deck when the next invasion comes">Enemies massing <b>${s.threat}</b></span><span title="Raids and invasions draw cards from this deck and shuffle them back. Stronger cards are added by later events.">Enemy deck <b>${(s.enemyDeck || []).map(e => e.n + '×' + e.strength).join(' · ')}</b></span><span>Era deck <b>${s.eraDeck}</b></span><span>Points <b>${s.score}</b></span>
     <span class="muted small">Room ${esc(room.code)}</span>${resLine}`;
 }
@@ -392,7 +393,8 @@ function renderQueue() {
     <div class="row small" id="pickBar"><label style="margin:0">Pick time (s, 0 = no limit) <input type="number" min="0" max="3600" step="10" id="pickSecs" value="${s.pickSeconds}" data-keep="pickSecs" style="width:4.5rem"></label><button class="tiny" data-picktime>Set</button></div>
     <div class="queue-wrap${s.eraDeck <= 10 ? ' era-near' : ''}"${s.eraDeck <= 10 ? ' title="The era deck is almost empty: the era can end any moment"' : ''}><div class="queue-row">${items || '<p class="muted">The queue is empty.</p>'}</div><div class="pick-shade" id="pickShade"></div>
       <div class="piles"><div class="deckpile ${s.eraDeck ? '' : 'empty'}" id="eraDeckPile" title="The era deck: ${s.eraDeck} cards left. New cards come from here."><div class="back b3"></div><div class="back b2"></div><div class="back b1"></div><span class="dcount">${s.eraDeck}</span><span class="dlabel">Era deck</span></div>
-      <div class="deckpile evpile ${s.eventDeck ? '' : 'empty'}" id="eventDeckPile" title="The event deck: ${s.eventDeck} cards, the one deck all events are shuffled into. ${s.eventsDue} will be drawn when the round's events begin."><div class="back b3"></div><div class="back b2"></div><div class="back b1"></div><span class="dcount">${s.eventDeck}</span><span class="dlabel">Event deck</span></div></div></div>
+      <div class="deckpile evpile ${s.eventDeck ? '' : 'empty'}" id="eventDeckPile" title="The current event deck: ${s.eventDeck} cards. ${s.futureEvents} will be drawn from it when the round's events begin."><div class="back b3"></div><div class="back b2"></div><div class="back b1"></div><span class="dcount">${s.eventDeck}</span><span class="dlabel">Current deck</span></div>
+      <div class="deckpile evpile ${s.futureEvents ? '' : 'empty'}" id="futureDeckPile" title="The future deck: ${s.futureEvents} events face down. That many events are drawn from the current deck when the round's events begin; then the future deck is shuffled into the current deck."><div class="back b3"></div><div class="back b2"></div><div class="back b1"></div><span class="dcount">${s.futureEvents}</span><span class="dlabel">Future deck</span></div></div></div>
     <div class="queue-ends"><span>← leaves here</span><span>new cards come in here →</span></div>`;
   tickPickTimer();
 }
@@ -466,7 +468,7 @@ function checkTurnDraw() {
   try { seen = sessionStorage.getItem(key); } catch (e) {}
   if (seen === String(m.turnSeq)) return;
   try { sessionStorage.setItem(key, String(m.turnSeq)); } catch (e) {}
-  const ev = m.turnEvents ? `<p class="muted small">${m.turnEvents} event${m.turnEvents > 1 ? 's' : ''} came up first and were shuffled into the event deck.</p>` : '';
+  const ev = m.turnEvents ? `<p class="muted small">${m.turnEvents} event${m.turnEvents > 1 ? 's' : ''} came up first and went face down into the future deck.</p>` : '';
   const body = m.turnDraw
     ? `<div class="cards">${cardHtml(m.turnDraw)}</div>${m.turnDraw.type === 'great_wonder' ? '<p class="muted small">A great wonder: it goes on the board for the whole tribe to build.</p>' : ''}${m.turnDraw.type === 'city_state' ? '<p class="muted small">A city state: it now waits among the lands to settle.</p>' : ''}${m.turnDraw.type === 'leader' ? '<p class="muted small">A great person: they take over at once (or you choose, if you already have one) and leave when the era ends.</p>' : ''}`
     : '<p class="muted">The era deck is empty: nothing to draw.</p>';
@@ -715,7 +717,7 @@ function renderEvents() {
       ${p.kind === 'invasion' ? `<div class="small">Troops sent: ${Object.entries(p.troops).map(([seat, n]) => esc(s.players[seat].name) + ' ' + n).join(', ') || 'none yet'}</div>` : ''}
       <div class="actions">${controls}</div><div class="readylist">${waiting.length ? 'Waiting for: ' + waiting.join(', ') : ''}</div>`, 'pending');
   } else {
-    html += `<p class="muted small">After everyone's turn, one event is drawn from the event deck for every event that has come up since the last ones (now <b>${s.eventsDue}</b>). New events are shuffled in at once, so one you just drew can strike this round.</p>`;
+    html += `<p class="muted small">After everyone's turn, as many events are drawn from the current event deck as the future deck holds (now <b>${s.futureEvents}</b>). Events that come up go face down into the future deck, which is shuffled into the current deck once those events have resolved.</p>`;
     if (s.threat) html += `<p class="threat-note">⚔ ${s.threat} enemies are massing. When the next invasion comes, ${s.threat} cards are drawn from the enemy deck and added to its strength (players × territories = ${s.players.length * s.realm.length}).</p>`;
   }
   if (s.crises.length) {
@@ -926,7 +928,7 @@ document.addEventListener('mouseover', e => {
   const s = state, entries = Object.entries(s.eventDeckContents || {}).sort((a, b) => a[0].localeCompare(b[0]));
   const tip = document.createElement('div');
   tip.id = 'deckTip';
-  tip.innerHTML = `<b>Event deck: ${s.eventDeck} cards</b><div class="small muted">${s.eventsDue} will be drawn when the round's events begin. Events you draw or take on are shuffled in at once. The order is hidden: which one comes next is not shown.</div>`
+  tip.innerHTML = `<b>Current event deck: ${s.eventDeck} cards</b><div class="small muted">${s.futureEvents} will be drawn when the round's events begin. Events you draw or take on go face down into the future deck. The order is hidden: which one comes next is not shown.</div>`
     + (entries.length ? `<ul>${entries.map(([n, c]) => `<li>${esc(n)}${c > 1 ? ` <b>×${c}</b>` : ''}</li>`).join('')}</ul>` : '<div class="small muted">The deck is empty.</div>');
   document.body.appendChild(tip);
   const r = pile.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
@@ -1123,9 +1125,9 @@ function renderTeam() {
 function renderDecks() {
   const s = state;
   const contents = Object.entries(s.eventDeckContents).map(([n, c]) => `${esc(n)}${c > 1 ? ' ×' + c : ''}`).join(', ');
-  $('deckPanel').innerHTML = `<h2>Event deck</h2>
-    <div class="small">Event deck: <b>${s.eventDeck}</b> cards <details><summary>What's in it</summary>${contents || 'empty'}</details></div>
-    <div class="small" style="margin-top:.3rem">Events due when the round's events begin: <b>${s.eventsDue}</b></div>
+  $('deckPanel').innerHTML = `<h2>Event decks</h2>
+    <div class="small">Current deck: <b>${s.eventDeck}</b> cards <details><summary>What's in it</summary>${contents || 'empty'}</details></div>
+    <div class="small" style="margin-top:.3rem">Future deck (face down): <b>${s.futureEvents}</b> cards; that many events are drawn when the round's events begin</div>
     <div class="small muted" style="margin-top:.3rem">Crisis cards waiting: ${s.crisisPile}</div>
     <details style="margin-top:.3rem"><summary>Past events (${s.pastEvents.length})</summary><div class="cards">${s.pastEvents.map(c => cardHtml(c)).join('')}</div></details>`;
 }

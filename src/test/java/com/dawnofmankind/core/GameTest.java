@@ -31,7 +31,7 @@ class GameTest {
         assertEquals(3, p.population());
         assertEquals(2, p.buildings.size());
         assertEquals(4, g.players.get(0).actions);
-        assertEquals(8, g.currentEvents.size() - g.eventsDue, "2 starting events per player");
+        assertEquals(8, g.currentEvents.size(), "2 starting events per player");
         assertEquals(10, g.queue.size(), "queue = players + 4, plus 1 per player above 2");
         for (Slot s : g.queue) assertEquals(s.card.def.isEvent(), s.under != null, "events have a face-down card under them");
         // production comes at the end of the round, so a round starts with what the tribe has left
@@ -49,7 +49,7 @@ class GameTest {
         for (int i = 0; i < g.log.size(); i++) {
             String l = g.log.get(i);
             if (produced < 0 && l.contains(" produces ")) produced = i;
-            if (events < 0 && l.contains(" due: ")) events = i;
+            if (events < 0 && l.contains(" in the future deck: ")) events = i;
         }
         assertTrue(produced >= 0 && events > produced, "production first, then the events");
     }
@@ -245,7 +245,7 @@ class GameTest {
         p.idle += farm.workers;
         farm.workers = 0;                           // nobody farms: the food runs short
         g.currentEvents.clear();                    // and no event can change that
-        g.eventsDue = 0;
+        g.futureEvents.clear();
         for (Player q : g.players) g.act(q.seat, Map.of("type", "endTurn"));
         // events, then the next round's production
         int guard = 0;
@@ -372,7 +372,7 @@ class GameTest {
         Game g = game(1, 23);
         AiPlayer bot = new AiPlayer(2);
         g.currentEvents.add(0, card(g, "nomad_empire"));
-        g.eventsDue++;
+        g.futureEvents.add(card(g, "good_hunt"));
         int round = g.round;
         while (g.round == round && g.result == null) bot.step(g);
         assertEquals(1, g.crises.size());
@@ -548,7 +548,7 @@ class GameTest {
             List<Game.CardInst> all = new ArrayList<>(g.eraDeck);
             g.queue.forEach(sl -> { all.add(sl.card); if (sl.under != null) all.add(sl.under); });
             for (Player p : g.players) all.addAll(p.hand);                 // what they drew blind
-            n.merge("event", g.eventsDue, Integer::sum);      // events drawn blind were shuffled into the event deck, and each made one more due
+            n.merge("event", g.futureEvents.size(), Integer::sum);      // events drawn blind go face down into the future deck
             for (Game.CardInst c : all) if (c.def.eraEnd == null) n.merge(c.def.eraTrigger ? "era_trigger" : c.def.type.name().toLowerCase(), 1, Integer::sum);
             // leaders and great wonders play or go to the board as soon as they are drawn; hostility cards are spent
             int ledBy = (int) g.log.stream().filter(l -> l.contains(" has the great person ") || l.contains(" draws the great person ")).count();
@@ -1027,7 +1027,8 @@ class GameTest {
     static void dueEvent(Game g, String id) {
         g.currentEvents.clear();
         g.currentEvents.add(card(g, id));
-        g.eventsDue = 1;
+        g.futureEvents.clear();
+        g.futureEvents.add(card(g, "good_hunt"));                // one event is drawn for every one in the future deck
     }
 
     /** Takes False Flag out of play, so a bot can't start an invasion of its own in a test about something else. */
@@ -1103,12 +1104,12 @@ class GameTest {
             for (int i = 0; i < g.queue.size(); i++) if (g.queue.get(i).card.def.isEvent()) slot = i;
             if (slot < 0) continue;
             CardInst event = g.queue.get(slot).card;
-            int due = g.eventsDue;
+            int future = g.futureEvents.size();
             Player p = g.players.get(0);
             int got = p.hand.size() + g.greatWonders.size();
             g.act(p.seat, Map.of("type", "pick", "slot", slot));
-            assertTrue(g.currentEvents.contains(event), "the event is shuffled into the event deck");
-            assertTrue(g.eventsDue > due, "and one more event is due");
+            assertTrue(g.futureEvents.contains(event), "the event goes into the future deck");
+            assertTrue(g.futureEvents.size() > future, "so one more event will strike");
             assertEquals(got + 1, p.hand.size() + g.greatWonders.size(), "the face-down card (or its replacement) goes to hand, or a wonder to the board");
             for (CardInst c : p.hand) assertFalse(c.def.isEvent());
             return;
@@ -1511,7 +1512,8 @@ class GameTest {
         Game.CardInst gw = card(g, "great_work");
         g.currentEvents.clear();
         g.currentEvents.add(gw);
-        g.eventsDue = 1;
+        g.futureEvents.clear();
+        g.futureEvents.add(card(g, "good_hunt"));
         g.act(p.seat, Map.of("type", "endTurn"));
         for (int k = 0; g.phase == Game.Phase.EVENTS && k < 50; k++) g.act(p.seat, Map.of("type", "ready"));
         assertTrue(g.log.stream().anyMatch(l -> l.contains("every player gets +1 production")), String.join("\n", g.log));
@@ -1774,7 +1776,7 @@ class GameTest {
     }
 
     @Test
-    void anEventTakenOnIsShuffledIntoTheOneEventDeckAndCanStrikeTheSameRound() {
+    void anEventTakenOnGoesIntoTheFutureDeckAndRaisesHowManyStrike() {
         Game g = game(1, 86);
         Player p = g.players.get(0);
         p.leader = null;
@@ -1782,13 +1784,11 @@ class GameTest {
         for (int i = 0; i < g.queue.size(); i++) if (g.queue.get(i).card.def.isEvent() && g.queue.get(i).card.def.category != null) slot = i;
         if (slot < 0) return;
         CardInst event = g.queue.get(slot).card;
-        g.currentEvents.clear();
-        g.eventsDue = 0;
+        g.futureEvents.clear();
         g.act(p.seat, Map.of("type", "pick", "slot", slot));
-        assertEquals(List.of(event), g.currentEvents.stream().filter(c -> c == event).toList(), "it is in the event deck at once");
-        assertTrue(g.eventsDue >= 1);
-        g.act(p.seat, Map.of("type", "endTurn"));
-        assertTrue(g.log.stream().anyMatch(l -> l.contains(event.def.name)), "the card just taken on can be the one that strikes");
+        assertTrue(g.futureEvents.contains(event), "it is in the future deck at once");
+        assertFalse(g.currentEvents.contains(event), "and not in the deck the events are drawn from");
+        assertTrue(g.futureEvents.size() >= 1);
     }
 
     @Test
@@ -1929,26 +1929,51 @@ class GameTest {
         assertFalse(g.slottable(C.cards.get("currency")), "it needs no bonus slot");
     }
     @Test
-    void templesBuildHappinessThatTurnsIntoStability() {
+    void eachPopulationNeedsHappinessAndEachPointShortCostsFood() {
         Game g = game(2, 90);
-        for (Player p : g.players) p.buildings.removeIf(b -> b.def.happiness > 0);
-        g.happiness = 0;
-        g.happinessGrows();
-        assertEquals(0, g.happiness, "no temples, no happiness");
         Player p = g.players.get(0);
+        p.buildings.removeIf(b -> b.def.id.equals("temple"));
+        assertEquals(4, g.happiness(p), "you start with 4");
+        assertEquals(Math.max(0, p.population() - 4), g.happinessLack(p));
         Player.Building t = new Player.Building(9999, C.buildings.get("temple"));
-        t.slots = 2; t.workers = 2;
+        t.slots = 2; t.workers = 0;
         p.buildings.add(t);
-        g.stability = 10;
-        g.happinessGrows();
-        assertEquals(2, g.happiness, "1 per working person");
-        assertEquals(10, g.stability, "20 are needed at Stability 10");
-        g.happiness = 19;
-        g.happinessGrows();
-        assertEquals(11, g.stability, "21 reaches 2 x 10: +1 Stability");
-        assertEquals(1, g.happiness, "the cost is taken out, the rest stays");
-        assertEquals(22, g.happinessNeeded(), "the next point costs 2 x the new Stability");
+        p.idle = 0;
+        // pop 4 with 4 happiness: nothing extra; pop 8 with 7: 1 extra food
+        Player.Building farm = p.ofType("gatherer");
+        farm.workers = 4 - 0; farm.slots = Math.max(farm.slots, 8);
+        p.buildings.stream().filter(b -> b != farm && b != t).forEach(b -> b.workers = 0);
+        assertEquals(4, p.population());
+        assertEquals(0, g.happinessLack(p));
+        farm.workers = 8;
+        assertEquals(8, p.population());
+        t.workers = 1;
+        farm.workers = 7;
+        assertEquals(8, p.population());
+        assertEquals(7, g.happiness(p), "4 + 3 for the one temple worker");
+        assertEquals(1, g.happinessLack(p));
+        t.workers = 2; farm.workers = 6;
+        assertEquals(10, g.happiness(p));
+        assertEquals(0, g.happinessLack(p));
     }
+
+    @Test
+    void happinessLackAddsToTheFoodUpkeep() {
+        Game g = game(1, 92);
+        Player p = g.players.get(0);
+        int before = g.happinessLack(p);
+        assertEquals(0, before, "3 people, 4 happiness");
+        p.idle += 3;                                   // 6 people against 4 happiness: 2 short
+        assertEquals(2, g.happinessLack(p));
+        p.res.put(Res.FOOD, 100);
+        int food = p.res.get(Res.FOOD);
+        g.currentEvents.clear();
+        g.futureEvents.clear();
+        g.act(p.seat, Map.of("type", "endTurn"));
+        for (int k = 0; g.phase == Game.Phase.EVENTS && k < 5; k++) g.act(p.seat, Map.of("type", "ready"));
+        assertTrue(g.log.stream().anyMatch(l -> l.contains("unhappy: 2 more food")), "the production line says so");
+    }
+
     @Test
     void organizedReligionInATempleAddsCultureHappinessAndFoodUpkeep() {
         Game g = game(2, 91);
@@ -1969,8 +1994,6 @@ class GameTest {
         assertEquals(1, g.mods(p).perWorker.get("temple").get(Res.CULTURE));
         assertEquals(food + 2, g.buildingUpkeep(p).get(Res.FOOD), "1 food for each of the 2 temple workers");
         for (Player q : g.players) for (Player.Building b : q.buildings) if (b != t) b.workers = 0;
-        g.happiness = 0;
-        g.happinessGrows();
-        assertEquals(4, g.happiness, "2 workers x (1 from the temple + 1 from the card)");
+        assertEquals(4 + 2 * (3 + 1), g.happiness(p), "4 to start, then 2 workers x (3 from the temple + 1 from the card)");
     }
 }

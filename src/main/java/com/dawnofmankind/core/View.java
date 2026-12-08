@@ -63,8 +63,6 @@ public final class View {
         v.put("pickSeconds", g.pickSeconds);
         v.put("pickLeftMs", g.pickLeftMillis());
         v.put("stability", g.stability);
-        v.put("happiness", g.happiness);
-        v.put("happinessNeeded", g.happinessNeeded());
         v.put("health", g.effectiveHealth());
         v.put("threat", g.threat);
         v.put("hostilitySeq", g.hostilitySeq);                       // the hostility cards just revealed, so the page can show them being drawn
@@ -110,7 +108,7 @@ public final class View {
 
         v.put("eventDeck", g.currentEvents.size());
         v.put("eventDeckContents", countByName(g.currentEvents));
-        v.put("eventsDue", g.eventsDue);              // how many events strike when this round's events begin
+        v.put("futureEvents", g.futureEvents.size());   // face down: as many events strike when this round's events begin
         v.put("pastEvents", g.pastEvents.stream().map(View::card).toList().reversed());
         v.put("persistentEvents", g.persistentEvents.stream().map(View::card).toList());
         List<Object> crises = new ArrayList<>();
@@ -202,6 +200,8 @@ public final class View {
             pm.put("raidDefense", m.raidDefense);
             pm.put("strength", g.fighting(p, p.army));
             pm.put("troopGain", g.fighting(p, p.army + 1) - g.fighting(p, p.army));      // what one more troop adds
+            pm.put("happiness", g.happiness(p));                                              // each Population needs 1
+            pm.put("happinessLack", g.happinessLack(p));                                      // each point short costs 1 more food a round
             pm.put("troopUpkeep", g.troopUpkeep(p));                                          // food the troops cost each round
             pm.put("troopUpkeepGain", (int) Math.ceil((p.army + 1) * m.troopUpkeep - 1e-9) - g.troopUpkeep(p));   // what one more troop adds
             pm.put("handSize", p.hand.size());
