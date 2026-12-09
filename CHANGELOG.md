@@ -1,5 +1,12 @@
 # Changes
 
+## v1.140.0 (combined app)
+- **Dawn of Mankind: one wording for cards that give resources.**
+  - A fixed gain reads **"You gain 3 Research."**
+  - A gain that grows with the eras reads **"You gain 3 Food per era that has passed (including the current one)."** (only food and production scale; other resources in the same card are written separately).
+  - A bonus every round reads **"+1 Culture/turn"** (and "-1 Food/turn" for a loss), on leaders, techs, wonders, events, lasting events and the trading cards. Resource names are capitalised.
+  - Events keep "every player gains ..." / "one player gains ...".
+
 ## v1.139.0 (combined app)
 - **Dawn of Mankind: trading (branch `trading`).**
   - **Land changes:** Fertile Delta now gives +3 farm slots (was +4). City State now gives +2 village slots and +1 influence per turn (was culture).
