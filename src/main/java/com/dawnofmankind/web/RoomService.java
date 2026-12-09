@@ -178,6 +178,47 @@ public class RoomService {
         timer.shutdownNow();
     }
 
+    // ---- where each card's picture sits in its frame (admins adjust it; "x y" in percent, like CSS background-position)
+    private java.util.Map<String, String> artPositions;
+
+    private java.nio.file.Path artFile() {
+        return logDir.resolveSibling("dawn-art-positions.json");
+    }
+
+    /** The saved picture positions: those bundled in the app (art-positions.json), overridden by the admins' own. */
+    @SuppressWarnings("unchecked")
+    public synchronized java.util.Map<String, String> artPositions() {
+        if (artPositions == null) {
+            java.util.Map<String, String> m = new java.util.TreeMap<>();
+            try (var in = RoomService.class.getResourceAsStream("/dawn/art-positions.json")) {
+                if (in != null) m.putAll(json.readValue(in, java.util.Map.class));
+            } catch (Exception ignored) { /* none bundled */ }
+            try {
+                if (java.nio.file.Files.exists(artFile())) m.putAll(json.readValue(java.nio.file.Files.readAllBytes(artFile()), java.util.Map.class));
+            } catch (Exception ignored) { /* unreadable: start from the bundled ones */ }
+            artPositions = m;
+        }
+        return new java.util.TreeMap<>(artPositions);
+    }
+
+    /** Sets (or, with a blank position, clears) a card's picture position. */
+    public synchronized void setArtPosition(String card, String position) {
+        if (!card.matches("[a-z0-9_]{1,64}")) throw new com.dawnofmankind.core.GameException("Unknown card.");
+        java.util.Map<String, String> m = artPositions();
+        if (position == null || position.isBlank()) m.remove(card);
+        else {
+            if (!position.matches("\\d{1,3}(\\.\\d)?% \\d{1,3}(\\.\\d)?%")) throw new com.dawnofmankind.core.GameException("Bad position.");
+            m.put(card, position);
+        }
+        artPositions = m;
+        try {
+            java.nio.file.Files.createDirectories(artFile().toAbsolutePath().getParent());
+            java.nio.file.Files.write(artFile(), json.writeValueAsBytes(m));
+        } catch (java.io.IOException e) {
+            throw new com.dawnofmankind.core.GameException("Could not save the position.");
+        }
+    }
+
     public java.util.Map<String, Object> catalogue() {
         return com.dawnofmankind.core.View.catalogue(content);
     }

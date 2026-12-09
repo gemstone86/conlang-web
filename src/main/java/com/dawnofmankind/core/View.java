@@ -65,6 +65,17 @@ public final class View {
         v.put("stability", g.stability);
         v.put("health", g.effectiveHealth());
         v.put("threat", g.threat);
+        v.put("hostilitySeq", g.hostilitySeq);                       // the hostility cards just revealed, so the page can show them being drawn
+        List<Map<String, Object>> hostile = new ArrayList<>();
+        for (int i = 0; i < g.hostilityRecent.size(); i++) {
+            CardInst hc = g.hostilityRecent.get(i);
+            Map<String, Object> hm = new LinkedHashMap<>();
+            hm.put("seq", g.hostilitySeq - (g.hostilityRecent.size() - 1 - i));
+            hm.put("card", card(hc));
+            hm.put("enemies", hc.def.effects.stream().filter(e -> e.containsKey("hostility")).mapToInt(e -> Y.toInt(e.get("hostility"))).sum());
+            hostile.add(hm);
+        }
+        v.put("hostilityRecent", hostile);
         v.put("leaderCost", g.leaderCost());
         Map<Integer, Integer> enemies = new java.util.TreeMap<>();
         for (int s : g.enemyDeck) enemies.merge(s, 1, Integer::sum);
@@ -97,7 +108,7 @@ public final class View {
 
         v.put("eventDeck", g.currentEvents.size());
         v.put("eventDeckContents", countByName(g.currentEvents));
-        v.put("futureEvents", g.futureEvents.size()); // face down: only how many
+        v.put("futureEvents", g.futureEvents.size());   // face down: as many events strike when this round's events begin
         v.put("pastEvents", g.pastEvents.stream().map(View::card).toList().reversed());
         v.put("persistentEvents", g.persistentEvents.stream().map(View::card).toList());
         List<Object> crises = new ArrayList<>();
@@ -131,7 +142,7 @@ public final class View {
         }
         v.put("builtWonders", built);
         v.put("strengthPerTwoTroops", g.civMods().strengthPerTwoTroops);
-        v.put("tribeStrength", g.players.stream().mapToInt(x -> g.fighting(x, x.army)).sum() + g.civMods().invasionDefense);
+        v.put("tribeStrength", g.tribeStrength());
         v.put("freeSettlers", g.civMods().freeSettlers);
 
         List<Object> realm = new ArrayList<>();
@@ -188,6 +199,11 @@ public final class View {
             pm.put("committed", p.committed);
             pm.put("raidDefense", m.raidDefense);
             pm.put("strength", g.fighting(p, p.army));
+            pm.put("troopGain", g.fighting(p, p.army + 1) - g.fighting(p, p.army));      // what one more troop adds
+            pm.put("happiness", g.happiness(p));                                              // each Population needs 1
+            pm.put("happinessLack", g.happinessLack(p));                                      // each point short costs 1 more food a round
+            pm.put("troopUpkeep", g.troopUpkeep(p));                                          // food the troops cost each round
+            pm.put("troopUpkeepGain", (int) Math.ceil((p.army + 1) * m.troopUpkeep - 1e-9) - g.troopUpkeep(p));   // what one more troop adds
             pm.put("handSize", p.hand.size());
             pm.put("handLimit", g.handLimit(p));
             pm.put("giveCards", m.giveCards);
@@ -204,6 +220,7 @@ public final class View {
             }
             pm.put("net", net);
             pm.put("incomeSources", incomeSources(g, p));
+            pm.put("freeRecruit", !p.freeRecruitUsed && g.mods(p).freeRecruit > 0);      // a leader's troop this round that takes no action
             pm.put("actionSources", actionSources(g, p));
             List<Object> bs = new ArrayList<>();
             for (Player.Building b : p.buildings) {
@@ -225,6 +242,14 @@ public final class View {
                 bm.put("each", each);
                 bm.put("upgradeSlots", b.def.upgradeSlots);
                 bm.put("upgrades", b.upgrades.stream().map(View::def).toList());
+                if (p.seat == seat) {                                             // your own buildings: what expanding would do, or why it can't be done
+                    Map<String, Object> ex = new LinkedHashMap<>();
+                    int xcap = g.capacity(p, b.def.id);
+                    ex.put("why", g.whyNotBuild(p, b.def));
+                    ex.put("cost", res(g.buildCost(p, b.def)));
+                    ex.put("add", Math.max(0, Math.min(b.def.slots, xcap == Integer.MAX_VALUE ? b.def.slots : xcap - b.slots)));
+                    bm.put("expand", ex);
+                }
                 bs.add(bm);
             }
             pm.put("buildings", bs);
@@ -274,7 +299,7 @@ public final class View {
             Player me = g.players.get(seat);
             List<Object> build = new ArrayList<>();
             for (BuildingDef b : g.content.buildings.values()) {
-                if (!g.canBuild(b)) continue;
+                if (!g.canBuild(me, b)) continue;
                 Map<String, Object> bm = new LinkedHashMap<>();
                 bm.put("id", b.id);
                 bm.put("name", b.name);
@@ -285,6 +310,11 @@ public final class View {
                 bm.put("slots", me.ofType(b.id) == null ? 0 : me.ofType(b.id).slots);
                 bm.put("slotsAdded", b.slots);
                 bm.put("perWorker", res(b.perWorker));
+                Map<String, Integer> each = new LinkedHashMap<>();      // what one worker makes there, technologies included
+                b.perWorker.forEach((r, n) -> each.merge(r.key(), n, Integer::sum));
+                var perBonus = g.mods(me).perWorker.get(b.id);
+                if (perBonus != null) perBonus.forEach((r, n) -> each.merge(r.key(), n, Integer::sum));
+                bm.put("each", each);
                 bm.put("text", b.text);
                 build.add(bm);
             }
@@ -472,8 +502,14 @@ public final class View {
             Map<String, Object> m = def(d);
             m.put("era", d.era);
             int copies = 0;
-            for (Content.EraDef e : content.eras) copies += e.cards.getOrDefault(d.id, 0);
+            Map<String, Object> perEra = new LinkedHashMap<>();       // copies in each era's list
+            for (Content.EraDef e : content.eras) {
+                int n = e.cards.getOrDefault(d.id, 0);
+                copies += n;
+                if (n > 0) perEra.put(e.name, n);
+            }
             m.put("copies", copies);
+            m.put("eraCopies", perEra);
             if (d.minPlayers > 1) m.put("minPlayers", d.minPlayers);
             cards.add(m);
         }
@@ -558,6 +594,7 @@ public final class View {
         if (hasArt(d.id)) m.put("art", "cards/" + d.id + ".jpg");
         m.put("name", d.name);
         m.put("type", d.type.name().toLowerCase());
+        if (d.eraTrigger) m.put("eraTrigger", true);          // an end-of-era event: its type reads "End of Era"
         m.put("text", d.text);
         if (d.tone != null) m.put("tone", d.tone);
         if ((d.type == CardType.TECH || d.type == CardType.MINOR_WONDER) && (!d.bonus.isEmpty() || d.effects.stream().anyMatch(Effects::needsSlot))) m.put("slottable", true);
@@ -575,6 +612,7 @@ public final class View {
             if (e.get("population") instanceof Number n && n.intValue() > 0) m.put("population", true);
             if (e.containsKey("settle")) m.put("target", "land");
             if (e.containsKey("core")) m.put("target", "territory");
+            if (e.containsKey("preemptiveStrike")) { m.put("target", "troops"); m.put("killsPerTroop", Y.toInt(e.get("preemptiveStrike"))); }
             if (e.containsKey("trade")) {
                 m.put("target", "player");
                 List<Object> opts = new ArrayList<>();

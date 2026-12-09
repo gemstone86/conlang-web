@@ -81,11 +81,11 @@ public final class Room {
     }
 
     synchronized Seat join(String requestedName, boolean admin) {
-        if (game != null) throw new GameException("This game has already started.");
         if (seats.size() >= MAX_PLAYERS) throw new GameException("This room is full (" + MAX_PLAYERS + " players).");
         String name = cleanName(requestedName);
         String unique = name;
         for (int i = 2; nameTaken(unique); i++) unique = name + " " + i;
+        if (game != null) game.addPlayer(unique);      // joining a game that is going: the game says if now is possible
         Seat s = new Seat(unique);
         s.admin = admin;
         seats.add(s);

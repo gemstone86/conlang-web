@@ -167,12 +167,16 @@ public final class Game {
     public int stability, health;
     /** Enemies massing from hostility cards; the next invasion adds them to its strength. */
     public int threat;
+    /** The last few hostility cards revealed (newest last), for the clients to show them being drawn; {@link #hostilitySeq} counts all of them. */
+    public final List<CardInst> hostilityRecent = new ArrayList<>();
+    public int hostilitySeq;
     /** The enemy deck: each number is the strength of one card. Raids and invasions draw from it; the cards are shuffled back after. */
     public final List<Integer> enemyDeck = new ArrayList<>();
 
     public final List<CardInst> eraDeck = new ArrayList<>();
     public final List<Slot> queue = new ArrayList<>();
     public final List<CardInst> currentEvents = new ArrayList<>();
+    /** Events that came into play since the last ones, face down: as many events as it holds are drawn from the current deck, then it is shuffled into it. */
     public final List<CardInst> futureEvents = new ArrayList<>();
     public final List<CardInst> pastEvents = new ArrayList<>();
     public final List<CardInst> persistentEvents = new ArrayList<>();
@@ -190,7 +194,7 @@ public final class Game {
     /** A face-down card that was lost when its event left the queue untaken. */
     public record LostCard(int seq, String event, CardDef card) { }
     public final List<LostCard> lostCards = new ArrayList<>();
-    /** Great Work found no great wonder to help: the card goes back into the future events instead of the past ones. */
+    /** Great Work found no great wonder to help: the card goes back into the future events instead of going to the past events. */
     private boolean greatWorkReturns;
     public final List<Frontier> frontier = new ArrayList<>();
 
@@ -243,16 +247,7 @@ public final class Game {
             for (int i = 0; i < r.startTerritories && !worldDeck.isEmpty(); i++) realm.add(worldDeck.remove(0));
             refillLands();
         }
-        for (int i = 0; i < names.size(); i++) {
-            Player p = new Player(i, names.get(i));
-            r.startResources.forEach((k, v) -> p.res.put(k, v));
-            r.startWorkers.forEach((bid, workers) -> {
-                Building b = addBuilding(p, content.buildings.get(bid));
-                b.workers = Math.min(b.slots, workers);
-                p.idle += workers - b.workers;
-            });
-            players.add(p);
-        }
+        for (int i = 0; i < names.size(); i++) players.add(newPlayer(i, names.get(i)));
         stability = r.startStability;
         health = r.startHealth;
         for (String id : content.crisisCards) crisisPile.add(inst(content.cards.get(id)));
@@ -276,6 +271,43 @@ public final class Game {
             return;
         }
         beginGame();
+    }
+
+    /** A player with the starting resources, buildings and workers. */
+    private Player newPlayer(int seat, String name) {
+        Content.Rules r = content.rules;
+        Player p = new Player(seat, name);
+        r.startResources.forEach((k, v) -> p.res.put(k, v));
+        r.startWorkers.forEach((bid, workers) -> {
+            Building b = addBuilding(p, content.buildings.get(bid));
+            b.workers = Math.min(b.slots, workers);
+            p.idle += workers - b.workers;
+        });
+        return p;
+    }
+
+    /**
+     * A new player joins a game that is already going, with the starting resources, buildings and workers, at the
+     * start of the table's turns (or while the lands are chosen). While the events are being resolved there is no room
+     * for a newcomer: they can join once the next round begins.
+     */
+    public Player addPlayer(String name) {
+        if (result != null) throw new GameException("The game is over.");
+        if (players.size() >= 6) throw new GameException("This game is full (6 players).");
+        if (phase != Phase.TURNS && phase != Phase.SETUP) throw new GameException("The events are being resolved. Try again in a moment, when the next round begins.");
+        Player p = newPlayer(players.size(), name);
+        players.add(p);
+        if (phase == Phase.SETUP) {
+            List<Territory> offer = new ArrayList<>();
+            for (int i = 0; i < 2 && !worldDeck.isEmpty(); i++) offer.add(worldDeck.remove(0));
+            setupOffers.put(p.seat, offer);
+        } else {
+            p.actions = Math.max(1, content.rules.actionsPerTurn + mods(p).actionsPerTurn);
+            p.turnSeq++;
+        }
+        log(name + " joins the game" + (phase == Phase.SETUP ? "." : " in round " + round + ", with a fresh start: the starting resources, buildings and workers."));
+        version++;
+        return p;
     }
 
     private void beginGame() {
@@ -324,7 +356,8 @@ public final class Game {
     }
 
     public int queueSize() {
-        return players.size() + content.rules.queueExtra;
+        int n = players.size();
+        return n + content.rules.queueExtra + Math.max(0, n - 2);      // above 2 players, 1 more card for every extra player
     }
 
     private void startEra() {
@@ -491,6 +524,19 @@ public final class Game {
         startEvents();
     }
 
+    /** A player's happiness: the starting amount plus what their working people in temples (and the cards in them) make. Each Population needs 1. */
+    public int happiness(Player p) {
+        Mods m = mods(p);
+        int h = content.rules.startHappiness;
+        for (Building b : p.buildings) h += (b.def.happiness + m.perWorkerHappiness.getOrDefault(b.def.id, 0)) * working(p, b);
+        return h;
+    }
+
+    /** How many points of happiness the player is short: each costs 1 more food of upkeep every round. */
+    public int happinessLack(Player p) {
+        return Math.max(0, p.population() - happiness(p));
+    }
+
     private void production() {
         Mods anyone = civMods();
         for (Player p : players) {
@@ -509,11 +555,13 @@ public final class Game {
             EnumMap<Res, Integer> running = buildingUpkeep(p);               // e.g. the Market: 1 food and 1 production
             for (Res r : Res.values()) if (r != Res.FOOD && running.get(r) > 0) gain.merge(r, -running.get(r), Integer::sum);
             gain.forEach((r, v) -> p.res.put(r, Math.max(0, p.res.get(r) + v)));
-            int upkeep = p.population() * content.rules.foodUpkeepPerPop + troopUpkeep(p) + running.get(Res.FOOD);
+            int lack = happinessLack(p);                                       // each point of happiness short costs 1 more food
+            int upkeep = p.population() * content.rules.foodUpkeepPerPop + troopUpkeep(p) + running.get(Res.FOOD) + lack;
             int food = p.res.get(Res.FOOD);
             String msg = p.name + " produces " + Res.describe(gain)
                     + (wonderUpkeep > 0 ? " (after " + wonderUpkeep + " production upkeep for wonders of earlier eras)" : "")
-                    + (!Res.isZero(running) ? " (building upkeep " + Res.describe(running) + ")" : "") + "; feeds " + p.population() + " Population.";
+                    + (!Res.isZero(running) ? " (building upkeep " + Res.describe(running) + ")" : "")
+                    + (lack > 0 ? " (unhappy: " + lack + " more food, happiness " + happiness(p) + " for " + p.population() + " Population)" : "") + "; feeds " + p.population() + " Population.";
             if (food >= upkeep) {
                 p.res.put(Res.FOOD, food - upkeep);
             } else {
@@ -611,12 +659,17 @@ public final class Game {
         log("Time to pick cards: " + (sec == 0 ? "no limit" : sec + " seconds") + " each round" + (picksLocked ? " (already over this round)." : "."));
     }
 
-    /** Draws for a player: events go to the future deck and the player draws again. Returns the card kept, or null. */
+    /** An event goes face down into the future deck: it raises how many events strike, and joins the current deck once they have. */
+    private void intoFutureDeck(CardInst c) {
+        futureEvents.add(c);
+    }
+
+    /** Draws for a player: events go face down into the future deck and the player draws again. Returns the card kept, or null. */
     private CardInst drawFromEraDeck(Player p) {
         CardInst c;
         while ((c = nextCard()) != null) {
             if (c.def.isEvent()) {
-                futureEvents.add(c);
+                intoFutureDeck(c);
                 p.turnEvents++;
                 log(p.name + " drew an event; it goes face down into the future deck.");
                 continue;
@@ -646,7 +699,7 @@ public final class Game {
         currentEvents.subList(0, n).clear();
         eventsDrawnThisRound = n;
         drawnIndex = 0;
-        log(plural(futureEvents.size(), "event") + " in the future deck: " + plural(n, "event") + " drawn from the event deck.");
+        log(plural(futureEvents.size(), "event") + " in the future deck: " + plural(n, "event") + " drawn from the current event deck (" + currentEvents.size() + " left).");
         for (ActiveCrisis c : List.copyOf(crises)) tickCrisis(c);
         if (checkDefeat()) return;
         openNextEvent();
@@ -726,7 +779,7 @@ public final class Game {
         pending = null;
         if (!futureEvents.isEmpty()) {
             currentEvents.addAll(futureEvents);
-            log(plural(futureEvents.size(), "event") + " from the future deck shuffled into the event deck.");
+            log(plural(futureEvents.size(), "event") + " from the future deck shuffled into the current deck.");
             futureEvents.clear();
             Collections.shuffle(currentEvents, rng);
         }
@@ -776,7 +829,7 @@ public final class Game {
             Slot s = queue.remove(queue.size() - 1);
             if (s.taken) continue;
             if (s.card.def.isEvent()) {
-                futureEvents.add(s.card);
+                intoFutureDeck(s.card);
                 log(s.card.def.name + " leaves the bottom of the queue and goes to the future deck.");
                 Player teller = leaderWith("eventUnder");
                 String tellerLeader = teller == null ? null : teller.leader.name;      // an era could end while cards are drawn
@@ -787,7 +840,7 @@ public final class Game {
                 }
                 if (teller != null && under != null) {
                     while (under != null && under.def.isEvent()) {
-                        futureEvents.add(under);
+                        intoFutureDeck(under);
                         log("The face-down card was another event; it goes face down into the future deck.");
                         under = nextCard();
                     }
@@ -878,6 +931,9 @@ public final class Game {
             int n = c.def.effects.stream().filter(e -> e.containsKey("hostility")).mapToInt(e -> Y.toInt(e.get("hostility"))).sum();
             threat += n;
             pastEvents.add(c);
+            hostilityRecent.add(c);
+            hostilitySeq++;
+            if (hostilityRecent.size() > 6) hostilityRecent.remove(0);
             log("HOSTILITY: " + c.def.name + " — +" + n + " enemies massing (now " + threat + "). The next invasion brings them.");
         }
     }
@@ -944,6 +1000,13 @@ public final class Game {
                 int limit = handLimit(p);
                 if (p.hand.size() > limit) throw new GameException("Discard down to " + limit + " cards before you are done.");
                 endRoundFor(p);
+            }
+            case "resumeTurn" -> {
+                // being done can be taken back until everyone is done (then the events begin)
+                if (phase != Phase.TURNS) throw new GameException("The round is over: the events have begun.");
+                if (!p.done) throw new GameException("You are not done for the round.");
+                p.done = false;
+                log(p.name + " is not done after all, and keeps playing.");
             }
             case "pickTime" -> pickTime(a);
             default -> {
@@ -1067,21 +1130,41 @@ public final class Game {
         return v;
     }
 
+    /** Whether {@code p} may build the building now: as for everyone, or once at level 1 through a minor wonder (The First Mine gives the Mine, The First Farms the Farm). */
+    public boolean canBuild(Player p, BuildingDef b) {
+        if (canBuild(b)) return true;
+        return b.buildable && b.locked && !civMods().retired.contains(b.id) && mods(p).unlockedOnce.contains(b.id) && p.ofType(b.id) == null;
+    }
+
     /** Whether a building may be built now: locked ones (the market) wait for the tech that unlocks them. */
     public boolean canBuild(BuildingDef b) {
         return b.buildable && (!b.locked || civMods().unlocked.contains(b.id)) && !civMods().retired.contains(b.id);
+    }
+
+    /**
+     * Why {@code p} can't build or expand this building as things stand (the land, the technologies), or null if they can.
+     * Whether it is their turn and whether they can pay are not part of this: the caller checks those.
+     */
+    public String whyNotBuild(Player p, BuildingDef b) {
+        if (!b.buildable) return "This can't be built or expanded.";
+        if (!canBuild(p, b)) {
+            if (b.locked && !canBuild(b) && mods(p).unlockedOnce.contains(b.id) && p.ofType(b.id) != null)
+                return "Your minor wonder gave you one " + b.name + " but no more: a technology must unlock it first to expand it.";
+            return civMods().retired.contains(b.id) ? "No more " + b.name.toLowerCase() + "s can be built: a technology has made them obsolete." : "The " + b.name + " isn't available yet: a technology must unlock it first.";
+        }
+        Building existing = p.ofType(b.id);
+        int cap = capacity(p, b.id);
+        if ((existing == null ? 0 : existing.slots) >= cap)
+            return "Your land has room for only " + cap + " " + b.name.toLowerCase() + " worker slots. Settle more territory.";
+        return null;
     }
 
     private void build(Player p, Map<String, Object> a) {
         String id = Y.s(a, "building", "");
         BuildingDef b = content.buildings.get(id);
         if (b == null || !b.buildable) throw new GameException("You can't build that.");
-        if (!canBuild(b)) throw new GameException(civMods().retired.contains(b.id) ? "No more " + b.name.toLowerCase() + "s can be built: a technology has made them obsolete." : "The " + b.name + " isn't available yet: a technology must unlock it first.");
-        Building existing = p.ofType(b.id);
-        int cap = capacity(p, b.id);
-        if ((existing == null ? 0 : existing.slots) >= cap) {
-            throw new GameException("Your land has room for only " + cap + " " + b.name.toLowerCase() + " worker slots. Settle more territory.");
-        }
+        String why = whyNotBuild(p, b);
+        if (why != null) throw new GameException(why);
         pay(p, buildCost(p, b));
         Building built = addBuilding(p, b);
         // idle people move into the new slots at once (no action)
@@ -1110,11 +1193,11 @@ public final class Game {
             take(p, s.card);
             return;
         }
-        futureEvents.add(s.card);
+        intoFutureDeck(s.card);
         log(p.name + " takes on the event " + s.card.def.name + " (to the future deck) and gets the face-down card.");
         CardInst under = s.under;
         while (under != null && under.def.isEvent()) {
-            futureEvents.add(under);
+            intoFutureDeck(under);
             log("The face-down card was another event; it goes face down into the future deck.");
             under = nextCard();
         }
@@ -1252,6 +1335,17 @@ public final class Game {
             if (land.opened) throw new GameException("The " + land.land.def.name + " is already open for settling.");
         }
         if (cores) core = ownTerritory(a);
+        Object strikeEffect = d.effects.stream().filter(e -> e.containsKey("preemptiveStrike")).map(e -> e.get("preemptiveStrike")).findFirst().orElse(null);
+        int strikeTroops = 0, strikeKills = 0;
+        if (strikeEffect != null) {
+            int per = Y.toInt(strikeEffect);
+            strikeTroops = Y.i(a, "troops", 0);
+            if (threat <= 0) throw new GameException("No enemies are massing: there is no one to strike.");
+            if (strikeTroops < 1) throw new GameException("Send at least 1 troop.");
+            if (strikeTroops > p.army - p.committed) throw new GameException("You have " + (p.army - p.committed) + " free troops.");
+            strikeTroops = Math.min(strikeTroops, (threat + per - 1) / per);      // no more than it takes to clear them all
+            strikeKills = Math.min(threat, strikeTroops * per);
+        }
         if (d.type == CardType.TECH && freeTechAvailable(p)) {
             p.freeTechUsed = true;
             log(p.leader.name + ": " + d.name + " is researched for free.");
@@ -1276,6 +1370,11 @@ public final class Game {
         } finally {
             popInto = null;
             popFor = null;
+        }
+        if (strikeTroops > 0) {
+            p.army -= strikeTroops;
+            threat -= strikeKills;
+            log(p.name + " sends " + strikeTroops + " troops against the massing enemies: " + strikeKills + " are killed (" + threat + " still massing). The troops are lost.");
         }
         if (land != null) {
             land.opened = true;
@@ -1323,7 +1422,12 @@ public final class Game {
     /** What a player's buildings cost to keep every round (the Market: 1 food and 1 production). */
     public EnumMap<Res, Integer> buildingUpkeep(Player p) {
         EnumMap<Res, Integer> total = Res.empty();
-        for (Building b : p.buildings) b.def.upkeep.forEach((r, v) -> total.merge(r, v, Integer::sum));
+        Mods m = mods(p);
+        for (Building b : p.buildings) {
+            b.def.upkeep.forEach((r, v) -> total.merge(r, v, Integer::sum));
+            var extra = m.buildingUpkeep.get(b.def.id);
+            if (extra != null) extra.forEach((r, v) -> total.merge(r, v * working(p, b), Integer::sum));   // per working person
+        }
         return total;
     }
 
@@ -1478,6 +1582,25 @@ public final class Game {
     public int settleSettlers(Frontier f) {
         int per = f.land.def.special ? f.land.def.populationPerPlayer : content.rules.colonizeSettlersPerPlayer;
         return Math.max(0, per * players.size() + civMods().settlerCost - civMods().freeSettlers);
+    }
+
+    /** The whole tribe's strength against an invasion: every player's fighting strength plus what the technologies add. */
+    public int tribeStrength() {
+        return players.stream().mapToInt(x -> fighting(x, x.army)).sum() + civMods().invasionDefense;
+    }
+
+    /** The worst an invasion of this kind could bring now: its own strength plus the strongest enemy cards that could be massed to it. */
+    public int worstInvasionStrength(CardDef invasion) {
+        List<Integer> deck = new ArrayList<>(enemyDeck);
+        deck.sort(java.util.Comparator.reverseOrder());
+        int massed = deck.stream().limit(Math.max(0, threat)).mapToInt(Integer::intValue).sum();
+        return invasion.strength(players.size(), realm.size()) + massed + civMods().invasionStrength;
+    }
+
+    /** What an invasion that a False Flag-like card would bring (null if the card brings none). */
+    public CardDef invasionOf(CardDef card) {
+        for (Map<String, Object> e : card.effects) if (e.get("invasion") != null) return content.cards.get(e.get("invasion").toString());
+        return null;
     }
 
     /** Military strength of a number of troops: Bronze Working adds 1 for every 2. */
@@ -1867,7 +1990,7 @@ public final class Game {
             log(d.name + " lingers until lifted (" + Res.describe(d.cleanseCost) + ").");
         } else if (greatWorkReturns) {
             greatWorkReturns = false;
-            futureEvents.add(ev);
+            intoFutureDeck(ev);
         } else if (!d.helper) {
             pastEvents.add(ev);
         }
@@ -2265,7 +2388,7 @@ public final class Game {
             else if (content.cards.containsKey(which)) c = inst(content.cards.get(which));
         }
         if (c == null) return;
-        futureEvents.add(c);
+        intoFutureDeck(c);
         log("CRISIS: " + c.def.name + " is added to the future deck!");
     }
 

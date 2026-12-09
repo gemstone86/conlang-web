@@ -45,6 +45,21 @@ public class DawnController {
         return rooms.catalogue();
     }
 
+    /** Where each card's picture sits in its frame. */
+    @GetMapping("/art")
+    public Map<String, String> art() {
+        return rooms.artPositions();
+    }
+
+    /** Admins: move a card's picture ({"position": "50% 20%"}; blank resets it). */
+    @org.springframework.web.bind.annotation.PutMapping("/art/{card}")
+    public Map<String, String> setArt(@PathVariable String card, @RequestBody Map<String, Object> body, HttpServletRequest req) {
+        requireAdmin(req);
+        Object pos = body.get("position");
+        rooms.setArtPosition(card, pos == null ? null : pos.toString());
+        return rooms.artPositions();
+    }
+
     @PostMapping("/rooms")
     public RoomService.Joined create(@RequestBody(required = false) Map<String, Object> body, HttpServletRequest req) {
         Object lang = body == null ? null : body.get("language");
