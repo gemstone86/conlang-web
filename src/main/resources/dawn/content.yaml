@@ -717,7 +717,7 @@ cards:
     name: City State
     type: city_state
     land: city_state
-    text: A city state goes among the lands to settle. Settling it costs 3 influence per player.
+    text: A city state goes among the unsettled territories. Settling it costs 3 influence per player.
   # ---- leaders: drawn leaders play themselves at once, replace your current leader, and leave when the era ends
   # Prehistoric leaders
   first_shaman:
@@ -749,7 +749,7 @@ cards:
     name: The First Conqueror
     type: leader
     effects: [{halveEnemy: 1}]
-    text: Enemy strength on lands to settle is halved (rounded up).
+    text: Enemy strength on unsettled territories is halved (rounded up).
   first_architect:
     name: The First Architect
     type: leader
@@ -851,7 +851,7 @@ cards:
     type: tech
     cost: {research: 2}
     effects: [{faceUpLands: 1}]
-    text: One more land lies face up among the lands to settle.
+    text: One more territory lies face up among the unsettled territories.
   the_wheel:
     name: The Wheel
     type: tech
@@ -1062,7 +1062,7 @@ cards:
     name: Settle
     type: action
     effects: [{settle: true}]
-    text: "Open a face-up land for settling (you may pay toward it at once). From then on anyone can send it resources, troops against its enemy strength (all of them are lost) and settlers, free on their turn, until its whole cost is paid."
+    text: "Turn an Unsettled territory into a colony."
   core_territory:
     name: Fortify the Heartland
     type: action

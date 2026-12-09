@@ -1,5 +1,8 @@
 # Changes
 
+## v1.141.0 (combined app)
+- **Dawn of Mankind: "Lands to settle" is now "Unsettled territories"** on the board and in the card texts, and the Settle card reads "Turn an Unsettled territory into a colony."
+
 ## v1.140.0 (combined app)
 - **Dawn of Mankind: one wording for cards that give resources.**
   - A fixed gain reads **"You gain 3 Research."**

@@ -1296,7 +1296,7 @@ public final class Game {
             Frontier f = new Frontier(new Territory(nextId++, def), false, -1);
             f.opened = true;                              // open for the whole tribe to pay toward
             frontier.add(f);
-            log(p.name + " finds the city state " + def.name + ": it waits among the lands to settle (" + def.text + ").");
+            log(p.name + " finds the city state " + def.name + ": it waits among the unsettled territories (" + def.text + ").");
             return;
         }
         if (c.def.type != CardType.GREAT_WONDER) {
