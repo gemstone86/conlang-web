@@ -324,3 +324,8 @@ details summary { cursor: pointer; color: var(--bone-dim); font-size: .88rem; }
 .tradeslot.empty.over { background: rgba(200, 160, 60, .25); }
 [data-tradedrag] { cursor: grab; }
 [data-tradedrag].picked { outline: 2px solid var(--brass); }
+
+/* hover explanation of a game word, e.g. "colony" */
+.gloss { border-bottom: 1px dotted var(--brass); cursor: help; }
+#glossTip { position: fixed; z-index: 1000; max-width: 20rem; padding: .45rem .6rem; border: 1px solid var(--brass); border-radius: 6px; background: #1b2230; color: var(--bone); font-size: .8rem; line-height: 1.35; box-shadow: 0 3px 12px rgba(0,0,0,.6); pointer-events: none; }
+#glossTip[hidden] { display: none; }

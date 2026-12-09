@@ -863,7 +863,7 @@ cards:
     type: tech
     cost: {research: 2, production: 2}
     effects: [{troopStrength: 1}, {recruitExtra: {production: 1}}, {troopUpkeep: 0.5}]
-    text: "Bonus slot (Warriors only): every troop counts for +1 more strength, but training one costs +1 production and each troop eats half a food per round. Take it out if your economy needs the relief."
+    text: "Bonus slot (Warriors only): +1 strength to your troops. Troops cost +1 production to train. +0.5 food upkeep per round."
   herbalism:
     name: Herbalism
     type: tech

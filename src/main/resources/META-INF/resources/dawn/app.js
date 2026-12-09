@@ -298,7 +298,7 @@ function cardHtml(c, extra = '', cls = '') {
     : c.type === 'great_wonder' ? `Great wonder · ${c.victoryPoints} points` : c.type === 'leader' ? 'great person' : c.type.replace('_', ' ');
   const art = c.art ? ` hasart" style="--art:url('${c.art}')` : '';
   return `<div class="cardx ${kind} ${c.tone ? 'tone-' + c.tone : ''} ${cls}${art}"${c.id != null ? ` data-cid="${c.id}"` : ''}><div class="type">${esc(typeLabel)}${c.slottable ? ' <span class="slottag" title="Its bonus works only while it sits in an upgrade slot of one of your buildings">Bonus slot</span>' : ''}</div><div class="name">${esc(c.name)}</div>
-    ${c.cost ? `<div class="small">${c.type === 'great_wonder' ? 'Team cost' : 'Cost'}: ${resList(c.cost)}</div>` : ''}<div class="text">${esc(c.text)}</div>${extra}</div>`;
+    ${c.cost ? `<div class="small">${c.type === 'great_wonder' ? 'Team cost' : 'Cost'}: ${resList(c.cost)}</div>` : ''}<div class="text">${gloss(esc(c.text))}</div>${extra}</div>`;
 }
 
 // A card flies in from where it was (a rectangle: the deck pile, a queue card, a tech card) to where it now sits.
@@ -598,7 +598,7 @@ function renderRealm() {
         : `<button ${canAct() && settleCard ? '' : 'disabled'} data-settle="${f.id}" title="${settleCard ? '' : 'You need a Settle card'}">Play Settle: make it a colony (1 action)</button>${settleCard ? '' : ' <span class="small muted">needs a Settle card</span>'}`;
     const by = Object.entries(f.bySeat).map(([n, r]) => `<div class="small muted">${esc(n)}: ${resList(r)}</div>`).join('');
     return `<div class="cardx frontier ${f.fromEvent ? 'eventland' : ''}${f.art ? ` hasart" style="--art:url('${f.art}')` : ''}" data-f="${f.id}">
-      <div class="type">${f.fromEvent ? 'Found by this event · settle it now or lose it' : f.opened ? 'Colony · being settled' : 'Face-up land'}${f.enemy ? ` · enemy strength ${f.enemy}` : ''}</div>
+      <div class="type">${f.fromEvent ? 'Found by this event · settle it now or lose it' : f.opened ? `${gloss('Colony')} · being settled` : 'Face-up land'}${f.enemy ? ` · enemy strength ${f.enemy}` : ''}</div>
       <div class="name">${esc(f.name)}</div><div class="text">${esc(f.text)}</div>
       <div class="small">Paid ${resList(f.paid)} of ${resList(f.cost)}${f.troops ? ` · military strength ${f.troopsPaid}/${f.troops}` : ''}${f.settlers ? ` · settlers ${f.settlersPaid}/${f.settlers}` : ''}</div>
       ${by}${inputs}<div class="row">${button}</div></div>`;
@@ -610,8 +610,8 @@ function renderRealm() {
     <p class="muted small">Shared land. Each territory gives every player room for buildings and its bonus. A broken invasion takes a territory (a core territory only loses its core status); with none left, the game is lost.
     World deck: ${s.worldDeck} lands · colonization value ${s.colonizationValue}.</p>
     <div class="cards">${lands}</div>
-    ${colonies ? `<h3 style="margin-top:.6rem">Colonies</h3><p class="muted small">Lands being settled. Anyone can send to them (free, on their turn) until the whole cost is paid; then they join the realm.</p><div class="cards">${colonies}</div>` : ''}
-    <h3 style="margin-top:.6rem">Unsettled territories</h3><p class="muted small">Pay toward a land until its whole cost is met: resources, troops against its enemy strength (all the troops sent are lost), settlers. Play a Settle card on a face-up land to make it a colony (a new land is turned up in its place). A land found by an event must be paid for at once, before the event resolves (anyone, free), or it is lost with everything sent.</p>
+    ${colonies ? `<h3 style="margin-top:.6rem">${gloss('Colonies')}</h3><p class="muted small">Territories being settled. Anyone can send them resources, troops against their enemy strength (all the troops sent are lost) and settlers, free on their turn, until the whole cost is paid. Then they join the realm.</p><div class="cards">${colonies}</div>` : ''}
+    <h3 style="margin-top:.6rem">Unsettled territories</h3><p class="muted small">Play a Settle card on a face-up territory to make it a ${gloss('colony')} (a new one is turned up in its place). A land found by an event must be paid for at once, before the event resolves (anyone, free), or it is lost with everything sent.</p>
     <div class="cards">${front || '<p class="muted">None face up.</p>'}</div>`;
 }
 
@@ -920,7 +920,24 @@ document.addEventListener('mouseover', e => { const c = e.target.closest && e.ta
 document.addEventListener('mouseout', e => { const c = e.target.closest && e.target.closest('.minicard.draggable[data-key]'); if (c && !c.contains(e.relatedTarget)) { clearSlotArrows(); document.querySelectorAll('.uslot.pointed, .uslot.pointed-red').forEach(x => x.classList.remove('pointed', 'pointed-red')); } });
 // Everything the hover help draws (arrows, glowing targets, the slot popup) is dropped whenever the pointer leaves the card, a card
 // is picked up or clicked, the page redraws or scrolls, or the window loses focus: a missed mouseout must never leave it stuck.
+// A word with a hover explanation (a floating note, so cards that clip their contents don't cut it off).
+const GLOSS = {
+  colony: 'A territory that is being settled. Anyone can send it resources, troops against its enemy strength (all the troops sent are lost) and settlers, free on their turn, until its whole cost is paid. Then it joins the realm.',
+};
+function gloss(html) { return String(html).replace(/\b(colony|colonies)\b/gi, m => `<span class="gloss" data-gloss="colony">${m}</span>`); }
+document.addEventListener('mouseover', e => {
+  const g = e.target.closest && e.target.closest('[data-gloss]');
+  let tip = document.getElementById('glossTip');
+  if (!g) { if (tip) tip.hidden = true; return; }
+  if (!tip) { tip = document.createElement('div'); tip.id = 'glossTip'; document.body.appendChild(tip); }
+  tip.textContent = GLOSS[g.dataset.gloss] || '';
+  tip.hidden = false;
+  const r = g.getBoundingClientRect();
+  tip.style.left = Math.max(8, Math.min(window.innerWidth - tip.offsetWidth - 8, r.left)) + 'px';
+  tip.style.top = (r.bottom + tip.offsetHeight + 12 > window.innerHeight ? r.top - tip.offsetHeight - 6 : r.bottom + 6) + 'px';
+});
 function clearHoverHelp() {
+  const t = document.getElementById('glossTip'); if (t) t.hidden = true;
   clearSlotArrows();
   hideSlotTip();
   hideDeckTip();

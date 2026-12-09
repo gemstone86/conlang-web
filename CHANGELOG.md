@@ -1,5 +1,8 @@
 # Changes
 
+## v1.142.0 (combined app)
+- **Dawn of Mankind: the colony rules are explained in the realm panel**, and the word "colony" (panel, land cards, card texts) shows a short explanation when you hover it. Spearmen now reads "+1 strength to your troops. Troops cost +1 production to train. +0.5 food upkeep per round."
+
 ## v1.141.0 (combined app)
 - **Dawn of Mankind: "Lands to settle" is now "Unsettled territories"** on the board and in the card texts, and the Settle card reads "Turn an Unsettled territory into a colony."
 
