@@ -214,6 +214,7 @@ function render(m) {
   markFreeSlots();
   checkPickReveal();
   checkNotices();
+  checkAlerts();
   checkEraSplash();
   checkTurnDraw();
   checkLostCards();
@@ -547,6 +548,20 @@ $('noticeModal').onclick = e => {
   $('noticeModal').hidden = true;
   if (noticeQueue.length) { const q = noticeQueue; noticeQueue = []; showNotices(q); }
 };
+// Betrayal: a pop-up for the victim only.
+function checkAlerts() {
+  if (!room || !state.alerts) return;
+  const key = 'dawnAlert-' + room.code;
+  let stored = null;
+  try { stored = sessionStorage.getItem(key); } catch (e) {}
+  const top = state.alerts.length ? state.alerts[state.alerts.length - 1].seq : 0;
+  if (stored == null) { try { sessionStorage.setItem(key, String(top)); } catch (e) {} return; }
+  const fresh = state.alerts.filter(a => a.seq > (+stored || 0));
+  if (!fresh.length || !$('noticeModal').hidden) return;          // shown at the next update if another pop-up is open
+  try { sessionStorage.setItem(key, String(top)); } catch (e) {}
+  $('noticeBox').innerHTML = `<h2 style="color:var(--err)">${fresh.map(a => esc(a.text)).join('<br>')}</h2><div class="row"><button class="primary" data-noticeok>OK</button></div>`;
+  $('noticeModal').hidden = false;
+}
 function checkPickReveal() {
   if (!pickWatch) return;
   if (Date.now() - pickWatch.at > 5000) { pickWatch = null; return; }
@@ -1050,9 +1065,13 @@ function renderHand() {
         <div class="row">${inputs}</div><div class="actions"><button ${act && have >= s.leaderCost ? '' : 'disabled'} data-playleader="${c.id}">Play (1 action)</button><button class="tiny" data-discard="${c.id}">Discard</button>${give}</div>`);
     }
     const opts = c.target === 'territory' ? s.realm.filter(t => !t.cored).map(t => [t.id, t.name])
-      : c.target === 'player' ? others.map(o => [o.seat, o.name]) : null;
+      : c.target === 'player' ? others.map(o => [o.seat, o.name])
+      : c.target === 'host' ? [...s.players.filter(o => !c.otherOnly || o.seat !== s.you).map(o => [o.seat, o.seat === s.you ? `${o.name} (you)` : o.name]), [-1, 'Keep it unused']] : null;
     const tradeText = o => `every round pay ${resList(o.give)} → your teammate gets ${resList(o.get)} every round`;
-    const tradeInputs = c.trade ? `<div class="row small"><select id="opt-${c.id}" data-keep="opt-${c.id}">${c.trade.map((o, k) => `<option value="${k}">${RES.filter(r => o.give[r]).map(r => o.give[r] + ' ' + r).join(', ')} → ${RES.filter(r => o.get[r]).map(r => '+' + o.get[r] + ' ' + r).join(', ')} for them</option>`).join('')}</select></div>` : '';
+    const rl = m => RES.filter(r => m[r]).map(r => m[r] + ' ' + r).join(', ');
+    const tradeInputs = c.trade ? `<div class="row small">Every round you pay, and the player whose slot it sits in gets:<select id="opt-${c.id}" data-keep="opt-${c.id}">${c.trade.map((o, k) => `<option value="${k}">pay ${rl(o.give)} → they get +${rl(o.get)}</option>`).join('')}</select></div>`
+      : c.steal ? `<div class="row small">Every round:<select id="opt-${c.id}" data-keep="opt-${c.id}">${c.steal.map((o, k) => `<option value="${k}">you get +${rl(o.get)}, they lose ${rl(o.lose)}</option>`).join('')}</select></div>`
+      : c.choose ? `<div class="row small">Take:<select id="ch-${c.id}" data-keep="ch-${c.id}">${c.choose.map(r => `<option value="${r}">${cap(r)}</option>`).join('')}</select></div>` : '';
     const strikeInput = c.target === 'troops' ? `<label class="small">Troops to send <input type="number" id="trp-${c.id}" data-keep="trp-${c.id}" min="1" max="${Math.max(1, Math.min(p.army - p.committed, Math.ceil(s.threat / c.killsPerTroop) || 1))}" value="1" style="width:4rem"></label> <span class="small muted">(${s.threat} massing; each troop kills ${c.killsPerTroop})</span>` : '';
     const pickTarget = strikeInput + (opts ? `<select id="tgt-${c.id}" data-keep="tgt-${c.id}">${opts.map(([v, t]) => `<option value="${v}">${esc(t)}</option>`).join('')}</select>` : '');
     return cardHtml(c, `${tradeInputs}<div class="actions">${pickTarget}${playable ? `<button ${act && (affordable(c.cost) || (c.type === 'tech' && me().freeTech)) && (!opts || opts.length) ? '' : 'disabled'} data-play="${c.id}" data-target="${c.target || ''}">Play (1 action)</button>` : '<span class="small muted">Play it when an event strikes.</span>'}
@@ -1084,6 +1103,11 @@ $('handPanel').onclick = e => {
       msg.to = +sel.value;
       msg.option = +($('opt-' + t.dataset.play)?.value || 0);
     }
+    if (t.dataset.target === 'host') {
+      msg.host = +sel.value;
+      msg.option = +($('opt-' + t.dataset.play)?.value || 0);
+    }
+    if ($('ch-' + t.dataset.play)) msg.choice = $('ch-' + t.dataset.play).value;
     // a card that brings a person, with more than one building with a free slot: choose where they work
     const card = (me().hand || []).find(c => c.id === msg.card), free = (me().buildings || []).filter(b => b.workers < b.slots);
     if (card && card.population && free.length > 1) openGrowChoice(free, id => send({ ...msg, building: id }));
@@ -1110,6 +1134,43 @@ $('leaderPanel').onclick = e => {
   send({ type: 'leader', replace: b.dataset.leader === '1' });
 };
 
+const cap = w => String(w).charAt(0).toUpperCase() + String(w).slice(1);
+// A player's bonus slot (one trading card, which gives its bonus to them) and the cards its owners hold unused.
+function tradeSlotHtml(o) {
+  const s = state, t = o.tradeSlot;
+  const card = (tr, extra, cls) => miniCard(tr.card, `<span class="mby">${esc(tr.ownerName)}</span>${extra}`, cls).replace(' data-key=', ' data-tradecard=');
+  const slot = t
+    ? `<div class="minibox">${card(t, '', '')}${t.owner === s.you || o.seat === s.you ? `<button class="secondary tiny" data-unplace="${t.id}" title="Takes an action">Remove</button>` : ''}</div>`
+    : '<span class="slotempty">empty</span>';
+  const unused = o.unused.length ? `<div class="small muted">Unused cards${o.seat === s.you ? ' (drag one into a bonus slot)' : ''}:</div><div class="minis">${o.unused.map(tr =>
+    card(tr, '', `${o.seat === s.you ? 'draggable' : ''} ${pickedTrade === tr.id ? 'picked' : ''}`).replace('<div class="minicard', o.seat === s.you ? `<div draggable="true" data-tradedrag="${tr.id}" class="minicard` : '<div class="minicard')).join('')}</div>` : '';
+  return `<div class="tradeslot ${t ? '' : 'empty'}" data-host="${o.seat}"><div class="small muted">Bonus slot:</div>${slot}</div>${unused}`;
+}
+let pickedTrade = null, dragTrade = null;
+function placeTrade(id, host) { pickedTrade = null; dragTrade = null; send({ type: 'place', trade: id, host }); }
+document.addEventListener('dragstart', e => {
+  const c = e.target.closest && e.target.closest('[data-tradedrag]'); if (!c) return;
+  dragTrade = +c.dataset.tradedrag;
+  e.dataTransfer.setData('text/plain', 'trade');
+  e.dataTransfer.effectAllowed = 'move';
+  document.querySelectorAll('.tradeslot.empty').forEach(x => x.classList.add('ready'));
+});
+document.addEventListener('dragend', () => { dragTrade = null; document.querySelectorAll('.tradeslot.ready, .tradeslot.over').forEach(x => x.classList.remove('ready', 'over')); });
+document.addEventListener('dragover', e => { const sl = e.target.closest && e.target.closest('.tradeslot.empty'); if (sl && dragTrade != null) { e.preventDefault(); sl.classList.add('over'); } });
+document.addEventListener('dragleave', e => { const sl = e.target.closest && e.target.closest('.tradeslot'); if (sl) sl.classList.remove('over'); });
+document.addEventListener('drop', e => {
+  const sl = e.target.closest && e.target.closest('.tradeslot.empty'); if (!sl || dragTrade == null) return;
+  e.preventDefault();
+  placeTrade(dragTrade, +sl.dataset.host);
+});
+document.addEventListener('click', e => {
+  const un = e.target.closest && e.target.closest('[data-unplace]');
+  if (un) return send({ type: 'unplace', trade: +un.dataset.unplace });
+  const sl = e.target.closest && e.target.closest('.tradeslot.empty');
+  if (sl && pickedTrade != null) return placeTrade(pickedTrade, +sl.dataset.host);
+  const c = e.target.closest && e.target.closest('[data-tradedrag]');
+  if (c) { pickedTrade = pickedTrade === +c.dataset.tradedrag ? null : +c.dataset.tradedrag; document.querySelectorAll('[data-tradedrag].picked').forEach(x => x.classList.remove('picked')); if (pickedTrade != null) c.classList.add('picked'); }
+});
 function renderTeam() {
   const s = state;
   const others = s.players.filter(o => o.seat !== s.you);
@@ -1119,6 +1180,7 @@ function renderTeam() {
       <div class="small muted">${s.phase === 'turns' ? `<b class="${o.done || !o.actions ? 'muted' : 'al-num'}">${o.done ? 'done' : o.actions + ' action' + (o.actions === 1 ? '' : 's') + ' left'}</b> · ` : ''}Pop ${o.population} · Army ${o.army}${o.strength !== o.army ? ` (strength ${o.strength})` : ''} · <span class="handtip" data-tiphand="${o.seat}">Hand ${o.handSize}</span> · ${o.buildings.map(b => esc(b.name) + ' ' + b.workers + '/' + b.slots).join(', ')}</div>
       ${o.techs.length || o.minorWonders.length ? `<div>${o.techs.map(t => `<span class="chip"${tipAttr(t)}>${esc(t.name)}</span>`).join('')}${o.minorWonders.map(t => `<span class="chip"${tipAttr(t)}>★ ${esc(t.name)}</span>`).join('')}</div>` : ''}
       ${o.leader ? `<div class="small"><span class="chip"${tipAttr(o.leader)}>♛ ${esc(o.leader.name)}</span></div>` : ''}
+      ${tradeSlotHtml(o)}
     </div>`).join('');
   $('teamPanel').innerHTML = `<h2>The tribe</h2><p class="small" style="margin:0 0 .3rem">Army ${s.players.reduce((t, o) => t + o.army, 0)} (total strength against an invasion: <b>${s.tribeStrength}</b>)</p>${list}`;
 }

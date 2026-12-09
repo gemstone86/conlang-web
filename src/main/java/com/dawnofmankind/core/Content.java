@@ -16,7 +16,7 @@ import org.yaml.snakeyaml.Yaml;
  */
 public final class Content {
 
-    public enum CardType { TECH, ACTION, RESPONSE, MINOR_WONDER, GREAT_WONDER, EVENT, HOSTILITY, LEADER, CITY_STATE, ERA_END }
+    public enum CardType { TECH, ACTION, RESPONSE, MINOR_WONDER, GREAT_WONDER, EVENT, HOSTILITY, LEADER, CITY_STATE, ERA_END, TRADING }
 
     /** Rule numbers from the {@code rules:} block. */
     public static final class Rules {
@@ -87,6 +87,8 @@ public final class Content {
         public List<Map<String, Object>> ongoing = new ArrayList<>();
         public EnumMap<Res, Integer> cleanseCost;
         public boolean eraTrigger, crisis, persistent;
+        /** A minor wonder (the Great Trade Route) that sits in a player's trade slot, like a trading card. */
+        public boolean tradeSlot;
         /** Techs and minor wonders: lasting effects that are always on, effects that work only while the card sits in an upgrade slot, and the building types whose slots it fits (empty: any). */
         public List<Map<String, Object>> global = new ArrayList<>(), bonus = new ArrayList<>();
         public List<String> slotIn = new ArrayList<>();
@@ -338,6 +340,7 @@ public final class Content {
         c.required = Y.b(m, "required");
         c.requiredCopies = Y.i(m, "requiredCopies", 1);
         c.minPlayers = Y.i(m, "minPlayers", 1);
+        c.tradeSlot = Y.b(m, "tradeSlot");
         c.obsoleteAfter = Y.s(m, "obsoleteAfter", null);
         c.helper = Y.b(m, "helper");
         Map<String, Object> lasts = Y.map(m.get("lasts"));

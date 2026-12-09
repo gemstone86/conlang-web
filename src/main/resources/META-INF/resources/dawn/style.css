@@ -316,3 +316,11 @@ details summary { cursor: pointer; color: var(--bone-dim); font-size: .88rem; }
 .whynot { margin-left: .3rem; font-style: italic; }
 #deckTip { position: fixed; z-index: 70; width: 17rem; max-height: 70vh; overflow: auto; background: #20180f; border: 1px solid #b4543f; border-radius: 6px; padding: .45rem .6rem; box-shadow: 0 4px 14px rgba(0,0,0,.6); pointer-events: none; font-size: .8rem; }
 #deckTip ul { margin: .4rem 0 0; padding-left: 1.1rem; columns: 1; }
+
+/* the bonus (trade) slot of each player, and the cards waiting beside it */
+.tradeslot { margin: .25rem 0; padding: .2rem .3rem; border: 1px dashed var(--brass); border-radius: 6px; min-height: 2.2rem; }
+.tradeslot .slotempty { color: var(--muted, #8a8f98); font-size: .75rem; font-style: italic; }
+.tradeslot.empty.ready { border-style: solid; box-shadow: 0 0 6px var(--brass); }
+.tradeslot.empty.over { background: rgba(200, 160, 60, .25); }
+[data-tradedrag] { cursor: grab; }
+[data-tradedrag].picked { outline: 2px solid var(--brass); }

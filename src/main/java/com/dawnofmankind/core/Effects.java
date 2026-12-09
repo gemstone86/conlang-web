@@ -42,7 +42,7 @@ public final class Effects {
 
     static final Set<String> IMMEDIATE = Set.of("gain", "lose", "population", "army", "stability", "health", "draw",
             "extraActions", "addCrisis", "destroyBuilding", "freeBuilding", "discover", "colony", "civilWar", "enemy", "settle", "core", "preemptiveStrike", "removeLand", "coreTerritory", "hostility",
-            "wonderGift", "threat", "enemyCard", "invadeIfStronger", "raidAll", "invasion", "healthTest", "trade");
+            "wonderGift", "threat", "enemyCard", "invadeIfStronger", "raidAll", "invasion", "healthTest", "trade", "steal", "gainChoice");
     static final Set<String> LASTING = Set.of("income", "perWorker", "handLimit", "actionsPerTurn", "raidDefense",
             "mitigate", "buildDiscount", "sharedPool", "victoryPoints", "invasionDefense", "faceUpLands", "settleDiscount", "freeSettlers", "strengthPerTwoTroops", "giveCards", "freeRecruit", "strengthBonus", "ownStrengthPerTwoTroops", "maxSlots", "buildCost", "wonderGrowth", "eventUnder", "actionsToHand",
             "growthDiscount", "wonderDouble", "incomePerTerritory", "noEnemy", "halveEnemy", "healthMod", "troopStrength", "recruitExtra", "troopUpkeep", "freeTech", "buildingDiscount", "halveWonderUpkeep", "unlockBuilding", "unlockBuildingOnce", "retireBuilding", "invasionStrength", "settlerCost", "raidDraw", "idleIncome", "eraDeckAdd", "buildingUpkeep");

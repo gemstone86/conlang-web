@@ -190,7 +190,51 @@ public final class Game {
     public final List<Territory> realm = new ArrayList<>();
     /** Standing trading routes: every round `from` pays `give` and `to` receives `get`. */
     public record Route(int from, int to, EnumMap<Res, Integer> give, EnumMap<Res, Integer> get) { }
-    public final List<Route> routes = new ArrayList<>();
+    /** Every trading card (and a Great Trade Route) in play: {@code host >= 0} in that player's trade slot, else in its owner's unused pile. */
+    public static final class Trade {
+        public final int id, owner, option;
+        public int host = -1;
+        public final CardDef def;
+        Trade(int id, int owner, CardDef def, int option) { this.id = id; this.owner = owner; this.def = def; this.option = option; }
+    }
+    public final List<Trade> trades = new ArrayList<>();
+    private int tradeSeq;
+    /** Pop-ups for one player (Betrayal: someone is stealing from you). */
+    public record Alert(int seq, int seat, String text) { }
+    public final List<Alert> alerts = new ArrayList<>();
+    /** A Betrayal: every round the owner gains {@code get} and the host loses {@code lose}. */
+    public record Steal(int owner, int host, EnumMap<Res, Integer> get, EnumMap<Res, Integer> lose) { }
+
+    /** The standing trading routes, from the trade cards that sit in a trade slot. */
+    public List<Route> routes() {
+        List<Route> out = new ArrayList<>();
+        for (Trade t : trades) {
+            if (t.host < 0) continue;
+            for (Map<String, Object> e : t.def.effects) if (e.containsKey("trade")) {
+                Map<String, Object> o = Y.map(((List<?>) e.get("trade")).get(t.option));
+                out.add(new Route(t.owner, t.host, Res.parse(o.get("give")), Res.parse(o.get("get"))));
+            }
+        }
+        return out;
+    }
+
+    public List<Steal> steals() {
+        List<Steal> out = new ArrayList<>();
+        for (Trade t : trades) {
+            if (t.host < 0) continue;
+            for (Map<String, Object> e : t.def.effects) if (e.containsKey("steal")) {
+                Map<String, Object> o = Y.map(((List<?>) e.get("steal")).get(t.option));
+                out.add(new Steal(t.owner, t.host, Res.parse(o.get("get")), Res.parse(o.get("lose"))));
+            }
+        }
+        return out;
+    }
+
+    /** The trade in a player's trade slot, or null. */
+    public Trade hosted(int seat) {
+        for (Trade t : trades) if (t.host == seat) return t;
+        return null;
+    }
     /** A face-down card that was lost when its event left the queue untaken. */
     public record LostCard(int seq, String event, CardDef card) { }
     public final List<LostCard> lostCards = new ArrayList<>();
@@ -574,7 +618,13 @@ public final class Game {
             }
             log(msg);
         }
-        for (Route r : routes) {                          // trading routes run once everyone has produced; a payer who can't afford it skips the round
+        for (Steal s : steals()) {                        // a Betrayal: the thief gains, the victim loses (never below nothing)
+            Player thief = players.get(s.owner()), victim = players.get(s.host());
+            s.get().forEach((x, v) -> thief.res.merge(x, v, Integer::sum));
+            s.lose().forEach((x, v) -> victim.res.put(x, Math.max(0, victim.res.get(x) - v)));
+            log("Betrayal: " + thief.name + " gets " + Res.describe(s.get()) + " and " + victim.name + " loses " + Res.describe(s.lose()) + ".");
+        }
+        for (Route r : routes()) {                        // trading routes run once everyone has produced; a payer who can't afford it skips the round
             Player from = players.get(r.from()), to = players.get(r.to());
             boolean can = Arrays.stream(Res.values()).allMatch(x -> from.res.get(x) >= r.give().get(x));
             if (!can) {
@@ -990,6 +1040,7 @@ public final class Game {
             case "leader" -> chooseLeader(p, a);
             case "removeBonus" -> removeBonus(p, a);
             case "slot" -> slot(p, a);                 // free
+            case "place" -> place(p, a);               // free: a trading card into a player's trade slot
             case "chooseLand" -> chooseLand(p, a);
             case "colonize" -> colonize(p, a);
             case "starve" -> starve(p, a);
@@ -1015,6 +1066,7 @@ public final class Game {
                 if (!free && p.actions <= 0) throw new GameException("No actions left. You can be done for the round.");
                 switch (type) {
                     case "unslot" -> unslot(p, a);
+                    case "unplace" -> unplace(p, a);
                     case "move" -> move(p, a);
                     case "build" -> build(p, a);
                     case "pick" -> pick(p, a);
@@ -1220,6 +1272,7 @@ public final class Game {
         CardDef d = p.minorWonders.stream().filter(x -> x.id.equals(id)).findFirst()
                 .orElseThrow(() -> new GameException("You have no such bonus."));
         p.minorWonders.remove(d);
+        trades.removeIf(t -> t.def == d && t.owner == p.seat);
         for (Building b : p.buildings) b.upgrades.remove(d);
         p.warriorUpgrades.remove(d);
         p.populationUpgrades.remove(d);
@@ -1308,25 +1361,25 @@ public final class Game {
         }
         boolean settles = d.effects.stream().anyMatch(e -> e.containsKey("settle"));
         boolean cores = d.effects.stream().anyMatch(e -> e.containsKey("core"));
-        Map<String, Object> tradeEffect = d.effects.stream().filter(e -> e.containsKey("trade")).findFirst().orElse(null);
+        Map<String, Object> tradeEffect = d.effects.stream().filter(e -> e.containsKey("trade") || e.containsKey("steal")).findFirst().orElse(null);
         Frontier land = null;
         Territory core = null;
-        Player tradeTo = null;
-        EnumMap<Res, Integer> tradeAmounts = null, tradeGets = null;
-        if (tradeEffect != null) {
-            // a trade offers choices: what you pay (to the bank) and what your teammate gets
-            tradeTo = other(p, a);
-            List<?> options = (List<?>) tradeEffect.get("trade");
-            int opt = Y.i(a, "option", -1);
-            if (opt < 0 || opt >= options.size()) throw new GameException("Choose which trade you want.");
-            Map<String, Object> o = Y.map(options.get(opt));
-            tradeAmounts = Res.parse(o.get("give"));
-            tradeGets = Res.parse(o.get("get"));
-            for (Res r : Res.values()) {
-                if (p.res.get(r) < d.cost.get(r)) throw new GameException("Not enough " + r.key() + ".");
+        boolean trading = d.type == CardType.TRADING || d.tradeSlot;
+        int tradeOpt = 0, tradeHost = p.seat;
+        if (trading) {
+            // a trading card offers choices (what the route does), and goes into a player's trade slot: yours, or a teammate's
+            if (tradeEffect != null) {
+                List<?> options = (List<?>) (tradeEffect.containsKey("trade") ? tradeEffect.get("trade") : tradeEffect.get("steal"));
+                tradeOpt = Y.i(a, "option", 0);
+                if (tradeOpt < 0 || tradeOpt >= options.size()) throw new GameException("Choose which trade you want.");
             }
+            boolean steals = d.effects.stream().anyMatch(e -> e.containsKey("steal"));
+            int dflt = p.seat;
+            if (steals) for (Player o : players) if (o.seat != p.seat && hosted(o.seat) == null) { dflt = o.seat; break; }
+            tradeHost = Y.i(a, "host", dflt);
+            if (tradeHost >= players.size()) throw new GameException("Pick a player.");
+            if (steals && tradeHost == p.seat) throw new GameException(d.name + " is placed on another player.");
         }
-        final EnumMap<Res, Integer> tradeGet = tradeGets;
         LandPayment opening = null;
         if (settles) {
             opening = landPayment(p, a, d.cost, true);
@@ -1365,11 +1418,13 @@ public final class Game {
             popInto = p.buildings.stream().filter(b -> b.id == bid).findFirst().orElse(null);
             popFor = p;
         }
+        gainChoice = Y.s(a, "choice", null);
         try {
             applyImmediate(d.type == CardType.ACTION ? scaledByEra(d.effects) : d.effects, List.of(p), p, 1.0, false);
         } finally {
             popInto = null;
             popFor = null;
+            gainChoice = null;
         }
         if (strikeTroops > 0) {
             p.army -= strikeTroops;
@@ -1383,14 +1438,68 @@ public final class Game {
             LandPayment now = landPayment(p, a, Res.empty(), true);
             if (!Res.isZero(now.res()) || now.troops() > 0 || now.settlers() > 0) payLand(p, now);
         }
-        if (tradeTo != null) {
-            routes.add(new Route(p.seat, tradeTo.seat, tradeAmounts, tradeGet));
-            log(p.name + " opens a trading route: every round they pay " + Res.describe(tradeAmounts) + " and " + tradeTo.name + " gets " + Res.describe(tradeGet) + ".");
+        if (trading) {
+            Trade t = new Trade(++tradeSeq, p.seat, d, tradeOpt);
+            trades.add(t);
+            placeTrade(t, tradeHost);
         }
         if (core != null) {
             core.cored = true;
             log("The " + core.def.name + " becomes a core territory.");
         }
+    }
+
+    private String gainChoice;
+    private int alertSeq;
+
+    /** Puts a trade card into a player's trade slot (host -1 or a taken slot: the owner's unused pile instead). */
+    private void placeTrade(Trade t, int host) {
+        Player owner = players.get(t.owner);
+        if (host < 0) {
+            t.host = -1;
+            log(owner.name + " keeps " + t.def.name + " in their unused cards.");
+            return;
+        }
+        Player h = players.get(host);
+        if (hosted(host) != null) {
+            t.host = -1;
+            log(h.name + "'s trade slot is taken, so " + t.def.name + " goes to " + owner.name + "'s unused cards.");
+            return;
+        }
+        t.host = host;
+        log(owner.name + " puts " + t.def.name + " in " + (h == owner ? "their own" : h.name + "'s") + " trade slot.");
+        for (Map<String, Object> e : t.def.effects) if (e.containsKey("steal")) {
+            Map<String, Object> o = Y.map(((List<?>) e.get("steal")).get(t.option));
+            String what = Res.parse(o.get("lose")).entrySet().stream().filter(x -> x.getValue() > 0).map(x -> x.getKey().key()).findFirst().orElse("resources");
+            alerts.add(new Alert(++alertSeq, host, "Betrayal! someone is stealing your " + what + "."));
+            while (alerts.size() > 30) alerts.remove(0);
+        }
+    }
+
+    private Trade tradeOf(Map<String, Object> a) {
+        int id = Y.i(a, "trade", -1);
+        return trades.stream().filter(t -> t.id == id).findFirst().orElseThrow(() -> new GameException("No such trading card."));
+    }
+
+    /** Free: moves one of your unused trading cards into a player's empty trade slot. */
+    private void place(Player p, Map<String, Object> a) {
+        Trade t = tradeOf(a);
+        if (t.owner != p.seat) throw new GameException("That card isn't yours.");
+        if (t.host >= 0) throw new GameException(t.def.name + " is already in a trade slot.");
+        int host = Y.i(a, "host", -1);
+        if (host < 0 || host >= players.size()) throw new GameException("Pick a player.");
+        if (hosted(host) != null) throw new GameException(players.get(host).name + "'s trade slot is taken. Remove its card first.");
+        if (t.def.effects.stream().anyMatch(e -> e.containsKey("steal")) && host == p.seat) throw new GameException(t.def.name + " is placed on another player.");
+        placeTrade(t, host);
+    }
+
+    /** One action: takes a trading card out of its slot (by its owner, or by the player it sits on); it goes to its owner's unused cards. */
+    private void unplace(Player p, Map<String, Object> a) {
+        Trade t = tradeOf(a);
+        if (t.host < 0) throw new GameException(t.def.name + " is not in a trade slot.");
+        if (t.owner != p.seat && t.host != p.seat) throw new GameException("Only its owner, or the player it sits on, can remove it.");
+        t.host = -1;
+        log(p.name + " removes " + t.def.name + " from the trade slot: it goes to " + players.get(t.owner).name + "'s unused cards.");
     }
 
     private void grow(Player p, Map<String, Object> a) {
@@ -2203,6 +2312,19 @@ public final class Game {
             String k = Effects.key(e);
             Object v = e.get(k);
             switch (k) {
+                case "gainChoice" -> {
+                    Map<String, Object> gc = Y.map(v);
+                    List<?> opts = (List<?>) gc.get("resources");
+                    String pick = gainChoice != null && opts.contains(gainChoice) ? gainChoice : null;
+                    if (pick == null) {                                       // no choice made (a bot): the one the player has least of
+                        pick = String.valueOf(opts.get(0));
+                        for (Object o : opts) if (actor != null && actor.res.get(Res.valueOf(String.valueOf(o).toUpperCase())) < actor.res.get(Res.valueOf(pick.toUpperCase()))) pick = String.valueOf(o);
+                    }
+                    EnumMap<Res, Integer> m = Res.empty();
+                    m.put(Res.valueOf(pick.toUpperCase()), Y.toInt(gc.get("amount")));
+                    for (Player p : targets) m.forEach((r, n) -> p.res.merge(r, n, Integer::sum));
+                    log(names(targets) + " gain " + Res.describe(m) + ".");
+                }
                 case "gain" -> {
                     EnumMap<Res, Integer> m = Res.parse(v);
                     for (Player p : targets) m.forEach((r, n) -> p.res.merge(r, n, Integer::sum));
@@ -2446,6 +2568,7 @@ public final class Game {
         Mods m = new Mods();
         for (Player o : players) for (CardDef t : o.techs) m.add(effectsFor(p, t));
         for (CardDef w : p.minorWonders) if (!obsolete(w)) m.add(effectsFor(p, w));
+        for (Trade t : trades) if (t.host == p.seat && t.def.tradeSlot && !obsolete(t.def)) m.add(t.def.effects.stream().filter(Effects::needsSlot).toList());
         if (p.leader != null) m.add(p.leader.effects);
         for (WonderDef w : builtWonders) if (!obsolete(w)) m.add(w.effects);
         for (CardInst e : persistentEvents) m.add(e.def.ongoing);
@@ -2460,6 +2583,7 @@ public final class Game {
         List<Map.Entry<String, List<Map<String, Object>>>> out = new ArrayList<>();
         for (Player o : players) for (CardDef t : o.techs) out.add(Map.entry(t.name, effectsFor(p, t)));
         for (CardDef w : p.minorWonders) if (!obsolete(w)) out.add(Map.entry(w.name, effectsFor(p, w)));
+        for (Trade t : trades) if (t.host == p.seat && t.def.tradeSlot && !obsolete(t.def)) out.add(Map.entry(t.def.name, t.def.effects.stream().filter(Effects::needsSlot).toList()));
         if (p.leader != null) out.add(Map.entry(p.leader.name, p.leader.effects));
         for (WonderDef w : builtWonders) if (!obsolete(w)) out.add(Map.entry(w.name, w.effects));
         for (CardInst e : persistentEvents) out.add(Map.entry(e.def.name, e.def.ongoing));
@@ -2470,7 +2594,7 @@ public final class Game {
 
     /** Whether a card's building bonuses (per worker, income) need an upgrade slot to work. */
     public boolean slottable(CardDef c) {
-        return (c.type == CardType.TECH || c.type == CardType.MINOR_WONDER) && (!c.bonus.isEmpty() || c.effects.stream().anyMatch(Effects::needsSlot));
+        return !c.tradeSlot && (c.type == CardType.TECH || c.type == CardType.MINOR_WONDER) && (!c.bonus.isEmpty() || c.effects.stream().anyMatch(Effects::needsSlot));
     }
 
     /** The researched techs and the player's own minor wonders that make a building better and are not in a slot yet. */
@@ -2501,6 +2625,9 @@ public final class Game {
 
     /** The effects of a tech or minor wonder that work for {@code p}: rule changes always, building bonuses only while slotted ({@code p == null}: rules only). */
     public List<Map<String, Object>> effectsFor(Player p, CardDef c) {
+        if (c.tradeSlot) {              // its owner always has the rule changes; the income goes to whoever's trade slot it is in
+            return Stream.concat(c.effects.stream().filter(e -> !Effects.needsSlot(e)), c.global.stream()).toList();
+        }
         if (!slottable(c)) return c.global.isEmpty() ? c.effects : Stream.concat(c.effects.stream(), c.global.stream()).toList();
         List<Map<String, Object>> out = new ArrayList<>();
         boolean in = p != null && isSlotted(p, c);

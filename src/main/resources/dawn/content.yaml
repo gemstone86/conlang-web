@@ -178,9 +178,9 @@ territories:
     name: City State
     special: true
     slots: {village: 2}
-    effects: [{income: {culture: 1}}]
+    effects: [{income: {influence: 1}}]
     costPerPlayer: {influence: 3}
-    text: A city state joins your realm for influence alone (3 per player). +2 village slots and +1 culture per turn.
+    text: A city state joins your realm for influence alone (3 per player). +2 village slots and +1 influence per turn.
   wondrous_land:
     name: Wondrous Land
     special: true
@@ -191,10 +191,10 @@ territories:
   fertile_delta:
     name: Fertile Delta
     special: true
-    slots: {farm: 4}
+    slots: {farm: 3}
     effects: [{income: {food: 1}}, {healthMod: -2}]
     costPerPlayer: {food: 4, production: 2, population: 1}
-    text: "+4 farm worker slots, +1 food per turn. Unhealthy: -2 Health while you hold it."
+    text: "+3 farm worker slots, +1 food per turn. Unhealthy: -2 Health while you hold it."
 
 greatWonders:
   stonehenge:
@@ -564,6 +564,8 @@ eras:
       preemptive_strike: 1
       false_flag: 1
       new_trading_route: 3
+      tribute: 2
+      betrayal: 1
       city_walls: 2
       bronze_levy: 1
       quarantine: 1
@@ -655,6 +657,8 @@ eras:
       preemptive_strike: 1
       false_flag: 1
       new_trading_route: 2
+      tribute: 2
+      betrayal: 1
       # responses
       city_walls: 2
       quarantine: 1
@@ -1189,18 +1193,35 @@ cards:
     name: The Great Trade Route
     type: minor_wonder
     cost: {production: 5, food: 3, culture: 2}
+    tradeSlot: true                    # lives in a player's trade slot (yours or a teammate's); that player gets the income
     effects: [{income: {food: -2}}, {income: {production: 4}}, {maxSlots: {farm: 1}}, {maxSlots: {mine: 1}}]
-    text: "Always on: +1 farm slot and +1 mine slot. Bonus slot (any building): -2 food and +4 production per turn."
+    text: "Always on for you: +1 farm slot and +1 mine slot. Trade slot (any player's): -2 food and +4 production per turn for that player."
 
   new_trading_route:
     name: New Trading Route
-    type: action
-    minPlayers: 2                      # needs a teammate: not in the deck in solo games
+    type: trading
+    minPlayers: 2                      # trade cards are meant for a team: not in the deck in solo games
     effects:
       - trade:
           - {give: {food: 1}, get: {production: 2}}
           - {give: {production: 1}, get: {food: 2}}
-    text: Choose a teammate. Every round you pay 1 food and they get 2 production, or you pay 1 production and they get 2 food.
+    text: Placed in a player's trade slot (yours or a teammate's). Every round you pay 1 food and that player gets 2 production, or you pay 1 production and they get 2 food.
+  betrayal:
+    name: Betrayal
+    type: trading
+    minPlayers: 2
+    effects:
+      - steal:
+          - {get: {food: 2}, lose: {production: 1}}
+          - {get: {production: 2}, lose: {food: 1}}
+    text: Placed in a teammate's trade slot. Every round you get +2 food and they lose 1 production, or you get +2 production and they lose 1 food.
+  tribute:
+    name: Tribute
+    type: action
+    cost: {influence: 4}
+    effects:
+      - gainChoice: {amount: 8, resources: [food, production]}
+    text: Gain 8 food or 8 production.
   roman_roads:
     name: Roman Roads
     type: minor_wonder
