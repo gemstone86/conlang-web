@@ -1067,6 +1067,7 @@ public final class Game {
                 switch (type) {
                     case "unslot" -> unslot(p, a);
                     case "unplace" -> unplace(p, a);
+                    case "replace" -> replace(p, a);
                     case "move" -> move(p, a);
                     case "build" -> build(p, a);
                     case "pick" -> pick(p, a);
@@ -1490,6 +1491,21 @@ public final class Game {
         if (host < 0 || host >= players.size()) throw new GameException("Pick a player.");
         if (hosted(host) != null) throw new GameException(players.get(host).name + "'s trade slot is taken. Remove its card first.");
         if (t.def.effects.stream().anyMatch(e -> e.containsKey("steal")) && host == p.seat) throw new GameException(t.def.name + " is placed on another player.");
+        placeTrade(t, host);
+    }
+
+    /** One action: puts one of your unused trading cards into an occupied trade slot; the card that was there goes back to its owner's unused cards. */
+    private void replace(Player p, Map<String, Object> a) {
+        Trade t = tradeOf(a);
+        if (t.owner != p.seat) throw new GameException("That card isn't yours.");
+        if (t.host >= 0) throw new GameException(t.def.name + " is already in a trade slot.");
+        int host = Y.i(a, "host", -1);
+        if (host < 0 || host >= players.size()) throw new GameException("Pick a player.");
+        Trade old = hosted(host);
+        if (old == null) throw new GameException("That trade slot is empty: place the card for free instead.");
+        if (t.def.effects.stream().anyMatch(e -> e.containsKey("steal")) && host == p.seat) throw new GameException(t.def.name + " is placed on another player.");
+        old.host = -1;
+        log(p.name + " replaces " + old.def.name + " with " + t.def.name + " in " + players.get(host).name + "'s trade slot: " + old.def.name + " goes to " + players.get(old.owner).name + "'s unused cards.");
         placeTrade(t, host);
     }
 

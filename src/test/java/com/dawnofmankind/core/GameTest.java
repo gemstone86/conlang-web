@@ -430,6 +430,24 @@ class GameTest {
     }
 
     @Test
+    void aTradingCardDroppedOnAFullSlotReplacesItForOneAction() {
+        Game g = game(2, 24);
+        Player p = g.players.get(0), other = g.players.get(1);
+        Game.CardInst a = card(g, "new_trading_route"), b = card(g, "new_trading_route");
+        p.hand.add(a);
+        p.hand.add(b);
+        g.act(p.seat, Map.of("type", "play", "card", a.id, "host", other.seat, "option", 0));
+        g.act(p.seat, Map.of("type", "play", "card", b.id, "host", other.seat, "option", 1));
+        Game.Trade old = g.hosted(other.seat), fresh = g.trades.stream().filter(t -> t.host < 0).findFirst().orElseThrow();
+        int actions = p.actions;
+        g.act(p.seat, Map.of("type", "replace", "trade", fresh.id, "host", other.seat));
+        assertEquals(actions - 1, p.actions);
+        assertEquals(fresh, g.hosted(other.seat));
+        assertEquals(-1, old.host, "the old card goes back to its owner's unused cards");
+        assertEquals(1, g.routes().size());
+    }
+
+    @Test
     void betrayalStealsEachRoundAndWarnsTheVictimByName() {
         Game g = game(2, 24);
         Player p = g.players.get(0), other = g.players.get(1);

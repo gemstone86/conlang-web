@@ -1142,32 +1142,32 @@ function tradeSlotHtml(o) {
   const slot = t
     ? `<div class="minibox">${card(t, '', '')}${t.owner === s.you || o.seat === s.you ? `<button class="secondary tiny" data-unplace="${t.id}" title="Takes an action">Remove</button>` : ''}</div>`
     : '<span class="slotempty">empty</span>';
-  const unused = o.unused.length ? `<div class="small muted">Unused cards${o.seat === s.you ? ' (drag one into a bonus slot)' : ''}:</div><div class="minis">${o.unused.map(tr =>
+  const unused = o.unused.length ? `<div class="small muted">Unused cards${o.seat === s.you ? ' (drag one into a bonus slot; onto a full slot it replaces the card for 1 action)' : ''}:</div><div class="minis">${o.unused.map(tr =>
     card(tr, '', `${o.seat === s.you ? 'draggable' : ''} ${pickedTrade === tr.id ? 'picked' : ''}`).replace('<div class="minicard', o.seat === s.you ? `<div draggable="true" data-tradedrag="${tr.id}" class="minicard` : '<div class="minicard')).join('')}</div>` : '';
   return `<div class="tradeslot ${t ? '' : 'empty'}" data-host="${o.seat}"><div class="small muted">Bonus slot:</div>${slot}</div>${unused}`;
 }
 let pickedTrade = null, dragTrade = null;
-function placeTrade(id, host) { pickedTrade = null; dragTrade = null; send({ type: 'place', trade: id, host }); }
+function placeTrade(id, host, replace) { pickedTrade = null; dragTrade = null; send({ type: replace ? 'replace' : 'place', trade: id, host }); }
 document.addEventListener('dragstart', e => {
   const c = e.target.closest && e.target.closest('[data-tradedrag]'); if (!c) return;
   dragTrade = +c.dataset.tradedrag;
   e.dataTransfer.setData('text/plain', 'trade');
   e.dataTransfer.effectAllowed = 'move';
-  document.querySelectorAll('.tradeslot.empty').forEach(x => x.classList.add('ready'));
+  document.querySelectorAll('.tradeslot').forEach(x => x.classList.add('ready'));
 });
 document.addEventListener('dragend', () => { dragTrade = null; document.querySelectorAll('.tradeslot.ready, .tradeslot.over').forEach(x => x.classList.remove('ready', 'over')); });
-document.addEventListener('dragover', e => { const sl = e.target.closest && e.target.closest('.tradeslot.empty'); if (sl && dragTrade != null) { e.preventDefault(); sl.classList.add('over'); } });
+document.addEventListener('dragover', e => { const sl = e.target.closest && e.target.closest('.tradeslot'); if (sl && dragTrade != null) { e.preventDefault(); sl.classList.add('over'); } });
 document.addEventListener('dragleave', e => { const sl = e.target.closest && e.target.closest('.tradeslot'); if (sl) sl.classList.remove('over'); });
 document.addEventListener('drop', e => {
-  const sl = e.target.closest && e.target.closest('.tradeslot.empty'); if (!sl || dragTrade == null) return;
+  const sl = e.target.closest && e.target.closest('.tradeslot'); if (!sl || dragTrade == null) return;
   e.preventDefault();
-  placeTrade(dragTrade, +sl.dataset.host);
+  placeTrade(dragTrade, +sl.dataset.host, !sl.classList.contains('empty'));   // onto a full slot: replaces its card (1 action)
 });
 document.addEventListener('click', e => {
   const un = e.target.closest && e.target.closest('[data-unplace]');
   if (un) return send({ type: 'unplace', trade: +un.dataset.unplace });
-  const sl = e.target.closest && e.target.closest('.tradeslot.empty');
-  if (sl && pickedTrade != null) return placeTrade(pickedTrade, +sl.dataset.host);
+  const sl = e.target.closest && e.target.closest('.tradeslot');
+  if (sl && pickedTrade != null) return placeTrade(pickedTrade, +sl.dataset.host, !sl.classList.contains('empty'));
   const c = e.target.closest && e.target.closest('[data-tradedrag]');
   if (c) { pickedTrade = pickedTrade === +c.dataset.tradedrag ? null : +c.dataset.tradedrag; document.querySelectorAll('[data-tradedrag].picked').forEach(x => x.classList.remove('picked')); if (pickedTrade != null) c.classList.add('picked'); }
 });
