@@ -1362,13 +1362,13 @@ async function openAllCards() {
       <button class="tiny" data-artmove="0,-10" title="Show more of the top">↑</button><button class="tiny" data-artmove="0,10" title="Show more of the bottom">↓</button>
       <button class="tiny" data-artmove="-10,0" title="Show more of the left">←</button><button class="tiny" data-artmove="10,0" title="Show more of the right">→</button>
       <button class="tiny" data-artmove="reset" title="Back to the default">Reset</button><span class="small muted artpos">${esc(artPos[artId(art)] || dflt || DEFAULT_POS)}</span></div>` : '';
-  const item = (name, meta, text, art, dflt) => `<div${art ? ` class="hasart" style="--art:url('${art}')"` : ''}><div class="nm">${esc(name)}</div><div class="meta">${esc(meta)}</div><div>${esc(text || '')}</div>${artTools(art, dflt)}</div>`;
+  const item = (name, meta, text, art, dflt, req) => `<div${art || req ? ` class="${[art ? 'hasart' : '', req ? 'required' : ''].filter(Boolean).join(' ')}"${art ? ` style="--art:url('${art}')"` : ''}` : ''}${req ? ' title="Required: always in the era deck"' : ''}><div class="nm">${esc(name)}</div><div class="meta">${esc(meta)}</div><div>${esc(text || '')}</div>${artTools(art, dflt)}</div>`;
   const group = (title, kinds, era) => {
     const list = catalogue.cards.filter(c => kinds.includes(c.type) && (era === undefined || (c.eraCopies || {})[era] > 0 || (era === '' && !Object.keys(c.eraCopies || {}).length)));
     const copiesIn = c => era ? (c.eraCopies || {})[era] || 0 : c.copies || 0;
     const total = list.reduce((a, c) => a + copiesIn(c), 0);
     return list.length ? `<h3>${title} (${list.length} different, ${total} copies in all)</h3><div class="catalog">${list.map(c =>
-      item(c.name, [c.type === 'leader' ? 'great person' : c.type.replace('_', ' '), c.era, cost(c.cost) && 'cost ' + cost(c.cost), c.minPlayers && c.minPlayers + '+ players only', copiesIn(c) > 0 && `${copiesIn(c)} ${copiesIn(c) === 1 ? "copy" : "copies"} in ${era ? 'this era\'s' : 'the'} card list`].filter(Boolean).join(' · '), c.text, c.art, c.type === 'leader' ? '50% 0%' : null)).join('')}</div>` : '';
+      item(c.name, [c.type === 'leader' ? 'great person' : c.type.replace('_', ' '), c.era, cost(c.cost) && 'cost ' + cost(c.cost), c.minPlayers && c.minPlayers + '+ players only', copiesIn(c) > 0 && `${copiesIn(c)} ${copiesIn(c) === 1 ? "copy" : "copies"} in ${era ? 'this era\'s' : 'the'} card list`].filter(Boolean).join(' · '), c.text, c.art, c.type === 'leader' ? '50% 0%' : null, c.type === 'tech' && c.required)).join('')}</div>` : '';
   };
   const types = [...new Set(catalogue.cards.map(c => c.type))].filter(t => t !== 'great_wonder');
   const names = { leader: 'Great people', era_trigger: 'End-of-era cards', hostility: 'Hostility cards', tech: 'Techs', action: 'Actions', response: 'Responses', minor_wonder: 'Minor wonders', great_wonder: 'Great wonders', city_state: 'City states', event: 'Events' };

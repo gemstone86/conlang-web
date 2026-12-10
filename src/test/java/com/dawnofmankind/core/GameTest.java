@@ -430,6 +430,36 @@ class GameTest {
     }
 
     @Test
+    void theLastPersonIsNeverLostItCostsStabilityInstead() throws Exception {
+        Game g = game(1, 24);
+        Player p = g.players.get(0);
+        for (Player.Building b : p.buildings) b.workers = 0;
+        p.idle = 3;
+        var lose = Game.class.getDeclaredMethod("losePopulation", Player.class, int.class);
+        lose.setAccessible(true);
+        int stability = g.stability;
+        lose.invoke(g, p, 2);
+        assertEquals(1, p.population());
+        assertEquals(stability, g.stability, "losing people who are not the last costs no stability");
+        lose.invoke(g, p, 5);
+        assertEquals(1, p.population(), "the last person stays");
+        assertEquals(stability - 1, g.stability, "Stability -1 instead");
+    }
+
+    @Test
+    void youCannotSendYourLastPersonAsASettler() throws Exception {
+        Game g = game(1, 24);
+        Player p = g.players.get(0);
+        assertTrue(p.population() >= 1);
+        g.frontier.get(0).land.def.special = true;                          // a land that needs settlers
+        g.frontier.get(0).land.def.populationPerPlayer = 5;
+        var m = Game.class.getDeclaredMethod("landPayment", Player.class, Map.class, Map.class, boolean.class);
+        m.setAccessible(true);
+        var ex = assertThrows(java.lang.reflect.InvocationTargetException.class, () -> m.invoke(g, p, Map.of("land", g.frontier.get(0).land.id, "population", p.population()), Map.of(), true));
+        assertTrue(ex.getCause() instanceof GameException);
+    }
+
+    @Test
     void aTradingCardDroppedOnAFullSlotReplacesItForOneAction() {
         Game g = game(2, 24);
         Player p = g.players.get(0), other = g.players.get(1);

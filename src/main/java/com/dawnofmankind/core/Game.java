@@ -1783,7 +1783,7 @@ public final class Game {
             if (p.res.get(r) < give.get(r) + reserved.getOrDefault(r, 0)) throw new GameException("Not enough " + r.key() + ".");
         }
         if (troops > p.army - p.committed) throw new GameException("You have " + (p.army - p.committed) + " free troops.");
-        if (settlers > p.population()) throw new GameException("You don't have that many people.");
+        if (settlers > p.population() - 1) throw new GameException("You must keep at least one person at home: you can send " + Math.max(0, p.population() - 1) + " settlers.");
         boolean done = Res.isZero(settleLeft(f)) && f.troopsPaid >= settleTroops(f) && f.settlersPaid >= settleSettlers(f);
         if (!allowEmpty && !done && Res.isZero(give) && troops == 0 && settlers == 0) throw new GameException("Send something the " + f.land.def.name + " still needs.");
         return new LandPayment(f, give, troops, settlers);
@@ -2559,9 +2559,11 @@ public final class Game {
         }
     }
 
+    /** People are lost one by one, but never the last one: if the last person would go, the tribe loses 1 Stability instead. */
     private void losePopulation(Player p, int n) {
-        boolean had = p.population() > 0;
+        boolean spared = false;
         for (int i = 0; i < n; i++) {
+            if (p.population() <= 1) { spared = true; break; }
             if (p.idle > 0) {
                 p.idle--;
                 continue;
@@ -2570,10 +2572,9 @@ public final class Game {
             if (b == null || b.workers == 0) break;
             b.workers--;
         }
-        if (had && p.population() == 0) {
+        if (spared) {
             stability--;
-            log(p.name + "'s people are gone. Stability -1 (now " + stability + ").");
-            addCrisis("random");
+            log(p.name + "'s last person is spared. Stability -1 instead (now " + stability + ").");
         }
     }
 

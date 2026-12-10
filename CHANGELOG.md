@@ -1,5 +1,9 @@
 # Changes
 
+## v1.143.0 (combined app)
+- **Dawn of Mankind: you can't lose your last person.** When a loss (starvation, a plague, a meteor, an invasion) would take a player's last Population, they keep that person and the tribe loses 1 Stability instead (once per loss). Sending settlers can no longer take your last person either. The old "the people are gone" crisis is removed.
+- **All cards:** required techs (always in their era's deck) have a glowing gold border.
+
 ## v1.142.0 (combined app)
 - **Dawn of Mankind: the colony rules are explained in the realm panel**, and the word "colony" (panel, land cards, card texts) shows a short explanation when you hover it. Spearmen now reads "+1 strength to your troops. Troops cost +1 production to train. +0.5 food upkeep per round."
 

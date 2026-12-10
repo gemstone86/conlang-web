@@ -531,6 +531,7 @@ public final class View {
             m.put("copies", copies);
             m.put("eraCopies", perEra);
             if (d.minPlayers > 1) m.put("minPlayers", d.minPlayers);
+            if (d.required) m.put("required", true);
             cards.add(m);
         }
         out.put("cards", cards);
