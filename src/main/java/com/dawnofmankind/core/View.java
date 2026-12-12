@@ -283,7 +283,12 @@ public final class View {
             pm.put("freeTech", g.freeTechAvailable(p));
             pm.put("wonderUpkeep", g.wonderUpkeep(p));
             pm.put("minorWonders", p.minorWonders.stream().map(View::def).toList());
-            pm.put("hand", p.hand.stream().map(View::card).toList());          // a team game: everyone may look at the others' hands
+            pm.put("hand", p.hand.stream().map(c -> {
+                Map<String, Object> cm = card(c);
+                String why = blockedReason(g, p, c);
+                if (why != null) cm.put("blocked", why);
+                return cm;
+            }).toList());          // a team game: everyone may look at the others' hands
             pm.put("done", p.done);
             pm.put("actions", p.actions);
             if (p.cheat) pm.put("cheat", true);
@@ -594,6 +599,23 @@ public final class View {
         });
         out.put("keywords", kws);
         return out;
+    }
+
+    /** Why a card in this player's hand can never be played right now, whatever they spend (null if nothing stops it). */
+    static String blockedReason(Game g, Player p, CardInst c) {
+        CardDef d = c.def;
+        if (d.type == CardType.RESPONSE) return null;                 // the client says when responses can be played
+        if (d.type == CardType.TECH || d.type == CardType.MINOR_WONDER) {
+            if (p.owns(d)) return "You already have " + d.name + ".";
+        }
+        if (d.type == CardType.TECH) {
+            for (Player o : g.players) if (o.techs.contains(d)) return (o == p ? "You have" : o.name + " has") + " already researched " + d.name + ": it helps everyone.";
+        }
+        if (d.effects.stream().anyMatch(e -> e.containsKey("preemptiveStrike"))) {
+            if (g.threat <= 0) return "No enemies are massing: there is no one to strike.";
+            if (p.army - p.committed < 1) return "You have no free troops to send.";
+        }
+        return null;
     }
 
     /** A card in a trade slot or an unused pile: its card, its owner and what it does. */

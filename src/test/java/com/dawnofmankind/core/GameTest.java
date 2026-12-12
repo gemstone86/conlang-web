@@ -460,6 +460,18 @@ class GameTest {
     }
 
     @Test
+    void aCardThatCannotBePlayedSaysWhy() {
+        Game g = game(2, 24);
+        Player p = g.players.get(0), other = g.players.get(1);
+        Game.CardInst tech = card(g, "pottery");
+        assertNull(View.blockedReason(g, p, tech));
+        other.techs.add(tech.def);
+        assertEquals("Player 2 has already researched Pottery: it helps everyone.".replace("Player 2", other.name), View.blockedReason(g, p, tech));
+        g.threat = 0;
+        assertEquals("No enemies are massing: there is no one to strike.", View.blockedReason(g, p, card(g, "preemptive_strike")));
+    }
+
+    @Test
     void aTradingCardDroppedOnAFullSlotReplacesItForOneAction() {
         Game g = game(2, 24);
         Player p = g.players.get(0), other = g.players.get(1);

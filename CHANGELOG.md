@@ -1,5 +1,8 @@
 # Changes
 
+## v1.144.0 (combined app)
+- **Dawn of Mankind: a card in your hand that can't be played tells you why when you hover it** (a red note across the top of the card). It says: not your turn or the turns phase, you're done for the round, no actions left, what you're short of (e.g. "You need 4 influence (you have 2)"), no territory or player to put it on, no unsettled territory for a colony, no free troops, you already have it, someone already researched that tech, or no enemies to strike.
+
 ## v1.143.0 (combined app)
 - **Dawn of Mankind: you can't lose your last person.** When a loss (starvation, a plague, a meteor, an invasion) would take a player's last Population, they keep that person and the tribe loses 1 Stability instead (once per loss). Sending settlers can no longer take your last person either. The old "the people are gone" crisis is removed.
 - **All cards:** required techs (always in their era's deck) have a glowing gold border.

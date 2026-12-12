@@ -1062,11 +1062,41 @@ $('civPanel').onclick = e => {
   }
 };
 
+// Why a card in your hand can't be played right now ('' if it can): shown on the card when you hover it.
+function whyNot(c, faceUp, opts) {
+  const s = state, p = me();
+  if (c.type === 'response') return '';
+  if (c.blocked) return c.blocked;
+  if (s.result) return 'The game is over.';
+  if (s.phase !== 'turns') return 'Cards are played in the turns phase.';
+  if (p.done) return 'You are done for the round.';
+  if (s.actionsLeft <= 0) return 'You have no actions left this round.';
+  const short = cost => RES.filter(k => (p.resources[k] || 0) < (cost?.[k] || 0)).map(k => `${cost[k]} ${k} (you have ${p.resources[k] || 0})`);
+  if (c.type === 'leader') {
+    const have = RES.reduce((n, k) => n + (p.resources[k] || 0), 0);
+    return have >= s.leaderCost ? '' : `You need ${s.leaderCost} resources of any kind (you have ${have}).`;
+  }
+  const lack = short(c.cost);
+  if (lack.length && !(c.type === 'tech' && p.freeTech)) return 'You need ' + lack.join(' and ') + '.';
+  if (c.target === 'land' && !faceUp.length) return 'There is no unsettled territory to turn into a colony.';
+  if (opts && !opts.length) return c.target === 'territory' ? 'You have no territory it can be used on.' : 'There is no player to put it on.';
+  if (c.target === 'troops' && p.army - p.committed < 1) return 'You have no free troops to send.';
+  return '';
+}
 function renderHand() {
   const s = state, p = me(), act = canAct();
   const others = s.players.filter(o => o.seat !== s.you);
   const over = p.hand.length > p.handLimit;
+  const faceUpLands = s.frontier.filter(f => !f.fromEvent && !f.opened);
+  const optsFor = c => c.target === 'territory' ? s.realm.filter(t => !t.cored)
+    : c.target === 'player' ? others
+    : c.target === 'host' ? s.players.filter(o => !c.otherOnly || o.seat !== s.you) : null;
   const cards = p.hand.map(c => {
+    const html = renderHandCard(c);
+    const why = whyNot(c, faceUpLands, optsFor(c));
+    return why ? html.replace('<div class="cardx ', `<div data-why="${esc(why)}" class="cardx blocked `) : html;
+  }).join('');
+  function renderHandCard(c) {
     const playable = c.type !== 'response';
     const give = others.length && p.giveCards ? `<label class="small" style="margin:0"><input type="checkbox" data-pickgive="${c.id}" data-keep="pg-${c.id}"> give</label>` : '';
     if (c.target === 'land') {
@@ -1093,7 +1123,7 @@ function renderHand() {
     const pickTarget = strikeInput + (opts ? `<select id="tgt-${c.id}" data-keep="tgt-${c.id}">${opts.map(([v, t]) => `<option value="${v}">${esc(t)}</option>`).join('')}</select>` : '');
     return cardHtml(c, `${tradeInputs}<div class="actions">${pickTarget}${playable ? `<button ${act && (affordable(c.cost) || (c.type === 'tech' && me().freeTech)) && (!opts || opts.length) ? '' : 'disabled'} data-play="${c.id}" data-target="${c.target || ''}">Play (1 action)</button>` : '<span class="small muted">Play it when an event strikes.</span>'}
       <button class="tiny" data-discard="${c.id}">Discard</button>${give}</div>`);
-  }).join('');
+  }
   const giveBar = others.length && p.giveCards ? `<div class="row small">Roman Roads: give up to ${p.giveCards} ticked cards to
       <select id="giveCardsTo" data-keep="giveCardsTo">${others.map(o => `<option value="${o.seat}">${esc(o.name)}</option>`).join('')}</select>
       <button ${act ? '' : 'disabled'} data-givecards>Give (1 action)</button></div>` : '';
