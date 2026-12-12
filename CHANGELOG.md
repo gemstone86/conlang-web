@@ -1,5 +1,8 @@
 # Changes
 
+## v1.146.0 (combined app)
+- **Dawn of Mankind: "Colonization value" is now a keyword.** Hover it (on land cards, the territories panel and the card list) to see what it does.
+
 ## v1.145.0 (combined app)
 - **Dawn of Mankind:** Gather the Tribe now costs 3 food (was 2) and Census costs 2 food (was 1), each for +1 Population.
 

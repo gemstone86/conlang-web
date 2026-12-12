@@ -325,6 +325,10 @@ keywords:
     name: "Stability"
     match: [stability, happiness]
     text: "The tribe's shared mood. It starts at 10 and the game is lost if it reaches 0. Raids, invasions, revolts, crises and starvation lower it; techs, wonders and some events raise it."
+  colonization_value:
+    name: "Colonization value"
+    match: [colonization value]
+    text: "Coasts and oceans in your realm make settling cheaper. Each point takes 1 resource per player off the cost of the next ordinary territory: production first, then food. The sum of all your territories' points is shown under the unsettled territories."
   health_test:
     name: "Health test"
     match: [health test]
