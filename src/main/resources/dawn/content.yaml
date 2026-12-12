@@ -1858,8 +1858,8 @@ cards:
     category: invasion
     lasts:
       rounds: 10
-      everyRound: [{threat: 2}, {invadeIfStronger: nomad_invasion}]
-    text: "When this event happens, a crisis begins that lasts 10 rounds. Each round +2 enemies mass. Whenever they outnumber the tribe's military strength, they invade at once."
+      everyRound: [{threat: 1}, {invadeIfStronger: nomad_invasion}]
+    text: "When this event happens, a crisis begins that lasts 10 rounds. Each round +1 enemy masses. Whenever they outnumber the tribe's military strength, they invade at once."
   sea_peoples:
     name: The Sea Peoples
     type: event

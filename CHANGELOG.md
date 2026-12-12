@@ -1,5 +1,8 @@
 # Changes
 
+## v1.148.0 (combined app)
+- **Dawn of Mankind: Rise of a Nomad Empire** now adds +1 enemy massing every round (was +2) for its 10 rounds; it still invades at once if they outnumber the tribe's strength.
+
 ## v1.147.0 (combined app)
 - **Dawn of Mankind: the food tally includes the unhappiness upkeep.** The food income shown (and the "where it comes from" list, as an "Unhappiness" line) now takes off the extra food for every point of happiness the tribe lacks, so it matches what the round really costs.
 

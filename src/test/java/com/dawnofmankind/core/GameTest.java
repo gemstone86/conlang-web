@@ -377,6 +377,7 @@ class GameTest {
         while (g.round == round && g.result == null) bot.step(g);
         assertEquals(1, g.crises.size());
         assertTrue(g.crises.get(0).roundsDone == 1);
+        assertTrue(g.log.stream().anyMatch(l -> l.contains("+1 enem")) || g.threat >= 1, "+1 enemy masses each round");
     }
 
     @Test
