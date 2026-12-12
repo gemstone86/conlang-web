@@ -1,5 +1,8 @@
 # Changes
 
+## v1.145.0 (combined app)
+- **Dawn of Mankind:** Gather the Tribe now costs 3 food (was 2) and Census costs 2 food (was 1), each for +1 Population.
+
 ## v1.144.0 (combined app)
 - **Dawn of Mankind: a card in your hand that can't be played tells you why when you hover it** (a red note across the top of the card). It says: not your turn or the turns phase, you're done for the round, no actions left, what you're short of (e.g. "You need 4 influence (you have 2)"), no territory or player to put it on, no unsettled territory for a colony, no free troops, you already have it, someone already researched that tech, or no enemies to strike.
 

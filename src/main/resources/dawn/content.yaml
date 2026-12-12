@@ -1000,9 +1000,9 @@ cards:
   gather_the_tribe:
     name: Gather the Tribe
     type: action
-    cost: {food: 2}
+    cost: {food: 3}
     effects: [{population: 1}]
-    text: Pay 2 food for +1 Population.
+    text: Pay 3 food for +1 Population.
   long_day:
     name: A Long Day
     type: action
@@ -1042,9 +1042,9 @@ cards:
   census:
     name: Census
     type: action
-    cost: {food: 1}
+    cost: {food: 2}
     effects: [{population: 1}]
-    text: Pay 1 food for +1 Population.
+    text: Pay 2 food for +1 Population.
   festival:
     name: Festival
     type: action
