@@ -1,5 +1,8 @@
 # Changes
 
+## v1.147.0 (combined app)
+- **Dawn of Mankind: the food tally includes the unhappiness upkeep.** The food income shown (and the "where it comes from" list, as an "Unhappiness" line) now takes off the extra food for every point of happiness the tribe lacks, so it matches what the round really costs.
+
 ## v1.146.0 (combined app)
 - **Dawn of Mankind: "Colonization value" is now a keyword.** Hover it (on land cards, the territories panel and the card list) to see what it does.
 

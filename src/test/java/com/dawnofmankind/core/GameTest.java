@@ -460,6 +460,18 @@ class GameTest {
     }
 
     @Test
+    void theFoodTallyIncludesTheUnhappinessUpkeep() {
+        Game g = game(1, 24);
+        Player p = g.players.get(0);
+        for (Player.Building b : p.buildings) b.workers = 0;
+        p.idle = g.happiness(p);                                 // exactly as many people as happiness
+        int calm = View.income(g, p, g.mods(p)).get("food");
+        p.idle++;                                                // one more person: 1 food to feed and 1 more for being unhappy
+        assertEquals(1, g.happinessLack(p));
+        assertEquals(calm - 2, View.income(g, p, g.mods(p)).get("food"));
+    }
+
+    @Test
     void aCardThatCannotBePlayedSaysWhy() {
         Game g = game(2, 24);
         Player p = g.players.get(0), other = g.players.get(1);

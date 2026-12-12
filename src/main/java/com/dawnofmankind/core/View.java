@@ -438,6 +438,11 @@ public final class View {
         EnumMap<Res, Integer> feed = Res.empty();
         feed.put(Res.FOOD, -(p.population() * g.content.rules.foodUpkeepPerPop));
         add.accept("Feeding " + p.population() + " people", feed);
+        if (g.happinessLack(p) > 0) {
+            EnumMap<Res, Integer> unhappy = Res.empty();
+            unhappy.put(Res.FOOD, -g.happinessLack(p));
+            add.accept("Unhappiness (" + g.happinessLack(p) + " short of " + p.population() + " happiness)", unhappy);
+        }
         EnumMap<Res, Integer> troops = Res.empty();
         troops.put(Res.FOOD, -g.troopUpkeep(p));
         add.accept("Upkeep for troops", troops);
@@ -496,7 +501,7 @@ public final class View {
             var bonus = m.perWorker.get(b.def.id);
             if (bonus != null) bonus.forEach((r, n) -> out.merge(r.key(), n * w, Integer::sum));
         }
-        out.merge(Res.FOOD.key(), -(p.population() * g.content.rules.foodUpkeepPerPop + g.troopUpkeep(p)), Integer::sum);
+        out.merge(Res.FOOD.key(), -(p.population() * g.content.rules.foodUpkeepPerPop + g.troopUpkeep(p) + g.happinessLack(p)), Integer::sum);   // each point of happiness short costs 1 more food
         return out;
     }
 
