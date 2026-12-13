@@ -1522,8 +1522,8 @@ cards:
     name: Professional Armies
     type: tech
     cost: {research: 5, production: 2}
-    effects: [{troopStrength: 1}]
-    text: "Bonus slot (Warriors only): every troop counts for +1 more strength."
+    effects: [{unitSlots: {warriors: 1}}, {troopStrength: 1}]
+    text: "Always on: +1 bonus slot for your Warriors. Bonus slot (Warriors only): +1 strength to your troops."
   aqueducts:
     name: Aqueducts
     type: minor_wonder

@@ -43,7 +43,7 @@ public final class Effects {
     static final Set<String> IMMEDIATE = Set.of("gain", "lose", "population", "army", "stability", "health", "draw",
             "extraActions", "addCrisis", "destroyBuilding", "freeBuilding", "discover", "colony", "civilWar", "enemy", "settle", "core", "preemptiveStrike", "removeLand", "coreTerritory", "hostility",
             "wonderGift", "threat", "enemyCard", "invadeIfStronger", "raidAll", "invasion", "healthTest", "trade", "steal", "gainChoice");
-    static final Set<String> LASTING = Set.of("income", "perWorker", "handLimit", "actionsPerTurn", "raidDefense",
+    static final Set<String> LASTING = Set.of("unitSlots", "income", "perWorker", "handLimit", "actionsPerTurn", "raidDefense",
             "mitigate", "buildDiscount", "sharedPool", "victoryPoints", "invasionDefense", "faceUpLands", "settleDiscount", "freeSettlers", "strengthPerTwoTroops", "giveCards", "freeRecruit", "strengthBonus", "ownStrengthPerTwoTroops", "maxSlots", "buildCost", "wonderGrowth", "eventUnder", "actionsToHand",
             "growthDiscount", "wonderDouble", "incomePerTerritory", "noEnemy", "halveEnemy", "healthMod", "troopStrength", "recruitExtra", "troopUpkeep", "freeTech", "buildingDiscount", "halveWonderUpkeep", "unlockBuilding", "unlockBuildingOnce", "retireBuilding", "invasionStrength", "settlerCost", "raidDraw", "idleIncome", "eraDeckAdd", "buildingUpkeep");
     static final Set<String> RESPONSE = Set.of("defense", "halve", "cancel", "healthBonus");
@@ -91,6 +91,8 @@ public final class Effects {
         public final EnumMap<Res, Integer> perTerritory = Res.empty();
         /** Extra worker slots a player may have per building type (a leader like the Great Hunter). */
         public final Map<String, Integer> maxSlots = new HashMap<>();
+        /** Extra bonus slots for the army ("warriors") or the idle people ("population"): Professional Armies. */
+        public final Map<String, Integer> unitSlots = new HashMap<>();
         /** Buildings that cost a fixed amount instead (the First Shaman's temples). */
         public final Map<String, EnumMap<Res, Integer>> fixedCost = new HashMap<>();
         public final EnumMap<Res, Integer> settleDiscount = Res.empty();
@@ -156,6 +158,7 @@ public final class Effects {
                 case "incomePerTerritory" -> Res.parse(v).forEach((r, n) -> perTerritory.merge(r, n, Integer::sum));
                 case "ownStrengthPerTwoTroops" -> ownStrengthPerTwoTroops += Y.toInt(v);
                 case "maxSlots" -> Y.map(v).forEach((b, n) -> maxSlots.merge(b, Y.toInt(n), Integer::sum));
+                case "unitSlots" -> Y.map(v).forEach((b, n) -> unitSlots.merge(b, Y.toInt(n), Integer::sum));
                 case "buildCost" -> {
                     Map<String, Object> m = new HashMap<>(Y.map(v));
                     String building = String.valueOf(m.remove("building"));

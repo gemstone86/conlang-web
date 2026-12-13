@@ -2668,7 +2668,7 @@ public final class Game {
             boolean war = target.equals("warriors");
             if (!slotKind(d).equals(war ? "warriors" : "population")) throw new GameException(d.name + " doesn't fit " + (war ? "the warriors" : "the population") + ".");
             List<CardDef> list = war ? p.warriorUpgrades : p.populationUpgrades;
-            if (list.size() >= content.rules.unitSlots.getOrDefault(target, 0)) throw new GameException("The " + target + " have no free bonus slot.");
+            if (list.size() >= unitSlotCount(p, target)) throw new GameException("The " + target + " have no free bonus slot.");
             list.add(d);
             log(p.name + " puts " + d.name + " into the " + target + ".");
             return;
@@ -2679,6 +2679,11 @@ public final class Game {
         if (!d.slotIn.isEmpty() && !d.slotIn.contains(b.def.id)) throw new GameException(d.name + " only fits " + d.slotIn.stream().map(x -> content.buildings.get(x).name).collect(Collectors.joining(" or ")) + ".");
         b.upgrades.add(d);
         log(p.name + " puts " + d.name + " into the " + b.def.name + ".");
+    }
+
+    /** Bonus slots of the army ("warriors") or the idle people ("population"): the rule's, plus what technologies add. */
+    public int unitSlotCount(Player p, String kind) {
+        return content.rules.unitSlots.getOrDefault(kind, 0) + mods(p).unitSlots.getOrDefault(kind, 0);
     }
 
     /** Takes a card out of its upgrade slot (1 action). */

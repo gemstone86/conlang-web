@@ -272,7 +272,7 @@ public final class View {
             Map<String, Object> units = new LinkedHashMap<>();
             for (String k : List.of("warriors", "population")) {
                 Map<String, Object> um = new LinkedHashMap<>();
-                um.put("slots", g.content.rules.unitSlots.getOrDefault(k, 0));
+                um.put("slots", g.unitSlotCount(p, k));
                 um.put("upgrades", (k.equals("warriors") ? p.warriorUpgrades : p.populationUpgrades).stream().map(View::def).toList());
                 units.put(k, um);
             }

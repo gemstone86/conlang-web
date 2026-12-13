@@ -1,5 +1,8 @@
 # Changes
 
+## v1.150.0 (combined app)
+- **Dawn of Mankind: Professional Armies** adds one more bonus slot to your Warriors (two in all) as soon as it is researched. Its own bonus is still +1 strength to your troops, from the Warriors slot.
+
 ## v1.149.0 (combined app)
 - **Dawn of Mankind: it is now clear that winning a raid still costs troops.** Every raid card says "Even if you win, half the troops that fight (rounded up) are lost", the Raid keyword explains it, and the log reads "X drives off Y (defense 9 vs 5), but even a win costs troops: 4 troops fought and 2 are lost."
 

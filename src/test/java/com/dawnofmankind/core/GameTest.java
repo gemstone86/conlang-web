@@ -473,6 +473,16 @@ class GameTest {
     }
 
     @Test
+    void professionalArmiesAddsASecondBonusSlotToTheWarriors() {
+        Game g = game(1, 24);
+        Player p = g.players.get(0);
+        assertEquals(1, g.unitSlotCount(p, "warriors"));
+        p.techs.add(C.cards.get("legion_tactics"));
+        assertEquals(2, g.unitSlotCount(p, "warriors"));
+        assertEquals(0, g.unitSlotCount(p, "population"));
+    }
+
+    @Test
     void aCardThatCannotBePlayedSaysWhy() {
         Game g = game(2, 24);
         Player p = g.players.get(0), other = g.players.get(1);
