@@ -2171,7 +2171,7 @@ public final class Game {
         int lost = (spent + 1) / 2;
         if (defense >= s) {
             t.army -= lost;
-            log(t.name + " drives off " + d.name + " (defense " + defense + " vs " + s + ")" + (lost > 0 ? ", losing " + lost + " troops." : "."));
+            log(t.name + " drives off " + d.name + " (defense " + defense + " vs " + s + ")" + (lost > 0 ? ", but even a win costs troops: " + spent + " troops fought and " + lost + " are lost." : "."));
             return;
         }
         int shortfall = s - defense;

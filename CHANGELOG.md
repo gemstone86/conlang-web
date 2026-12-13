@@ -1,5 +1,8 @@
 # Changes
 
+## v1.149.0 (combined app)
+- **Dawn of Mankind: it is now clear that winning a raid still costs troops.** Every raid card says "Even if you win, half the troops that fight (rounded up) are lost", the Raid keyword explains it, and the log reads "X drives off Y (defense 9 vs 5), but even a win costs troops: 4 troops fought and 2 are lost."
+
 ## v1.148.0 (combined app)
 - **Dawn of Mankind: Rise of a Nomad Empire** now adds +1 enemy massing every round (was +2) for its 10 rounds; it still invades at once if they outnumber the tribe's strength.
 

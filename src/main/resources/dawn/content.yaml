@@ -344,7 +344,7 @@ keywords:
   raid:
     name: "Raid"
     match: [raid, raids]
-    text: "A strike on one player. Their defense (troops they have not committed elsewhere, plus raid defense and response cards) must reach the raid's strength. Each point short repeats the raid's losses and costs 1 Stability. Half the troops that fought (rounded up) are lost."
+    text: "A strike on one player. Their defense (troops they have not committed elsewhere, plus raid defense and response cards) must reach the raid's strength. Each point short repeats the raid's losses and costs 1 Stability. Winning is not free: the troops that fight (up to the raid's strength) are spent, and half of them, rounded up, are lost even when the raid is driven off."
   invasion:
     name: "Invasion"
     match: [invasion, invasions]
@@ -1243,7 +1243,7 @@ cards:
     kind: raid
     draws: {base: 0, perEra: 1}
     perShortfall: [{lose: {food: 1}}]
-    text: "When this event happens, a raid strikes: draw the era number of enemy cards (Prehistoric 1, Ancient 2). Each point short costs 1 food."
+    text: "When this event happens, a raid strikes: draw the era number of enemy cards (Prehistoric 1, Ancient 2). Each point short costs 1 food. Even if you win, half the troops that fight (rounded up) are lost."
   legendary_predator:
     name: Legendary Predator
     type: event
@@ -1251,7 +1251,7 @@ cards:
     kind: raid
     strength: {base: 2, perPlayer: 1}
     perShortfall: [{lose: {food: 2}}]
-    text: "When this event happens, a raid strikes with a fixed strength of players + 2 (no enemy cards are drawn). Each point short costs 2 food."
+    text: "When this event happens, a raid strikes with a fixed strength of players + 2 (no enemy cards are drawn). Each point short costs 2 food. Even if you win, half the troops that fight (rounded up) are lost."
   rival_tribe:
     name: Rival Tribe
     type: event
@@ -1259,7 +1259,7 @@ cards:
     kind: raid
     draws: {base: 1, perEra: 1}
     perShortfall: [{lose: {food: 1, production: 1}}]
-    text: "When this event happens, a raid strikes: draw the era number + 1 enemy cards. Each point short costs 1 food and 1 production."
+    text: "When this event happens, a raid strikes: draw the era number + 1 enemy cards. Each point short costs 1 food and 1 production. Even if you win, half the troops that fight (rounded up) are lost."
   wandering_horde:
     name: Wandering Horde
     type: event
@@ -1455,7 +1455,7 @@ cards:
     kind: raid
     draws: {base: 3, perEra: 1}
     perShortfall: [{lose: {food: 1, production: 1, culture: 1}}]
-    text: "When this event happens, a raid strikes: draw the era number + 3 enemy cards. Each point short costs 1 food, 1 production and 1 culture."
+    text: "When this event happens, a raid strikes: draw the era number + 3 enemy cards. Each point short costs 1 food, 1 production and 1 culture. Even if you win, half the troops that fight (rounded up) are lost."
   goths_invade:
     name: Barbarian Invasion
     type: event
@@ -1575,7 +1575,7 @@ cards:
       stages:
         - [{raidAll: {card: hannibal_raid}}]
         - [{invasion: hannibal_invasion}]
-    text: "When this event happens, a crisis begins that lasts 2 rounds. Every round a strength-5 card is added to the enemy deck for good. First a raid strikes every player, then an invasion. If a player has Hannibal as leader, the card is cancelled and that player gains 4 Influence instead."
+    text: "When this event happens, a crisis begins that lasts 2 rounds. Every round a strength-5 card is added to the enemy deck for good. First a raid strikes every player, then an invasion. If a player has Hannibal as leader, the card is cancelled and that player gains 4 Influence instead. Even if you win, half the troops that fight (rounded up) are lost."
   hannibal_raid:
     name: Hannibal's Raid
     type: event
@@ -1584,7 +1584,7 @@ cards:
     kind: raid
     draws: {base: 0, perEra: 2}
     perShortfall: [{lose: {food: 1, production: 1}}]
-    text: "When this event happens, a raid strikes: draw 2 enemy cards for every era number. Each point short costs 1 food and 1 production."
+    text: "When this event happens, a raid strikes: draw 2 enemy cards for every era number. Each point short costs 1 food and 1 production. Even if you win, half the troops that fight (rounded up) are lost."
   false_flag_invasion:
     name: False Flag Invasion
     type: event
@@ -1611,7 +1611,7 @@ cards:
     kind: raid
     draws: {base: 2, perEra: 1}
     perShortfall: [{lose: {food: 1, production: 1}}]
-    text: "When this event happens, a raid strikes: draw the era number + 2 enemy cards. Each point short costs 1 food and 1 production."
+    text: "When this event happens, a raid strikes: draw the era number + 2 enemy cards. Each point short costs 1 food and 1 production. Even if you win, half the troops that fight (rounded up) are lost."
   nomad_raiders:
     name: Nomad Raiders
     type: event
@@ -1619,7 +1619,7 @@ cards:
     kind: raid
     draws: {base: 2, perEra: 1}
     perShortfall: [{lose: {food: 1, production: 1}}]
-    text: "When this event happens, a raid strikes: draw the era number + 2 enemy cards. Each point short costs 1 food and 1 production. This card is only in the deck when Plough and Spear was drawn."
+    text: "When this event happens, a raid strikes: draw the era number + 2 enemy cards. Each point short costs 1 food and 1 production. This card is only in the deck when Plough and Spear was drawn. Even if you win, half the troops that fight (rounded up) are lost."
   chariot_raiders:
     name: Chariot Raiders
     type: event
@@ -1627,7 +1627,7 @@ cards:
     kind: raid
     draws: {base: 3, perEra: 1}
     perShortfall: [{lose: {food: 1, production: 1, culture: 1}}]
-    text: "When this event happens, a raid strikes: draw the era number + 3 enemy cards. Each point short costs 1 food, 1 production and 1 culture."
+    text: "When this event happens, a raid strikes: draw the era number + 3 enemy cards. Each point short costs 1 food, 1 production and 1 culture. Even if you win, half the troops that fight (rounded up) are lost."
   hill_tribes:
     name: The Hill Tribes Invade
     type: event
@@ -1890,7 +1890,7 @@ cards:
     kind: raid
     draws: {base: 0, perEra: 4}
     perShortfall: [{lose: {food: 1, production: 1}}]
-    text: "When this event happens, a raid strikes: draw 4 enemy cards for every era number (8 in the Ancient era). Each point short costs 1 food and 1 production."
+    text: "When this event happens, a raid strikes: draw 4 enemy cards for every era number (8 in the Ancient era). Each point short costs 1 food and 1 production. Even if you win, half the troops that fight (rounded up) are lost."
   sea_peoples_invasion:
     name: Sea Peoples' Landing
     type: event
