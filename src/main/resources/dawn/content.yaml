@@ -950,8 +950,8 @@ cards:
     name: Code of Laws
     type: tech
     cost: {research: 5, culture: 2}
-    effects: [{stability: 2}]
-    text: +2 Stability.
+    effects: [{stability: 2}, {upgradeSlots: {village: 1}}]
+    text: "+2 Stability. Always on: +1 bonus slot in every village."
   horseback_riding:
     name: Horseback Riding
     type: tech

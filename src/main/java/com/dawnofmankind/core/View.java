@@ -252,7 +252,7 @@ public final class View {
                 each.forEach((r, n) -> { if (n * g.working(p, b) != 0) makes.put(r, n * g.working(p, b)); });
                 bm.put("makes", makes);
                 bm.put("each", each);
-                bm.put("upgradeSlots", b.def.upgradeSlots);
+                bm.put("upgradeSlots", g.upgradeSlotCount(p, b));
                 bm.put("upgrades", b.upgrades.stream().map(View::def).toList());
                 if (p.seat == seat) {                                             // your own buildings: what expanding would do, or why it can't be done
                     Map<String, Object> ex = new LinkedHashMap<>();

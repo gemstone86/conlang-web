@@ -1,5 +1,8 @@
 # Changes
 
+## v1.151.0 (combined app)
+- **Dawn of Mankind: Code of Laws** now also gives every village +1 bonus slot (two in all) as soon as it is researched, besides its +2 Stability.
+
 ## v1.150.0 (combined app)
 - **Dawn of Mankind: Professional Armies** adds one more bonus slot to your Warriors (two in all) as soon as it is researched. Its own bonus is still +1 strength to your troops, from the Warriors slot.
 

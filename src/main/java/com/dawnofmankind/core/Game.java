@@ -2675,10 +2675,15 @@ public final class Game {
         }
         if (!slotKind(d).equals("building")) throw new GameException(d.name + " is for your warriors, not a building.");
         Building b = p.buildings.stream().filter(x -> x.id == Y.i(a, "building", -1)).findFirst().orElseThrow(() -> new GameException("You have no such building."));
-        if (b.upgrades.size() >= b.def.upgradeSlots) throw new GameException("The " + b.def.name + " has no free upgrade slot.");
+        if (b.upgrades.size() >= upgradeSlotCount(p, b)) throw new GameException("The " + b.def.name + " has no free upgrade slot.");
         if (!d.slotIn.isEmpty() && !d.slotIn.contains(b.def.id)) throw new GameException(d.name + " only fits " + d.slotIn.stream().map(x -> content.buildings.get(x).name).collect(Collectors.joining(" or ")) + ".");
         b.upgrades.add(d);
         log(p.name + " puts " + d.name + " into the " + b.def.name + ".");
+    }
+
+    /** Bonus slots of a building: its own, plus what technologies add to every building of its type. */
+    public int upgradeSlotCount(Player p, Building b) {
+        return b.def.upgradeSlots + mods(p).upgradeSlots.getOrDefault(b.def.id, 0);
     }
 
     /** Bonus slots of the army ("warriors") or the idle people ("population"): the rule's, plus what technologies add. */

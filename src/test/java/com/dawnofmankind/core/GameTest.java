@@ -483,6 +483,19 @@ class GameTest {
     }
 
     @Test
+    void codeOfLawsGivesEveryVillageAnExtraBonusSlot() {
+        Game g = game(1, 24);
+        Player p = g.players.get(0);
+        Player.Building village = new Player.Building(9998, C.buildings.get("village")), temple = new Player.Building(9999, C.buildings.get("temple"));
+        p.buildings.add(village);
+        p.buildings.add(temple);
+        assertEquals(1, g.upgradeSlotCount(p, village));
+        p.techs.add(C.cards.get("code_of_laws"));
+        assertEquals(2, g.upgradeSlotCount(p, village));
+        assertEquals(1, g.upgradeSlotCount(p, temple), "only villages");
+    }
+
+    @Test
     void aCardThatCannotBePlayedSaysWhy() {
         Game g = game(2, 24);
         Player p = g.players.get(0), other = g.players.get(1);
