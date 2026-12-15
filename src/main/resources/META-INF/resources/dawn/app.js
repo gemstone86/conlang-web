@@ -57,7 +57,42 @@ function themeSync() {
   };
   if (!theme.paused && themeSrc) themeFadeTo(0, () => { theme.pause(); start(); }); else start();
 }
-function mainTheme(which) { themeScreen = which; themeSync(); }
+function mainTheme(which) { themeScreen = which; themeSync(); panoSync(); }
+
+// Lobby panorama: lobby/1.jpg, 2.jpg, ... laid side by side (as many as exist). It pans from the left edge (darkness) to the
+// right edge (cities) in step with the main theme; if the music is off or blocked it follows the clock over the same length.
+const PANO_SECONDS = 236;
+let panoLoaded = false, panoRaf = 0, panoStart = 0;
+function panoSync() {
+  const box = $('panorama'), strip = $('panoStrip');
+  if (!box) return;
+  if (themeScreen !== 'lobby') { box.hidden = true; cancelAnimationFrame(panoRaf); panoRaf = 0; return; }
+  if (!panoLoaded) {
+    panoLoaded = true;
+    (function add(n) {
+      const img = new Image();
+      img.alt = '';
+      img.onload = () => { strip.appendChild(img); add(n + 1); };
+      img.onerror = () => { if (!strip.children.length) panoLoaded = false; };
+      img.src = 'lobby/' + n + '.jpg';
+    })(1);
+  }
+  if (box.hidden) panoStart = performance.now();
+  box.hidden = false;
+  if (!panoRaf) panoRaf = requestAnimationFrame(panoTick);
+}
+function panoTick() {
+  panoRaf = 0;
+  const box = $('panorama'), strip = $('panoStrip');
+  if (themeScreen !== 'lobby' || box.hidden) return;
+  const dur = theme.duration > 0 && !theme.paused && themeSrc === THEMES.menu ? theme.duration : PANO_SECONDS;
+  const t = theme.duration > 0 && !theme.paused && themeSrc === THEMES.menu ? theme.currentTime : ((performance.now() - panoStart) / 1000) % dur;
+  const p = Math.min(1, t / dur);
+  const range = Math.max(0, strip.scrollWidth - window.innerWidth);
+  strip.style.transform = 'translateX(' + (-p * range).toFixed(1) + 'px)';
+  strip.style.opacity = (t > dur - 2 || t < 0.5) ? 0.15 : 1;      // dips as the loop restarts
+  panoRaf = requestAnimationFrame(panoTick);
+}
 $('musicBtn').onclick = () => { try { localStorage.setItem('dawnMusic', themeOn() ? 'off' : 'on'); } catch (e) {} themeSync(); };
 const themeWake = () => { if (themeTrack() && (theme.paused || themeSrc === null)) themeSync(); };
 document.addEventListener('pointerdown', themeWake);

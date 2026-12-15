@@ -337,3 +337,12 @@ details summary { cursor: pointer; color: var(--bone-dim); font-size: .88rem; }
 /* a hand card that can't be played: hovering it says why */
 .cardx { position: relative; }
 .cardx.blocked:hover::after { content: attr(data-why); position: absolute; left: 0; right: 0; top: 0; z-index: 5; padding: .5rem .6rem; background: rgba(120, 20, 20, .93); color: #fff; font-size: .85rem; font-weight: 600; line-height: 1.3; border-radius: 8px 8px 0 0; box-shadow: 0 2px 8px rgba(0,0,0,.5); pointer-events: none; }
+
+/* Lobby panorama: a wide painted strip that pans left to right while the main theme plays. */
+#panorama { position: fixed; inset: 0; z-index: 0; overflow: hidden; background: #05060d; }
+#panorama[hidden] { display: none; }
+#panorama::after { content: ""; position: absolute; inset: 0; background: radial-gradient(ellipse at center, rgba(0,0,0,.35), rgba(0,0,0,.05) 70%); pointer-events: none; }
+#panoStrip { display: flex; height: 100vh; width: max-content; will-change: transform; transition: opacity .8s; }
+#panoStrip img { height: 100vh; width: auto; display: block; flex: none; }
+#lobby { position: relative; z-index: 1; }
+.top { position: relative; z-index: 2; }

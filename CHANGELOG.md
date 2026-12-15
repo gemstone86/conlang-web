@@ -1,5 +1,8 @@
 # Changes
 
+## v1.155.0 (combined app)
+- **Dawn of Mankind: lobby panorama.** The room-code lobby now has a full-screen painted background that pans slowly from left to right in step with the main theme (darkness, forest, the first human, fire, farming, bronze, cities). Drop the panels in as `dawn/lobby/1.jpg`, `2.jpg`, ... (as many as there are, laid side by side); with none present the lobby looks as before.
+
 ## v1.154.0 (combined app)
 - **Dawn of Mankind: a second Prehistoric theme** ("Blood Before Bronze", about 3.4 minutes). An era can now have several themes: the Prehistoric era starts on one of its two at random and then plays them in turn, one after the other. The start page and lobby keep looping the main theme.
 
