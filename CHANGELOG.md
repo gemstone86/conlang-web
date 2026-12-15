@@ -1,5 +1,8 @@
 # Changes
 
+## v1.155.1 (combined app)
+- **Dawn of Mankind: first four lobby panorama panels** added (forest and the first human, fire, farming, bronze working). The city panel is still to come; the pan covers however many panels exist.
+
 ## v1.155.0 (combined app)
 - **Dawn of Mankind: lobby panorama.** The room-code lobby now has a full-screen painted background that pans slowly from left to right in step with the main theme (darkness, forest, the first human, fire, farming, bronze, cities). Drop the panels in as `dawn/lobby/1.jpg`, `2.jpg`, ... (as many as there are, laid side by side); with none present the lobby looks as before.
 
