@@ -9,6 +9,32 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 
 let ws = null, state = null, room = null, code = null, token = null, retry = 0, tab = 'log', gone = false;
 
+
+// The main theme: plays on the start page and in the lobby, fades out when the game begins. The browser only lets sound
+// start after a click or key press, so it waits for the first one. The ♫ button turns it off for good (remembered).
+const theme = new Audio('music/main-theme.mp3');
+theme.loop = true;
+theme.volume = 0;
+let themeWanted = false, themeFade = null;
+const themeOn = () => { try { return localStorage.getItem('dawnMusic') !== 'off'; } catch (e) { return true; } };
+function themeFadeTo(v, done) {
+  clearInterval(themeFade);
+  themeFade = setInterval(() => {
+    const d = v - theme.volume;
+    if (Math.abs(d) < 0.02) { theme.volume = v; clearInterval(themeFade); done && done(); } else theme.volume = Math.max(0, Math.min(1, theme.volume + Math.sign(d) * 0.02));
+  }, 60);
+}
+function themeSync() {
+  const play = themeWanted && themeOn();
+  if (play) theme.play().then(() => themeFadeTo(0.4), () => {});          // blocked until the first click: tried again then
+  else if (!theme.paused) themeFadeTo(0, () => theme.pause());
+  const b = $('musicBtn'); if (b) b.textContent = themeOn() ? '♫ Music: on' : '♫ Music: off';
+}
+function mainTheme(which) { themeWanted = which !== 'game'; themeSync(); }
+$('musicBtn').onclick = () => { try { localStorage.setItem('dawnMusic', themeOn() ? 'off' : 'on'); } catch (e) {} themeSync(); };
+document.addEventListener('pointerdown', () => { if (themeWanted && themeOn() && theme.paused) themeSync(); }, { once: false });
+document.addEventListener('keydown', () => { if (themeWanted && themeOn() && theme.paused) themeSync(); });
+
 // ------------------------------------------------------------------ start page
 
 let isAdmin = false, artPos = {};
@@ -49,6 +75,7 @@ async function boot() {
 
 function show(which) {
   for (const id of ['start', 'lobby', 'game']) $(id).hidden = id !== which;
+  mainTheme(which);
   $('gameLog').hidden = which !== 'game';          // the log only exists once a game has started
 }
 
@@ -1474,3 +1501,4 @@ $('adminLogs').onclick = async () => {
 };
 
 setupLangSelect();
+

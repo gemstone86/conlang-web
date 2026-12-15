@@ -1,5 +1,8 @@
 # Changes
 
+## v1.152.0 (combined app)
+- **Dawn of Mankind: a main theme.** "Dawn of Mankind" (about 4 minutes, looping) plays on the start page and in the lobby, fades out when the game starts, and comes back when you leave it. Browsers only allow sound after a click or key press, so it starts at the first one. A ♫ Music button in the top bar turns it on or off and remembers your choice.
+
 ## v1.151.0 (combined app)
 - **Dawn of Mankind: Code of Laws** now also gives every village +1 bonus slot (two in all) as soon as it is researched, besides its +2 Stability.
 
