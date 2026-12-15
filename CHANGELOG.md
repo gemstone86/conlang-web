@@ -1,5 +1,8 @@
 # Changes
 
+## v1.155.2 (combined app)
+- **Dawn of Mankind: the city panel** completes the lobby panorama (all five panels: forest, fire, farming, bronze, city).
+
 ## v1.155.1 (combined app)
 - **Dawn of Mankind: first four lobby panorama panels** added (forest and the first human, fire, farming, bronze working). The city panel is still to come; the pan covers however many panels exist.
 
