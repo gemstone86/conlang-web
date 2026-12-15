@@ -10,13 +10,20 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 let ws = null, state = null, room = null, code = null, token = null, retry = 0, tab = 'log', gone = false;
 
 
-// The main theme: plays on the start page and in the lobby, fades out when the game begins. The browser only lets sound
-// start after a click or key press, so it waits for the first one. The ♫ button turns it off for good (remembered).
-const theme = new Audio('music/main-theme.mp3');
+// Music: the main theme on the start page and in the lobby, and one theme per era during the game (an era without a
+// theme yet is silent). Tracks cross-fade. The browser only lets sound start after a click or key press, so it waits
+// for the first one. The ♫ button turns it all off (remembered).
+const THEMES = { menu: 'music/main-theme.mp3', era: ['music/prehistoric.mp3'] };
+const theme = new Audio();
 theme.loop = true;
 theme.volume = 0;
-let themeWanted = false, themeFade = null;
+let themeScreen = 'start', themeFade = null, themeSrc = null;
 const themeOn = () => { try { return localStorage.getItem('dawnMusic') !== 'off'; } catch (e) { return true; } };
+function themeTrack() {
+  if (!themeOn()) return null;
+  if (themeScreen !== 'game') return THEMES.menu;
+  return (typeof state !== 'undefined' && state && THEMES.era[state.eraIndex]) || null;
+}
 function themeFadeTo(v, done) {
   clearInterval(themeFade);
   themeFade = setInterval(() => {
@@ -25,15 +32,23 @@ function themeFadeTo(v, done) {
   }, 60);
 }
 function themeSync() {
-  const play = themeWanted && themeOn();
-  if (play) theme.play().then(() => themeFadeTo(0.4), () => {});          // blocked until the first click: tried again then
-  else if (!theme.paused) themeFadeTo(0, () => theme.pause());
+  const want = themeTrack();
   const b = $('musicBtn'); if (b) b.textContent = themeOn() ? '♫ Music: on' : '♫ Music: off';
+  if (want === themeSrc && (want === null || !theme.paused)) return;
+  if (want === themeSrc && want !== null) { theme.play().then(() => themeFadeTo(0.4), () => {}); return; }
+  const start = () => {
+    themeSrc = want;
+    if (!want) { theme.pause(); return; }
+    theme.src = want;
+    theme.play().then(() => themeFadeTo(0.4), () => { themeSrc = null; });      // blocked until the first click: tried again then
+  };
+  if (!theme.paused && themeSrc) themeFadeTo(0, () => { theme.pause(); start(); }); else start();
 }
-function mainTheme(which) { themeWanted = which !== 'game'; themeSync(); }
+function mainTheme(which) { themeScreen = which; themeSync(); }
 $('musicBtn').onclick = () => { try { localStorage.setItem('dawnMusic', themeOn() ? 'off' : 'on'); } catch (e) {} themeSync(); };
-document.addEventListener('pointerdown', () => { if (themeWanted && themeOn() && theme.paused) themeSync(); }, { once: false });
-document.addEventListener('keydown', () => { if (themeWanted && themeOn() && theme.paused) themeSync(); });
+const themeWake = () => { if (themeTrack() && (theme.paused || themeSrc === null)) themeSync(); };
+document.addEventListener('pointerdown', themeWake);
+document.addEventListener('keydown', themeWake);
 
 // ------------------------------------------------------------------ start page
 
@@ -313,6 +328,7 @@ function renderStatus() {
   const you = me();
   const happy = you && you.happiness != null ? `<span class="resline" title="Each Population needs 1 happiness. Temple workers give 3 each (you start with 4). Every point you lack costs 1 more food of upkeep each round.">Happiness <b class="${you.happinessLack ? 'bad' : ''}">${you.happiness}</b>/${you.population ?? '?'} Pop${you.happinessLack ? ` <span class="bad">(+${you.happinessLack} food upkeep)</span>` : ''}</span>` : '';
   const resLine = you && you.resources ? `<span class="resline">Resources: ${resList(you.resources, { all: true })}<span class="muted small">per round</span> ${resList(you.net || you.income, { signed: true, src: true })}</span>${happy}` : '';
+  themeSync();                                       // a new era brings its own theme
   $('status').innerHTML = `<span>${esc(s.era)} era (${s.eraIndex + 1}/${s.eraCount})</span>${(s.eraBoons || []).map(b => `<span class="eratile tone-${b.tone || 'neutral'}"${tipAttr(b)}>End of era: <b>${esc(b.name)}</b></span>`).join('')}<span>Round <b>${s.round}</b></span>
     <span>${phase}</span>${actions}<span>Stability <b class="${s.stability <= 3 ? 'bad' : ''}">${s.stability}</b></span>
     <span>Health <b>${s.health}</b></span><span class="${s.threat ? 'threat' : ''}" title="Enemies massing: that many cards are drawn from the enemy deck when the next invasion comes">Enemies massing <b>${s.threat}</b></span><span title="Raids and invasions draw cards from this deck and shuffle them back. Stronger cards are added by later events.">Enemy deck <b>${(s.enemyDeck || []).map(e => e.n + '×' + e.strength).join(' · ')}</b></span><span>Era deck <b>${s.eraDeck}</b></span><span>Points <b>${s.score}</b></span>

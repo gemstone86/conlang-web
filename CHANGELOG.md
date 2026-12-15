@@ -1,5 +1,8 @@
 # Changes
 
+## v1.153.0 (combined app)
+- **Dawn of Mankind: the Prehistoric theme** ("Before the First Kingdom", about 3.5 minutes, looping) plays during the Prehistoric era of a game, cross-fading from the main theme (which still plays on the start page and in the lobby). An era without a theme yet is silent. The ♫ Music button turns all of it off.
+
 ## v1.152.0 (combined app)
 - **Dawn of Mankind: a main theme.** "Dawn of Mankind" (about 4 minutes, looping) plays on the start page and in the lobby, fades out when the game starts, and comes back when you leave it. Browsers only allow sound after a click or key press, so it starts at the first one. A ♫ Music button in the top bar turns it on or off and remembers your choice.
 
