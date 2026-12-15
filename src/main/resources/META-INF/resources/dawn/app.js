@@ -13,17 +13,29 @@ let ws = null, state = null, room = null, code = null, token = null, retry = 0, 
 // Music: the main theme on the start page and in the lobby, and one theme per era during the game (an era without a
 // theme yet is silent). Tracks cross-fade. The browser only lets sound start after a click or key press, so it waits
 // for the first one. The ♫ button turns it all off (remembered).
-const THEMES = { menu: 'music/main-theme.mp3', era: ['music/prehistoric.mp3'] };
+const THEMES = { menu: 'music/main-theme.mp3', era: [['music/prehistoric.mp3', 'music/prehistoric-2.mp3']] };      // each era: its themes, played in turn
 const theme = new Audio();
-theme.loop = true;
+theme.loop = false;
 theme.volume = 0;
 let themeScreen = 'start', themeFade = null, themeSrc = null;
 const themeOn = () => { try { return localStorage.getItem('dawnMusic') !== 'off'; } catch (e) { return true; } };
 function themeTrack() {
   if (!themeOn()) return null;
-  if (themeScreen !== 'game') return THEMES.menu;
-  return (typeof state !== 'undefined' && state && THEMES.era[state.eraIndex]) || null;
+  if (themeScreen !== 'game') return THEMES.menu;       // looped by themeSync
+  const list = typeof state !== 'undefined' && state && THEMES.era[state.eraIndex];
+  if (!list) return null;
+  if (!themeSrc || !list.includes(themeSrc)) themeNext = list[Math.floor(Math.random() * list.length)];     // a fresh era starts on a random one
+  return list.includes(themeSrc) ? themeSrc : themeNext;
 }
+let themeNext = null;
+// When an era theme ends, the next one of that era follows (the single main theme just loops).
+theme.addEventListener('ended', () => {
+  const list = themeScreen === 'game' && state && THEMES.era[state.eraIndex];
+  if (!list) return;
+  themeSrc = list[(list.indexOf(themeSrc) + 1) % list.length];
+  theme.src = themeSrc;
+  theme.play().catch(() => {});
+});
 function themeFadeTo(v, done) {
   clearInterval(themeFade);
   themeFade = setInterval(() => {
@@ -38,6 +50,7 @@ function themeSync() {
   if (want === themeSrc && want !== null) { theme.play().then(() => themeFadeTo(0.4), () => {}); return; }
   const start = () => {
     themeSrc = want;
+    theme.loop = themeScreen !== 'game';
     if (!want) { theme.pause(); return; }
     theme.src = want;
     theme.play().then(() => themeFadeTo(0.4), () => { themeSrc = null; });      // blocked until the first click: tried again then
