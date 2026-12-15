@@ -1,5 +1,8 @@
 # Changes
 
+## v1.155.3 (combined app)
+- **Dawn of Mankind: the lobby panorama starts darker.** It now opens on plain night and the forest slides in from the right, so the first human isn't visible right away.
+
 ## v1.155.2 (combined app)
 - **Dawn of Mankind: the city panel** completes the lobby panorama (all five panels: forest, fire, farming, bronze, city).
 
