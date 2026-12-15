@@ -48,6 +48,11 @@
       <button id="join">Join</button>
     </div>
   </div>
+  <div class="card narrow" id="publicBox">
+    <h3>Open rooms</h3>
+    <ul id="publicRooms" class="plist"></ul>
+    <p id="publicNone" class="muted small">No public rooms right now. Make one, and tick "Make room public" in its lobby.</p>
+  </div>
 </main>
 
 <!-- lobby -->
@@ -55,7 +60,8 @@
   <div class="card narrow">
     <p class="muted small">Room code</p>
     <div class="bigcode" id="lobbyCode"></div>
-    <div class="row"><button id="copyLink">Copy invite link</button></div>
+    <div class="row"><button id="copyLink">Copy invite link</button><button id="togglePublic" hidden>Make room public</button></div>
+    <p id="publicNote" class="muted small" hidden></p>
     <h3>Players</h3>
     <ul id="lobbyPlayers" class="plist"></ul>
     <div class="row">

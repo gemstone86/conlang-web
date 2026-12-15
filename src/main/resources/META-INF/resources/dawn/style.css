@@ -350,3 +350,7 @@ details summary { cursor: pointer; color: var(--bone-dim); font-size: .88rem; }
 .topslider { vertical-align: middle; width: 90px; accent-color: var(--brass); cursor: pointer; }
 label.topslider { width: auto; font-size: 13px; color: var(--bone); display: inline-flex; align-items: center; gap: 6px; }
 label.topslider input { width: 90px; }
+
+#start { position: relative; z-index: 1; }
+#publicRooms li { display: flex; align-items: center; gap: .6rem; }
+#publicRooms li .grow { flex: 1; }

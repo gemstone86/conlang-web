@@ -68,8 +68,9 @@ let panoLoaded = false, panoRaf = 0, panoStart = 0, panoPos = 0, panoLast = 0;
 function panoSync() {
   const box = $('panorama'), strip = $('panoStrip');
   if (!box) return;
-  $('panoSpeedBox').hidden = themeScreen !== 'lobby';
-  if (themeScreen !== 'lobby') { box.hidden = true; cancelAnimationFrame(panoRaf); panoRaf = 0; return; }
+  const pano = themeScreen === 'lobby' || themeScreen === 'start';
+  $('panoSpeedBox').hidden = !pano;
+  if (!pano) { box.hidden = true; cancelAnimationFrame(panoRaf); panoRaf = 0; return; }
   if (!panoLoaded) {
     panoLoaded = true;
     (function add(n) {
@@ -87,7 +88,7 @@ function panoSync() {
 function panoTick() {
   panoRaf = 0;
   const box = $('panorama'), strip = $('panoStrip');
-  if (themeScreen !== 'lobby' || box.hidden) return;
+  if (box.hidden || (themeScreen !== 'lobby' && themeScreen !== 'start')) return;
   const now = performance.now(), dt = Math.min(0.25, (now - (panoLast || now)) / 1000);
   panoLast = now;
   panoPos = (panoPos + dt * Math.max(0.2, slideSpeed() / 25)) % PANO_SECONDS;          // 50% = 2x, 100% = 4x the old pace
@@ -153,6 +154,7 @@ async function boot() {
 }
 
 function show(which) {
+  if (which === 'start') setTimeout(loadPublic, 0);
   for (const id of ['start', 'lobby', 'game']) $(id).hidden = id !== which;
   mainTheme(which);
   $('gameLog').hidden = which !== 'game';          // the log only exists once a game has started
@@ -182,6 +184,21 @@ $('join').onclick = () => {
   if (!c) return toast('Type the room code.');
   enter(post(API + '/rooms/' + encodeURIComponent(c) + '/join', { name: $('name').value }));
 };
+let publicTimer = null;
+async function loadPublic() {
+  if (themeScreen !== 'start') return;
+  try {
+    const r = await fetch(API + '/rooms/public'); const d = await r.json();
+    $('publicNone').hidden = d.rooms.length > 0;
+    $('publicRooms').innerHTML = d.rooms.map(x => `<li><span class="grow"><b>${esc(x.host)}</b>'s room <span class="muted small">(${x.players}/${x.max} players)</span></span>
+      <button class="primary tiny" data-join="${esc(x.code)}">Join</button></li>`).join('');
+  } catch (e) { /* try again on the next round */ }
+}
+$('publicRooms').addEventListener('click', e => {
+  const b = e.target.closest('[data-join]'); if (!b) return;
+  enter(post(API + '/rooms/' + encodeURIComponent(b.dataset.join) + '/join', { name: $('name').value }));
+});
+publicTimer = setInterval(loadPublic, 4000);
 $('code').addEventListener('keydown', e => { if (e.key === 'Enter') $('join').click(); });
 
 // ------------------------------------------------------------------ connection
@@ -348,6 +365,10 @@ function renderLobby() {
   $('lobbyPlayers').innerHTML = room.players.map(p => `<li><span class="dot ${p.connected ? '' : 'off'}"></span>${esc(p.name)}
       ${p.ai ? '<span class="chip">AI</span>' : ''}${p.seat === room.host ? '<span class="chip">host</span>' : ''}${p.seat === room.you ? '<span class="chip">you</span>' : ''}
       ${room.you === room.host && p.seat !== room.host ? `<button class="tiny danger" data-kick="${p.seat}">remove</button>` : ''}</li>`).join('');
+  $('togglePublic').hidden = room.you !== room.host;
+  $('togglePublic').textContent = room.public ? 'Make room private' : 'Make room public';
+  $('publicNote').hidden = !room.public;
+  $('publicNote').textContent = 'This room is listed on the start page for anyone to join.';
   $('startGame').hidden = room.you !== room.host;
   $('addAi').hidden = room.you !== room.host || room.players.length >= 6;
   $('lobbyNote').textContent = room.you === room.host ? 'Start when everyone is in (1–6 players). AI players make simple moves on their own.' : 'Waiting for the host to start.';
@@ -362,6 +383,7 @@ $('leave').onclick = () => {
   history.replaceState(null, '', './');
   setTimeout(() => location.reload(), 200);
 };
+$('togglePublic').onclick = () => send({ type: 'public', public: !room.public });
 $('copyLink').onclick = async () => {
   const url = location.origin + location.pathname + '?room=' + room.code;
   try { await navigator.clipboard.writeText(url); toast('Invite link copied.', true); } catch (e) { toast(url, true); }
