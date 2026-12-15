@@ -1,5 +1,9 @@
 # Changes
 
+## v1.155.5 (combined app)
+- **Dawn of Mankind: music volume slider** next to the Music button (remembered).
+- **Dawn of Mankind: "Slide speed" slider** in the lobby for the background pan and dissolve. It defaults to 50%, which is twice the old pace (100% is four times); remembered. The background now runs on its own clock rather than the song's position.
+
 ## v1.155.4 (combined app)
 - **Dawn of Mankind: the lobby background dissolves between pictures** instead of stitching them into one strip (the seams showed). Each of the five pictures pans slowly left to right and fades into the next across the length of the main theme, starting from darkness.
 

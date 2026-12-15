@@ -36,6 +36,8 @@ theme.addEventListener('ended', () => {
   theme.src = themeSrc;
   theme.play().catch(() => {});
 });
+const themeVol = () => { try { const v = parseFloat(localStorage.getItem('dawnVol')); return isNaN(v) ? 0.4 : Math.max(0, Math.min(1, v)); } catch (e) { return 0.4; } };
+const slideSpeed = () => { try { const v = parseFloat(localStorage.getItem('dawnSlide')); return isNaN(v) ? 50 : Math.max(5, Math.min(100, v)); } catch (e) { return 50; } };   // percent; 50 = twice the old pace
 function themeFadeTo(v, done) {
   clearInterval(themeFade);
   themeFade = setInterval(() => {
@@ -47,25 +49,26 @@ function themeSync() {
   const want = themeTrack();
   const b = $('musicBtn'); if (b) b.textContent = themeOn() ? '♫ Music: on' : '♫ Music: off';
   if (want === themeSrc && (want === null || !theme.paused)) return;
-  if (want === themeSrc && want !== null) { theme.play().then(() => themeFadeTo(0.4), () => {}); return; }
+  if (want === themeSrc && want !== null) { theme.play().then(() => themeFadeTo(themeVol()), () => {}); return; }
   const start = () => {
     themeSrc = want;
     theme.loop = themeScreen !== 'game';
     if (!want) { theme.pause(); return; }
     theme.src = want;
-    theme.play().then(() => themeFadeTo(0.4), () => { themeSrc = null; });      // blocked until the first click: tried again then
+    theme.play().then(() => themeFadeTo(themeVol()), () => { themeSrc = null; });      // blocked until the first click: tried again then
   };
   if (!theme.paused && themeSrc) themeFadeTo(0, () => { theme.pause(); start(); }); else start();
 }
 function mainTheme(which) { themeScreen = which; themeSync(); panoSync(); }
 
 // Lobby background: lobby/1.jpg, 2.jpg, ... (as many as exist) shown in turn, each panning slowly left to right and dissolving
-// into the next, spread over the length of the main theme (darkness first, cities last); if the music is off or blocked it follows the clock over the same length.
+// into the next, spread over the length of the main theme (darkness first, cities last); the Slide speed slider sets the pace (it runs on its own clock, so it keeps going with the music off).
 const PANO_SECONDS = 236;
-let panoLoaded = false, panoRaf = 0, panoStart = 0;
+let panoLoaded = false, panoRaf = 0, panoStart = 0, panoPos = 0, panoLast = 0;
 function panoSync() {
   const box = $('panorama'), strip = $('panoStrip');
   if (!box) return;
+  $('panoSpeedBox').hidden = themeScreen !== 'lobby';
   if (themeScreen !== 'lobby') { box.hidden = true; cancelAnimationFrame(panoRaf); panoRaf = 0; return; }
   if (!panoLoaded) {
     panoLoaded = true;
@@ -77,7 +80,7 @@ function panoSync() {
       img.src = 'lobby/' + n + '.jpg';
     })(1);
   }
-  if (box.hidden) panoStart = performance.now();
+  if (box.hidden) { panoPos = 0; panoLast = 0; }
   box.hidden = false;
   if (!panoRaf) panoRaf = requestAnimationFrame(panoTick);
 }
@@ -85,9 +88,10 @@ function panoTick() {
   panoRaf = 0;
   const box = $('panorama'), strip = $('panoStrip');
   if (themeScreen !== 'lobby' || box.hidden) return;
-  const live = theme.duration > 0 && !theme.paused && themeSrc === THEMES.menu;
-  const dur = live ? theme.duration : PANO_SECONDS;
-  const t = live ? theme.currentTime : ((performance.now() - panoStart) / 1000) % dur;
+  const now = performance.now(), dt = Math.min(0.25, (now - (panoLast || now)) / 1000);
+  panoLast = now;
+  panoPos = (panoPos + dt * Math.max(0.2, slideSpeed() / 25)) % PANO_SECONDS;          // 50% = 2x, 100% = 4x the old pace
+  const dur = PANO_SECONDS, t = panoPos;
   const p = Math.min(1, t / dur), imgs = strip.children, n = imgs.length, F = 0.05;      // F: how long a dissolve lasts (share of the song)
   const ramp = (x, a, b) => Math.max(0, Math.min(1, (x - a) / (b - a)));
   for (let i = 0; i < n; i++) {
@@ -102,6 +106,10 @@ function panoTick() {
   panoRaf = requestAnimationFrame(panoTick);
 }
 $('musicBtn').onclick = () => { try { localStorage.setItem('dawnMusic', themeOn() ? 'off' : 'on'); } catch (e) {} themeSync(); };
+$('musicVol').value = Math.round(themeVol() * 100);
+$('musicVol').oninput = e => { const v = e.target.value / 100; try { localStorage.setItem('dawnVol', v); } catch (x) {} clearInterval(themeFade); if (!theme.paused) theme.volume = v; };
+$('panoSpeed').value = slideSpeed();
+$('panoSpeed').oninput = e => { try { localStorage.setItem('dawnSlide', e.target.value); } catch (x) {} };
 const themeWake = () => { if (themeTrack() && (theme.paused || themeSrc === null)) themeSync(); };
 document.addEventListener('pointerdown', themeWake);
 document.addEventListener('keydown', themeWake);

@@ -346,3 +346,7 @@ details summary { cursor: pointer; color: var(--bone-dim); font-size: .88rem; }
 #panoStrip img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; will-change: transform, opacity; }
 #lobby { position: relative; z-index: 1; }
 .top { position: relative; z-index: 2; }
+
+.topslider { vertical-align: middle; width: 90px; accent-color: var(--brass); cursor: pointer; }
+label.topslider { width: auto; font-size: 13px; color: var(--bone); display: inline-flex; align-items: center; gap: 6px; }
+label.topslider input { width: 90px; }
