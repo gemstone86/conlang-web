@@ -342,7 +342,7 @@ details summary { cursor: pointer; color: var(--bone-dim); font-size: .88rem; }
 #panorama { position: fixed; inset: 0; z-index: 0; overflow: hidden; background: #05060d; }
 #panorama[hidden] { display: none; }
 #panorama::after { content: ""; position: absolute; inset: 0; background: radial-gradient(ellipse at center, rgba(0,0,0,.35), rgba(0,0,0,.05) 70%); pointer-events: none; }
-#panoStrip { padding-left: 70vw; display: flex; height: 100vh; width: max-content; will-change: transform; transition: opacity .8s; }
-#panoStrip img { height: 100vh; width: auto; display: block; flex: none; }
+#panoStrip { position: absolute; inset: 0; transition: opacity .8s; }
+#panoStrip img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; will-change: transform, opacity; }
 #lobby { position: relative; z-index: 1; }
 .top { position: relative; z-index: 2; }

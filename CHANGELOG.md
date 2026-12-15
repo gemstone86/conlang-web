@@ -1,5 +1,8 @@
 # Changes
 
+## v1.155.4 (combined app)
+- **Dawn of Mankind: the lobby background dissolves between pictures** instead of stitching them into one strip (the seams showed). Each of the five pictures pans slowly left to right and fades into the next across the length of the main theme, starting from darkness.
+
 ## v1.155.3 (combined app)
 - **Dawn of Mankind: the lobby panorama starts darker.** It now opens on plain night and the forest slides in from the right, so the first human isn't visible right away.
 

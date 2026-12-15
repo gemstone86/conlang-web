@@ -59,8 +59,8 @@ function themeSync() {
 }
 function mainTheme(which) { themeScreen = which; themeSync(); panoSync(); }
 
-// Lobby panorama: lobby/1.jpg, 2.jpg, ... laid side by side (as many as exist). It pans from the left edge (darkness) to the
-// right edge (cities) in step with the main theme; if the music is off or blocked it follows the clock over the same length.
+// Lobby background: lobby/1.jpg, 2.jpg, ... (as many as exist) shown in turn, each panning slowly left to right and dissolving
+// into the next, spread over the length of the main theme (darkness first, cities last); if the music is off or blocked it follows the clock over the same length.
 const PANO_SECONDS = 236;
 let panoLoaded = false, panoRaf = 0, panoStart = 0;
 function panoSync() {
@@ -85,12 +85,20 @@ function panoTick() {
   panoRaf = 0;
   const box = $('panorama'), strip = $('panoStrip');
   if (themeScreen !== 'lobby' || box.hidden) return;
-  const dur = theme.duration > 0 && !theme.paused && themeSrc === THEMES.menu ? theme.duration : PANO_SECONDS;
-  const t = theme.duration > 0 && !theme.paused && themeSrc === THEMES.menu ? theme.currentTime : ((performance.now() - panoStart) / 1000) % dur;
-  const p = Math.min(1, t / dur);
-  const range = Math.max(0, strip.scrollWidth - window.innerWidth);
-  strip.style.transform = 'translateX(' + (-p * range).toFixed(1) + 'px)';
-  strip.style.opacity = (t > dur - 2 || t < 0.5) ? 0.15 : 1;      // dips as the loop restarts
+  const live = theme.duration > 0 && !theme.paused && themeSrc === THEMES.menu;
+  const dur = live ? theme.duration : PANO_SECONDS;
+  const t = live ? theme.currentTime : ((performance.now() - panoStart) / 1000) % dur;
+  const p = Math.min(1, t / dur), imgs = strip.children, n = imgs.length, F = 0.05;      // F: how long a dissolve lasts (share of the song)
+  const ramp = (x, a, b) => Math.max(0, Math.min(1, (x - a) / (b - a)));
+  for (let i = 0; i < n; i++) {
+    const s0 = i / n, e0 = (i + 1) / n;
+    const fadeIn = i === 0 ? ramp(p, 0, F) : ramp(p, s0 - F / 2, s0 + F / 2);          // the first picture rises out of the dark
+    const fadeOut = i === n - 1 ? 1 : 1 - ramp(p, e0 - F / 2, e0 + F / 2);
+    const q = ramp(p, s0 - F / 2, e0 + F / 2);                                           // slow pan left to right inside each picture
+    imgs[i].style.opacity = Math.min(fadeIn, fadeOut).toFixed(3);
+    imgs[i].style.transform = 'scale(1.14) translateX(' + (-4 + 8 * q).toFixed(2) + '%)';
+  }
+  strip.style.opacity = t > dur - 2 ? 0.1 : 1;                                           // dips as the loop restarts
   panoRaf = requestAnimationFrame(panoTick);
 }
 $('musicBtn').onclick = () => { try { localStorage.setItem('dawnMusic', themeOn() ? 'off' : 'on'); } catch (e) {} themeSync(); };
