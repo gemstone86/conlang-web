@@ -315,7 +315,7 @@ const TAB = {
   async log() {
     const rows = await api('GET', base() + '/log');
     return '<table><tr><th>#</th><th>By</th><th>What</th><th>When</th></tr>' + rows.map(r =>
-      `<tr class="${r.undone ? 'muted' : ''}"><td>${r.id}</td><td>${esc(r.username)}</td><td>${esc(r.action.toLowerCase())} ${esc(r.entity)} #${r.entity_id}${r.undone ? ' (undone)' : ''}</td><td class="small">${esc(r.created)}</td></tr>`).join('') + '</table>';
+      `<tr class="${r.undone ? 'muted' : ''}"><td>${r.id}</td><td>${esc(r.username)}</td><td>${esc(r.action.toLowerCase())} ${esc(r.entity)} ${r.entity === 'word' && r.entity_id ? `<a data-act="openWord" data-id="${r.entity_id}" style="cursor:pointer" title="Open this word">#${r.entity_id}</a>` : '#' + r.entity_id}${r.undone ? ' (undone)' : ''}</td><td class="small">${esc(r.created)}</td></tr>`).join('') + '</table>';
   },
   async share() {
     const l = S.lang;

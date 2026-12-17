@@ -1,5 +1,8 @@
 # Changes
 
+## v1.156.1 (combined app)
+- **Root and Rune: word numbers in the Edit log are links.** Clicking "#123" on a word entry opens the normal word popup, as in the dictionary, so you can edit it from there. A deleted word shows a short message instead.
+
 ## v1.156.0 (combined app)
 - **Dawn of Mankind: public rooms.** The host can press "Make room public" in the lobby; the room then appears under "Open rooms" on the start page with a Join button (the list refreshes every few seconds). A room leaves the list when it is made private, fills up or starts.
 - **Dawn of Mankind: the music, background pictures and Slide speed slider now start on the first page** (where you create or join a room), not only in the lobby.
