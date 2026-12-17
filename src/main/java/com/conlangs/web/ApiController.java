@@ -738,11 +738,27 @@ public class ApiController {
         return store.redo(auth.requireUid(s), id);
     }
 
+    /** Restores a deleted word from its edit-log entry (kept for 90 days), whatever has been done since. */
+    @PostMapping("/languages/{id}/log/{logId}/restore")
+    public Map<String, Object> restoreWord(@PathVariable long id, @PathVariable long logId, HttpSession s) {
+        return store.restoreDeletedWord(auth.requireUid(s), id, logId);
+    }
+
     @GetMapping("/languages/{id}/log")
     public List<Map<String, Object>> log(@PathVariable long id, HttpSession s) {
         access.need(auth.requireUid(s), id, Access.VIEWER);
-        return db.rows("select e.id, e.entity, e.action, e.entity_id, e.undone, e.created, u.username from edit_log e join users u on u.id=e.user_id "
-                + "where e.language_id=? order by e.id desc limit 50", id);
+        List<Map<String, Object>> rows = db.rows("select e.id, e.entity, e.action, e.entity_id, e.undone, e.created, u.username, "
+                + "case when e.entity='word' and e.action='DELETE' then e.before_json end as before_json "
+                + "from edit_log e join users u on u.id=e.user_id where e.language_id=? order by e.id desc limit 200", id);
+        for (Map<String, Object> r : rows) {                              // a deleted word shows which word it was
+            Object b = r.remove("before_json");
+            if (b == null) continue;
+            try {
+                Map<?, ?> w = tools.jackson.databind.json.JsonMapper.builder().build().readValue(String.valueOf(b), Map.class);
+                r.put("label", w.get("gloss") + (w.get("form") == null ? "" : " (" + w.get("form") + ")"));
+            } catch (Exception ignored) { /* no label */ }
+        }
+        return rows;
     }
 
     // ---------------- export ----------------

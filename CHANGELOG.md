@@ -1,5 +1,94 @@
 # Changes
 
+## v1.157.0 (combined app)
+- **Root and Rune: restore deleted words.** A "delete word" row in the Edit log now names the word and has a **Restore** button that brings it back (with its own forms, overrides, meanings and losses) however many edits have been made since. Undo still works as before.
+- Deleted words stay restorable for 90 days, then their log entry is forgotten; a bulk import no longer wipes them. Nothing extra is kept in the dictionary tables, so lookups are not slowed. The log view now lists the latest 200 entries.
+
+## v1.156.1 (combined app)
+- **Root and Rune: word numbers in the Edit log are links.** Clicking "#123" on a word entry opens the normal word popup, as in the dictionary, so you can edit it from there. A deleted word shows a short message instead.
+
+## v1.156.0 (combined app)
+- **Dawn of Mankind: public rooms.** The host can press "Make room public" in the lobby; the room then appears under "Open rooms" on the start page with a Join button (the list refreshes every few seconds). A room leaves the list when it is made private, fills up or starts.
+- **Dawn of Mankind: the music, background pictures and Slide speed slider now start on the first page** (where you create or join a room), not only in the lobby.
+
+## v1.155.5 (combined app)
+- **Dawn of Mankind: music volume slider** next to the Music button (remembered).
+- **Dawn of Mankind: "Slide speed" slider** in the lobby for the background pan and dissolve. It defaults to 50%, which is twice the old pace (100% is four times); remembered. The background now runs on its own clock rather than the song's position.
+
+## v1.155.4 (combined app)
+- **Dawn of Mankind: the lobby background dissolves between pictures** instead of stitching them into one strip (the seams showed). Each of the five pictures pans slowly left to right and fades into the next across the length of the main theme, starting from darkness.
+
+## v1.155.3 (combined app)
+- **Dawn of Mankind: the lobby panorama starts darker.** It now opens on plain night and the forest slides in from the right, so the first human isn't visible right away.
+
+## v1.155.2 (combined app)
+- **Dawn of Mankind: the city panel** completes the lobby panorama (all five panels: forest, fire, farming, bronze, city).
+
+## v1.155.1 (combined app)
+- **Dawn of Mankind: first four lobby panorama panels** added (forest and the first human, fire, farming, bronze working). The city panel is still to come; the pan covers however many panels exist.
+
+## v1.155.0 (combined app)
+- **Dawn of Mankind: lobby panorama.** The room-code lobby now has a full-screen painted background that pans slowly from left to right in step with the main theme (darkness, forest, the first human, fire, farming, bronze, cities). Drop the panels in as `dawn/lobby/1.jpg`, `2.jpg`, ... (as many as there are, laid side by side); with none present the lobby looks as before.
+
+## v1.154.0 (combined app)
+- **Dawn of Mankind: a second Prehistoric theme** ("Blood Before Bronze", about 3.4 minutes). An era can now have several themes: the Prehistoric era starts on one of its two at random and then plays them in turn, one after the other. The start page and lobby keep looping the main theme.
+
+## v1.153.0 (combined app)
+- **Dawn of Mankind: the Prehistoric theme** ("Before the First Kingdom", about 3.5 minutes, looping) plays during the Prehistoric era of a game, cross-fading from the main theme (which still plays on the start page and in the lobby). An era without a theme yet is silent. The ♫ Music button turns all of it off.
+
+## v1.152.0 (combined app)
+- **Dawn of Mankind: a main theme.** "Dawn of Mankind" (about 4 minutes, looping) plays on the start page and in the lobby, fades out when the game starts, and comes back when you leave it. Browsers only allow sound after a click or key press, so it starts at the first one. A ♫ Music button in the top bar turns it on or off and remembers your choice.
+
+## v1.151.0 (combined app)
+- **Dawn of Mankind: Code of Laws** now also gives every village +1 bonus slot (two in all) as soon as it is researched, besides its +2 Stability.
+
+## v1.150.0 (combined app)
+- **Dawn of Mankind: Professional Armies** adds one more bonus slot to your Warriors (two in all) as soon as it is researched. Its own bonus is still +1 strength to your troops, from the Warriors slot.
+
+## v1.149.0 (combined app)
+- **Dawn of Mankind: it is now clear that winning a raid still costs troops.** Every raid card says "Even if you win, half the troops that fight (rounded up) are lost", the Raid keyword explains it, and the log reads "X drives off Y (defense 9 vs 5), but even a win costs troops: 4 troops fought and 2 are lost."
+
+## v1.148.0 (combined app)
+- **Dawn of Mankind: Rise of a Nomad Empire** now adds +1 enemy massing every round (was +2) for its 10 rounds; it still invades at once if they outnumber the tribe's strength.
+
+## v1.147.0 (combined app)
+- **Dawn of Mankind: the food tally includes the unhappiness upkeep.** The food income shown (and the "where it comes from" list, as an "Unhappiness" line) now takes off the extra food for every point of happiness the tribe lacks, so it matches what the round really costs.
+
+## v1.146.0 (combined app)
+- **Dawn of Mankind: "Colonization value" is now a keyword.** Hover it (on land cards, the territories panel and the card list) to see what it does.
+
+## v1.145.0 (combined app)
+- **Dawn of Mankind:** Gather the Tribe now costs 3 food (was 2) and Census costs 2 food (was 1), each for +1 Population.
+
+## v1.144.0 (combined app)
+- **Dawn of Mankind: a card in your hand that can't be played tells you why when you hover it** (a red note across the top of the card). It says: not your turn or the turns phase, you're done for the round, no actions left, what you're short of (e.g. "You need 4 influence (you have 2)"), no territory or player to put it on, no unsettled territory for a colony, no free troops, you already have it, someone already researched that tech, or no enemies to strike.
+
+## v1.143.0 (combined app)
+- **Dawn of Mankind: you can't lose your last person.** When a loss (starvation, a plague, a meteor, an invasion) would take a player's last Population, they keep that person and the tribe loses 1 Stability instead (once per loss). Sending settlers can no longer take your last person either. The old "the people are gone" crisis is removed.
+- **All cards:** required techs (always in their era's deck) have a glowing gold border.
+
+## v1.142.0 (combined app)
+- **Dawn of Mankind: the colony rules are explained in the realm panel**, and the word "colony" (panel, land cards, card texts) shows a short explanation when you hover it. Spearmen now reads "+1 strength to your troops. Troops cost +1 production to train. +0.5 food upkeep per round."
+
+## v1.141.0 (combined app)
+- **Dawn of Mankind: "Lands to settle" is now "Unsettled territories"** on the board and in the card texts, and the Settle card reads "Turn an Unsettled territory into a colony."
+
+## v1.140.0 (combined app)
+- **Dawn of Mankind: one wording for cards that give resources.**
+  - A fixed gain reads **"You gain 3 Research."**
+  - A gain that grows with the eras reads **"You gain 3 Food per era that has passed (including the current one)."** (only food and production scale; other resources in the same card are written separately).
+  - A bonus every round reads **"+1 Culture/turn"** (and "-1 Food/turn" for a loss), on leaders, techs, wonders, events, lasting events and the trading cards. Resource names are capitalised.
+  - Events keep "every player gains ..." / "one player gains ...".
+
+## v1.139.0 (combined app)
+- **Dawn of Mankind: trading (branch `trading`).**
+  - **Land changes:** Fertile Delta now gives +3 farm slots (was +4). City State now gives +2 village slots and +1 influence per turn (was culture).
+  - **Bonus slot and unused cards:** every player has one bonus (trade) slot, shown in the tribe panel on the right, with their unused cards under it. Cards go into a slot for free (drag one from the unused cards, or click it and then the slot). Taking a card out costs 1 action, and either its owner or the player it sits on may do it; it goes back to its owner's unused cards. Dropping an unused card onto an occupied slot replaces its card for 1 action (the old card goes back to its owner's unused cards).
+  - **New card type Trading:** New Trading Route is now a Trading card. When played it goes into the chosen player's bonus slot (yours or a teammate's); if that slot is taken it goes to your unused cards. The slot's player gets the route's bonus and you pay. The Great Trade Route also goes in a bonus slot: that player gets its -2 food and +4 production, while you keep its always-on farm and mine slots.
+  - **Betrayal (Trading, Ancient and Classical, teammates only):** every round you get +2 food and the player it sits on loses 1 production, or +2 production and they lose 1 food. When it is placed, that player sees a pop-up: "Betrayal! someone is stealing your ..." naming the resource they lose.
+  - **Tribute (action, Ancient and Classical):** pay 4 influence, gain 8 food or 8 production (you choose).
+  - The bots play trading cards on themselves or a teammate with default choices.
+
 ## v1.138.0 (combined app)
 - **Dawn of Mankind: two event decks again, and happiness reworked.**
   - **Event decks:** events that come up (drawn blind, taken on, leaving the queue, or added by a crisis or Great Work) go face down into the **future deck**. When the round's events begin, as many events are drawn from the **current deck** as the future deck holds, and afterwards the future deck is shuffled into the current deck. The screen shows both piles; hovering the current deck lists what is in it (not the order). In 2-player bot games this lifts the win rate from about 15% to about 25%, so the single deck was the cause of most of the earlier drop.

@@ -66,6 +66,12 @@ public class DawnController {
         return rooms.create(name(body, req), isAdmin(req), lang instanceof String l && !l.isBlank() ? l : null);
     }
 
+    /** The rooms whose host has made them public, for the start page. */
+    @GetMapping("/rooms/public")
+    public Map<String, Object> publicRooms() {
+        return Map.of("rooms", rooms.publicRooms());
+    }
+
     @PostMapping("/rooms/{code}/join")
     public RoomService.Joined join(@PathVariable String code, @RequestBody(required = false) Map<String, Object> body, HttpServletRequest req) {
         return rooms.join(code, name(body, req), isAdmin(req));

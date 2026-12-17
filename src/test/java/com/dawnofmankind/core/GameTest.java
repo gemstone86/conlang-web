@@ -377,6 +377,7 @@ class GameTest {
         while (g.round == round && g.result == null) bot.step(g);
         assertEquals(1, g.crises.size());
         assertTrue(g.crises.get(0).roundsDone == 1);
+        assertTrue(g.log.stream().anyMatch(l -> l.contains("+1 enem")) || g.threat >= 1, "+1 enemy masses each round");
     }
 
     @Test
@@ -389,17 +390,183 @@ class GameTest {
         assertThrows(GameException.class, () -> g.act(p.seat, Map.of("type", "give", "to", other.seat, "resources", Map.of("food", 1))));
         Game.CardInst route = card(g, "new_trading_route");
         p.hand.add(route);
-        assertThrows(GameException.class, () -> g.act(p.seat, Map.of("type", "play", "card", route.id, "to", other.seat)), "an option must be chosen");
-        g.act(p.seat, Map.of("type", "play", "card", route.id, "to", other.seat, "option", 0));        // -1 food per round, ally +2 production
+        assertThrows(GameException.class, () -> g.act(p.seat, Map.of("type", "play", "card", route.id, "host", other.seat, "option", 9)), "an option must be chosen");
+        g.act(p.seat, Map.of("type", "play", "card", route.id, "host", other.seat, "option", 0));        // -1 food per round, ally +2 production
         Game.CardInst again = card(g, "new_trading_route");
         p.hand.add(again);
-        g.act(p.seat, Map.of("type", "play", "card", again.id, "to", other.seat, "option", 1));        // -1 production per round, ally +2 food
-        assertEquals(2, g.routes.size());
+        g.act(p.seat, Map.of("type", "play", "card", again.id, "host", p.seat, "option", 1));        // on yourself: -1 production per round, +2 food
+        assertEquals(2, g.routes().size());
         assertEquals(10, p.res.get(Res.FOOD), "nothing is paid when the route is opened");
         g.act(p.seat, Map.of("type", "endTurn"));
         g.act(other.seat, Map.of("type", "endTurn"));
         assertEquals(2, g.log.stream().filter(l -> l.startsWith("Trading route: ") && l.contains("gets")).count(), "both routes run at the end of the round");
-        assertEquals(2, g.routes.size(), "routes stay");
+        assertEquals(2, g.routes().size(), "routes stay");
+    }
+
+
+    @Test
+    void aFullTradeSlotSendsTheCardToTheUnusedPileAndPlacingIsFreeButRemovingCostsAnAction() {
+        Game g = game(2, 24);
+        Player p = g.players.get(0), other = g.players.get(1);
+        Game.CardInst a = card(g, "new_trading_route"), b = card(g, "new_trading_route");
+        p.hand.add(a);
+        p.hand.add(b);
+        g.act(p.seat, Map.of("type", "play", "card", a.id, "host", other.seat, "option", 0));
+        g.act(p.seat, Map.of("type", "play", "card", b.id, "host", other.seat, "option", 1));
+        assertEquals(1, g.routes().size(), "one card per trade slot");
+        Game.Trade unused = g.trades.stream().filter(t -> t.host < 0).findFirst().orElseThrow();
+        assertEquals(p.seat, unused.owner, "the overflow goes to its owner's unused cards");
+        assertThrows(GameException.class, () -> g.act(p.seat, Map.of("type", "place", "trade", unused.id, "host", other.seat)), "the slot is taken");
+        int actions = p.actions;
+        g.act(p.seat, Map.of("type", "place", "trade", unused.id, "host", p.seat));
+        assertEquals(actions, p.actions, "placing is free");
+        assertEquals(2, g.routes().size());
+        Game.Trade first = g.hosted(other.seat);
+        int theirs = other.actions;
+        g.act(other.seat, Map.of("type", "unplace", "trade", first.id));       // the player it sits on may remove it
+        assertEquals(1, g.routes().size());
+        assertEquals(p.seat, first.owner);
+        assertEquals(-1, first.host, "back in the owner's unused cards");
+        assertEquals(theirs - 1, other.actions, "removing took an action");
+    }
+
+    @Test
+    void theLastPersonIsNeverLostItCostsStabilityInstead() throws Exception {
+        Game g = game(1, 24);
+        Player p = g.players.get(0);
+        for (Player.Building b : p.buildings) b.workers = 0;
+        p.idle = 3;
+        var lose = Game.class.getDeclaredMethod("losePopulation", Player.class, int.class);
+        lose.setAccessible(true);
+        int stability = g.stability;
+        lose.invoke(g, p, 2);
+        assertEquals(1, p.population());
+        assertEquals(stability, g.stability, "losing people who are not the last costs no stability");
+        lose.invoke(g, p, 5);
+        assertEquals(1, p.population(), "the last person stays");
+        assertEquals(stability - 1, g.stability, "Stability -1 instead");
+    }
+
+    @Test
+    void youCannotSendYourLastPersonAsASettler() throws Exception {
+        Game g = game(1, 24);
+        Player p = g.players.get(0);
+        assertTrue(p.population() >= 1);
+        g.frontier.get(0).land.def.special = true;                          // a land that needs settlers
+        g.frontier.get(0).land.def.populationPerPlayer = 5;
+        var m = Game.class.getDeclaredMethod("landPayment", Player.class, Map.class, Map.class, boolean.class);
+        m.setAccessible(true);
+        var ex = assertThrows(java.lang.reflect.InvocationTargetException.class, () -> m.invoke(g, p, Map.of("land", g.frontier.get(0).land.id, "population", p.population()), Map.of(), true));
+        assertTrue(ex.getCause() instanceof GameException);
+    }
+
+    @Test
+    void theFoodTallyIncludesTheUnhappinessUpkeep() {
+        Game g = game(1, 24);
+        Player p = g.players.get(0);
+        for (Player.Building b : p.buildings) b.workers = 0;
+        p.idle = g.happiness(p);                                 // exactly as many people as happiness
+        int calm = View.income(g, p, g.mods(p)).get("food");
+        p.idle++;                                                // one more person: 1 food to feed and 1 more for being unhappy
+        assertEquals(1, g.happinessLack(p));
+        assertEquals(calm - 2, View.income(g, p, g.mods(p)).get("food"));
+    }
+
+    @Test
+    void professionalArmiesAddsASecondBonusSlotToTheWarriors() {
+        Game g = game(1, 24);
+        Player p = g.players.get(0);
+        assertEquals(1, g.unitSlotCount(p, "warriors"));
+        p.techs.add(C.cards.get("legion_tactics"));
+        assertEquals(2, g.unitSlotCount(p, "warriors"));
+        assertEquals(0, g.unitSlotCount(p, "population"));
+    }
+
+    @Test
+    void codeOfLawsGivesEveryVillageAnExtraBonusSlot() {
+        Game g = game(1, 24);
+        Player p = g.players.get(0);
+        Player.Building village = new Player.Building(9998, C.buildings.get("village")), temple = new Player.Building(9999, C.buildings.get("temple"));
+        p.buildings.add(village);
+        p.buildings.add(temple);
+        assertEquals(1, g.upgradeSlotCount(p, village));
+        p.techs.add(C.cards.get("code_of_laws"));
+        assertEquals(2, g.upgradeSlotCount(p, village));
+        assertEquals(1, g.upgradeSlotCount(p, temple), "only villages");
+    }
+
+    @Test
+    void aCardThatCannotBePlayedSaysWhy() {
+        Game g = game(2, 24);
+        Player p = g.players.get(0), other = g.players.get(1);
+        Game.CardInst tech = card(g, "pottery");
+        assertNull(View.blockedReason(g, p, tech));
+        other.techs.add(tech.def);
+        assertEquals("Player 2 has already researched Pottery: it helps everyone.".replace("Player 2", other.name), View.blockedReason(g, p, tech));
+        g.threat = 0;
+        assertEquals("No enemies are massing: there is no one to strike.", View.blockedReason(g, p, card(g, "preemptive_strike")));
+    }
+
+    @Test
+    void aTradingCardDroppedOnAFullSlotReplacesItForOneAction() {
+        Game g = game(2, 24);
+        Player p = g.players.get(0), other = g.players.get(1);
+        Game.CardInst a = card(g, "new_trading_route"), b = card(g, "new_trading_route");
+        p.hand.add(a);
+        p.hand.add(b);
+        g.act(p.seat, Map.of("type", "play", "card", a.id, "host", other.seat, "option", 0));
+        g.act(p.seat, Map.of("type", "play", "card", b.id, "host", other.seat, "option", 1));
+        Game.Trade old = g.hosted(other.seat), fresh = g.trades.stream().filter(t -> t.host < 0).findFirst().orElseThrow();
+        int actions = p.actions;
+        g.act(p.seat, Map.of("type", "replace", "trade", fresh.id, "host", other.seat));
+        assertEquals(actions - 1, p.actions);
+        assertEquals(fresh, g.hosted(other.seat));
+        assertEquals(-1, old.host, "the old card goes back to its owner's unused cards");
+        assertEquals(1, g.routes().size());
+    }
+
+    @Test
+    void betrayalStealsEachRoundAndWarnsTheVictimByName() {
+        Game g = game(2, 24);
+        Player p = g.players.get(0), other = g.players.get(1);
+        Game.CardInst c = card(g, "betrayal");
+        p.hand.add(c);
+        assertThrows(GameException.class, () -> g.act(p.seat, Map.of("type", "play", "card", c.id, "host", p.seat, "option", 0)), "not on yourself");
+        g.act(p.seat, Map.of("type", "play", "card", c.id, "host", other.seat, "option", 0));       // +2 food for p, -1 production for the host
+        assertEquals(1, g.steals().size());
+        assertTrue(g.alerts.stream().anyMatch(al -> al.seat() == other.seat && al.text().equals("Betrayal! someone is stealing your production.")));
+        assertTrue(g.alerts.stream().noneMatch(al -> al.seat() == p.seat));
+        other.res.put(Res.PRODUCTION, 5);
+        int food = p.res.get(Res.FOOD);
+        g.act(p.seat, Map.of("type", "endTurn"));
+        g.act(other.seat, Map.of("type", "endTurn"));
+        assertTrue(g.log.stream().anyMatch(l -> l.startsWith("Betrayal: ")), "it runs at the end of the round");
+        assertTrue(p.res.get(Res.FOOD) != food);
+    }
+
+    @Test
+    void tributeGivesEightOfTheChosenResource() {
+        Game g = game(1, 24);
+        Player p = g.players.get(0);
+        p.res.put(Res.INFLUENCE, 4);
+        p.res.put(Res.PRODUCTION, 0);
+        Game.CardInst c = card(g, "tribute");
+        p.hand.add(c);
+        g.act(p.seat, Map.of("type", "play", "card", c.id, "choice", "production"));
+        assertEquals(0, p.res.get(Res.INFLUENCE));
+        assertEquals(8, p.res.get(Res.PRODUCTION));
+    }
+
+    @Test
+    void theGreatTradeRouteGivesItsIncomeToThePlayerWhoseSlotItSitsIn() {
+        Game g = game(2, 24);
+        Player p = g.players.get(0), other = g.players.get(1);
+        for (Res r : Res.values()) p.res.put(r, 20);
+        Game.CardInst c = card(g, "great_trade_route");
+        p.hand.add(c);
+        g.act(p.seat, Map.of("type", "play", "card", c.id, "host", other.seat));
+        assertEquals(4, g.mods(other).income.get(Res.PRODUCTION) - g.mods(p).income.get(Res.PRODUCTION), "the host gets the income, the owner does not");
+        assertEquals(1, g.mods(p).maxSlots.getOrDefault("farm", 0), "but keeps the always-on slots");
     }
 
     @Test
