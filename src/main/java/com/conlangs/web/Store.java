@@ -348,11 +348,13 @@ public class Store {
             default -> {
                 id = entityId;
                 before = snapshot(entity, id);
+                if (entity.equals("word") && before != null) before.put("_children", wordChildren(id));   // the delete cascades to these; keep them so a restore is complete
                 db.update("delete from " + table + " where id=?", id);
                 after = null;
             }
         }
         db.update("delete from edit_log where language_id=? and undone=true", langId);
+        purgeOldDeletions();
         db.update("insert into edit_log(language_id, user_id, entity, action, entity_id, before_json, after_json) values (?,?,?,?,?,?,?)",
                 langId, userId, entity, action, id, json(before), json(after));
         // New words (or words whose type / form changed) automatically get the forms their language's form rules call for.
@@ -439,6 +441,71 @@ public class Store {
         db.update("delete from languages where id=?", id);
     }
 
+    /** How long a deleted word can still be restored from the edit log. */
+    static final int DELETED_WORD_DAYS = 90;
+    private volatile long lastPurge;
+
+    /** Forgets deleted words older than the retention period. Cheap: runs at most once an hour. */
+    private void purgeOldDeletions() {
+        long now = System.currentTimeMillis();
+        if (now - lastPurge < 3_600_000) return;
+        lastPurge = now;
+        db.update("delete from edit_log where entity='word' and action='DELETE' and created < ?",
+                new java.sql.Timestamp(now - DELETED_WORD_DAYS * 86_400_000L));
+    }
+
+    /** The rows that hang off a word and vanish with it. */
+    private Map<String, Object> wordChildren(long wordId) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        for (String e : List.of("form", "override", "meaning", "loss")) {
+            List<Map<String, Object>> rows = db.rows("select * from " + TABLE.get(e) + " where word_id=?", wordId);
+            if (!rows.isEmpty()) out.put(TABLE.get(e), rows);
+        }
+        return out;
+    }
+
+    /** Puts a deleted word back from its snapshot, with the rows that were deleted along with it. */
+    @SuppressWarnings("unchecked")
+    private void restoreWord(Map<String, Object> snap) {
+        Map<String, Object> row = new LinkedHashMap<>(snap);
+        Object children = row.remove("_children");
+        restore("words", row);
+        if (children instanceof Map<?, ?> m) {
+            for (Map.Entry<?, ?> t : m.entrySet()) {
+                if (!TABLE.containsValue(String.valueOf(t.getKey()))) continue;
+                for (Map<String, Object> r : (List<Map<String, Object>>) t.getValue()) restore(String.valueOf(t.getKey()), r);
+            }
+        }
+    }
+
+    /** Brings back a deleted word from the edit log, whenever it was deleted (within the retention period). */
+    @Transactional
+    public Map<String, Object> restoreDeletedWord(long uid, long langId, long logId) {
+        Map<String, Object> lang = access.need(uid, langId, Access.EDITOR);
+        boolean owner = (int) lang.get("level") == Access.OWNER;
+        Map<String, Object> e = db.one("select * from edit_log where id=? and language_id=? and entity='word' and action='DELETE'", logId, langId);
+        if (e == null) throw new ApiException(404, "That deletion is no longer in the log.");
+        if (!owner && Db.num(e.get("user_id")) != uid) throw new ApiException(403, "Only the language owner can restore a word someone else deleted.");
+        long wid = Db.num(e.get("entity_id"));
+        if (db.count("select count(*) from words where id=?", wid) > 0) throw new ApiException(409, "That word already exists again.");
+        try {
+            Map<String, Object> snap = om.readValue((String) e.get("before_json"), MAP);
+            restoreWord(snap);
+            forms.generate(langId, wid, null, false);
+        } catch (ApiException ex) {
+            throw ex;
+        } catch (Exception ex) {
+            throw new ApiException(409, "Can't restore that word: " + ex.getMessage());
+        }
+        // the deletion is undone: drop its log row and record the word coming back, so Undo can remove it again
+        db.update("delete from edit_log where id=?", logId);
+        Map<String, Object> after = snapshot("word", wid);
+        db.update("insert into edit_log(language_id, user_id, entity, action, entity_id, before_json, after_json) values (?,?,?,?,?,?,?)",
+                langId, uid, "word", "CREATE", wid, null, json(after));
+        applog.info("edit", uid, "Restored deleted word #" + wid + " in language " + langId);
+        return Map.of("restored", wid);
+    }
+
     // ---------- undo / redo ----------
 
     @Transactional
@@ -453,6 +520,7 @@ public class Store {
         long eid = Db.num(e.get("entity_id"));
         try {
             if (action.equals("CREATE")) db.update("delete from " + table + " where id=?", eid);
+            else if (entity.equals("word") && action.equals("DELETE")) restoreWord(om.readValue((String) e.get("before_json"), MAP));
             else restore(table, om.readValue((String) e.get("before_json"), MAP));
             if (entity.equals("word") && action.equals("DELETE")) forms.generate(langId, eid, null, false);
         } catch (ApiException ex) {

@@ -215,7 +215,7 @@ public final class AiPlayer {
                 continue;
             }
             for (Player.Building b : p.buildings) {
-                if (b.upgrades.size() < b.def.upgradeSlots && tryAct(g, p, Map.of("type", "slot", "card", c.id, "building", b.id))) break;
+                if (b.upgrades.size() < g.upgradeSlotCount(p, b) && tryAct(g, p, Map.of("type", "slot", "card", c.id, "building", b.id))) break;
             }
         }
     }

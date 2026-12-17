@@ -9,6 +9,112 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 
 let ws = null, state = null, room = null, code = null, token = null, retry = 0, tab = 'log', gone = false;
 
+
+// Music: the main theme on the start page and in the lobby, and one theme per era during the game (an era without a
+// theme yet is silent). Tracks cross-fade. The browser only lets sound start after a click or key press, so it waits
+// for the first one. The ♫ button turns it all off (remembered).
+const THEMES = { menu: 'music/main-theme.mp3', era: [['music/prehistoric.mp3', 'music/prehistoric-2.mp3']] };      // each era: its themes, played in turn
+const theme = new Audio();
+theme.loop = false;
+theme.volume = 0;
+let themeScreen = 'start', themeFade = null, themeSrc = null;
+const themeOn = () => { try { return localStorage.getItem('dawnMusic') !== 'off'; } catch (e) { return true; } };
+function themeTrack() {
+  if (!themeOn()) return null;
+  if (themeScreen !== 'game') return THEMES.menu;       // looped by themeSync
+  const list = typeof state !== 'undefined' && state && THEMES.era[state.eraIndex];
+  if (!list) return null;
+  if (!themeSrc || !list.includes(themeSrc)) themeNext = list[Math.floor(Math.random() * list.length)];     // a fresh era starts on a random one
+  return list.includes(themeSrc) ? themeSrc : themeNext;
+}
+let themeNext = null;
+// When an era theme ends, the next one of that era follows (the single main theme just loops).
+theme.addEventListener('ended', () => {
+  const list = themeScreen === 'game' && state && THEMES.era[state.eraIndex];
+  if (!list) return;
+  themeSrc = list[(list.indexOf(themeSrc) + 1) % list.length];
+  theme.src = themeSrc;
+  theme.play().catch(() => {});
+});
+const themeVol = () => { try { const v = parseFloat(localStorage.getItem('dawnVol')); return isNaN(v) ? 0.4 : Math.max(0, Math.min(1, v)); } catch (e) { return 0.4; } };
+const slideSpeed = () => { try { const v = parseFloat(localStorage.getItem('dawnSlide')); return isNaN(v) ? 50 : Math.max(5, Math.min(100, v)); } catch (e) { return 50; } };   // percent; 50 = twice the old pace
+function themeFadeTo(v, done) {
+  clearInterval(themeFade);
+  themeFade = setInterval(() => {
+    const d = v - theme.volume;
+    if (Math.abs(d) < 0.02) { theme.volume = v; clearInterval(themeFade); done && done(); } else theme.volume = Math.max(0, Math.min(1, theme.volume + Math.sign(d) * 0.02));
+  }, 60);
+}
+function themeSync() {
+  const want = themeTrack();
+  const b = $('musicBtn'); if (b) b.textContent = themeOn() ? '♫ Music: on' : '♫ Music: off';
+  if (want === themeSrc && (want === null || !theme.paused)) return;
+  if (want === themeSrc && want !== null) { theme.play().then(() => themeFadeTo(themeVol()), () => {}); return; }
+  const start = () => {
+    themeSrc = want;
+    theme.loop = themeScreen !== 'game';
+    if (!want) { theme.pause(); return; }
+    theme.src = want;
+    theme.play().then(() => themeFadeTo(themeVol()), () => { themeSrc = null; });      // blocked until the first click: tried again then
+  };
+  if (!theme.paused && themeSrc) themeFadeTo(0, () => { theme.pause(); start(); }); else start();
+}
+function mainTheme(which) { themeScreen = which; themeSync(); panoSync(); }
+
+// Lobby background: lobby/1.jpg, 2.jpg, ... (as many as exist) shown in turn, each panning slowly left to right and dissolving
+// into the next, spread over the length of the main theme (darkness first, cities last); the Slide speed slider sets the pace (it runs on its own clock, so it keeps going with the music off).
+const PANO_SECONDS = 236;
+let panoLoaded = false, panoRaf = 0, panoStart = 0, panoPos = 0, panoLast = 0;
+function panoSync() {
+  const box = $('panorama'), strip = $('panoStrip');
+  if (!box) return;
+  const pano = themeScreen === 'lobby' || themeScreen === 'start';
+  $('panoSpeedBox').hidden = !pano;
+  if (!pano) { box.hidden = true; cancelAnimationFrame(panoRaf); panoRaf = 0; return; }
+  if (!panoLoaded) {
+    panoLoaded = true;
+    (function add(n) {
+      const img = new Image();
+      img.alt = '';
+      img.onload = () => { strip.appendChild(img); add(n + 1); };
+      img.onerror = () => { if (!strip.children.length) panoLoaded = false; };
+      img.src = 'lobby/' + n + '.jpg';
+    })(1);
+  }
+  if (box.hidden) { panoPos = 0; panoLast = 0; }
+  box.hidden = false;
+  if (!panoRaf) panoRaf = requestAnimationFrame(panoTick);
+}
+function panoTick() {
+  panoRaf = 0;
+  const box = $('panorama'), strip = $('panoStrip');
+  if (box.hidden || (themeScreen !== 'lobby' && themeScreen !== 'start')) return;
+  const now = performance.now(), dt = Math.min(0.25, (now - (panoLast || now)) / 1000);
+  panoLast = now;
+  panoPos = (panoPos + dt * Math.max(0.2, slideSpeed() / 25)) % PANO_SECONDS;          // 50% = 2x, 100% = 4x the old pace
+  const dur = PANO_SECONDS, t = panoPos;
+  const p = Math.min(1, t / dur), imgs = strip.children, n = imgs.length, F = 0.05;      // F: how long a dissolve lasts (share of the song)
+  const ramp = (x, a, b) => Math.max(0, Math.min(1, (x - a) / (b - a)));
+  for (let i = 0; i < n; i++) {
+    const s0 = i / n, e0 = (i + 1) / n;
+    const fadeIn = i === 0 ? ramp(p, 0, F) : ramp(p, s0 - F / 2, s0 + F / 2);          // the first picture rises out of the dark
+    const fadeOut = i === n - 1 ? 1 : 1 - ramp(p, e0 - F / 2, e0 + F / 2);
+    const q = ramp(p, s0 - F / 2, e0 + F / 2);                                           // slow pan left to right inside each picture
+    imgs[i].style.opacity = Math.min(fadeIn, fadeOut).toFixed(3);
+    imgs[i].style.transform = 'scale(1.14) translateX(' + (-4 + 8 * q).toFixed(2) + '%)';
+  }
+  strip.style.opacity = t > dur - 2 ? 0.1 : 1;                                           // dips as the loop restarts
+  panoRaf = requestAnimationFrame(panoTick);
+}
+$('musicBtn').onclick = () => { try { localStorage.setItem('dawnMusic', themeOn() ? 'off' : 'on'); } catch (e) {} themeSync(); };
+$('musicVol').value = Math.round(themeVol() * 100);
+$('musicVol').oninput = e => { const v = e.target.value / 100; try { localStorage.setItem('dawnVol', v); } catch (x) {} clearInterval(themeFade); if (!theme.paused) theme.volume = v; };
+$('panoSpeed').value = slideSpeed();
+$('panoSpeed').oninput = e => { try { localStorage.setItem('dawnSlide', e.target.value); } catch (x) {} };
+const themeWake = () => { if (themeTrack() && (theme.paused || themeSrc === null)) themeSync(); };
+document.addEventListener('pointerdown', themeWake);
+document.addEventListener('keydown', themeWake);
+
 // ------------------------------------------------------------------ start page
 
 let isAdmin = false, artPos = {};
@@ -48,7 +154,9 @@ async function boot() {
 }
 
 function show(which) {
+  if (which === 'start') setTimeout(loadPublic, 0);
   for (const id of ['start', 'lobby', 'game']) $(id).hidden = id !== which;
+  mainTheme(which);
   $('gameLog').hidden = which !== 'game';          // the log only exists once a game has started
 }
 
@@ -76,6 +184,21 @@ $('join').onclick = () => {
   if (!c) return toast('Type the room code.');
   enter(post(API + '/rooms/' + encodeURIComponent(c) + '/join', { name: $('name').value }));
 };
+let publicTimer = null;
+async function loadPublic() {
+  if (themeScreen !== 'start') return;
+  try {
+    const r = await fetch(API + '/rooms/public'); const d = await r.json();
+    $('publicNone').hidden = d.rooms.length > 0;
+    $('publicRooms').innerHTML = d.rooms.map(x => `<li><span class="grow"><b>${esc(x.host)}</b>'s room <span class="muted small">(${x.players}/${x.max} players)</span></span>
+      <button class="primary tiny" data-join="${esc(x.code)}">Join</button></li>`).join('');
+  } catch (e) { /* try again on the next round */ }
+}
+$('publicRooms').addEventListener('click', e => {
+  const b = e.target.closest('[data-join]'); if (!b) return;
+  enter(post(API + '/rooms/' + encodeURIComponent(b.dataset.join) + '/join', { name: $('name').value }));
+});
+publicTimer = setInterval(loadPublic, 4000);
 $('code').addEventListener('keydown', e => { if (e.key === 'Enter') $('join').click(); });
 
 // ------------------------------------------------------------------ connection
@@ -214,6 +337,7 @@ function render(m) {
   markFreeSlots();
   checkPickReveal();
   checkNotices();
+  checkAlerts();
   checkEraSplash();
   checkTurnDraw();
   checkLostCards();
@@ -241,6 +365,10 @@ function renderLobby() {
   $('lobbyPlayers').innerHTML = room.players.map(p => `<li><span class="dot ${p.connected ? '' : 'off'}"></span>${esc(p.name)}
       ${p.ai ? '<span class="chip">AI</span>' : ''}${p.seat === room.host ? '<span class="chip">host</span>' : ''}${p.seat === room.you ? '<span class="chip">you</span>' : ''}
       ${room.you === room.host && p.seat !== room.host ? `<button class="tiny danger" data-kick="${p.seat}">remove</button>` : ''}</li>`).join('');
+  $('togglePublic').hidden = room.you !== room.host;
+  $('togglePublic').textContent = room.public ? 'Make room private' : 'Make room public';
+  $('publicNote').hidden = !room.public;
+  $('publicNote').textContent = 'This room is listed on the start page for anyone to join.';
   $('startGame').hidden = room.you !== room.host;
   $('addAi').hidden = room.you !== room.host || room.players.length >= 6;
   $('lobbyNote').textContent = room.you === room.host ? 'Start when everyone is in (1–6 players). AI players make simple moves on their own.' : 'Waiting for the host to start.';
@@ -255,6 +383,7 @@ $('leave').onclick = () => {
   history.replaceState(null, '', './');
   setTimeout(() => location.reload(), 200);
 };
+$('togglePublic').onclick = () => send({ type: 'public', public: !room.public });
 $('copyLink').onclick = async () => {
   const url = location.origin + location.pathname + '?room=' + room.code;
   try { await navigator.clipboard.writeText(url); toast('Invite link copied.', true); } catch (e) { toast(url, true); }
@@ -285,6 +414,7 @@ function renderStatus() {
   const you = me();
   const happy = you && you.happiness != null ? `<span class="resline" title="Each Population needs 1 happiness. Temple workers give 3 each (you start with 4). Every point you lack costs 1 more food of upkeep each round.">Happiness <b class="${you.happinessLack ? 'bad' : ''}">${you.happiness}</b>/${you.population ?? '?'} Pop${you.happinessLack ? ` <span class="bad">(+${you.happinessLack} food upkeep)</span>` : ''}</span>` : '';
   const resLine = you && you.resources ? `<span class="resline">Resources: ${resList(you.resources, { all: true })}<span class="muted small">per round</span> ${resList(you.net || you.income, { signed: true, src: true })}</span>${happy}` : '';
+  themeSync();                                       // a new era brings its own theme
   $('status').innerHTML = `<span>${esc(s.era)} era (${s.eraIndex + 1}/${s.eraCount})</span>${(s.eraBoons || []).map(b => `<span class="eratile tone-${b.tone || 'neutral'}"${tipAttr(b)}>End of era: <b>${esc(b.name)}</b></span>`).join('')}<span>Round <b>${s.round}</b></span>
     <span>${phase}</span>${actions}<span>Stability <b class="${s.stability <= 3 ? 'bad' : ''}">${s.stability}</b></span>
     <span>Health <b>${s.health}</b></span><span class="${s.threat ? 'threat' : ''}" title="Enemies massing: that many cards are drawn from the enemy deck when the next invasion comes">Enemies massing <b>${s.threat}</b></span><span title="Raids and invasions draw cards from this deck and shuffle them back. Stronger cards are added by later events.">Enemy deck <b>${(s.enemyDeck || []).map(e => e.n + '×' + e.strength).join(' · ')}</b></span><span>Era deck <b>${s.eraDeck}</b></span><span>Points <b>${s.score}</b></span>
@@ -297,7 +427,7 @@ function cardHtml(c, extra = '', cls = '') {
     : c.type === 'great_wonder' ? `Great wonder · ${c.victoryPoints} points` : c.type === 'leader' ? 'great person' : c.type.replace('_', ' ');
   const art = c.art ? ` hasart" style="--art:url('${c.art}')` : '';
   return `<div class="cardx ${kind} ${c.tone ? 'tone-' + c.tone : ''} ${cls}${art}"${c.id != null ? ` data-cid="${c.id}"` : ''}><div class="type">${esc(typeLabel)}${c.slottable ? ' <span class="slottag" title="Its bonus works only while it sits in an upgrade slot of one of your buildings">Bonus slot</span>' : ''}</div><div class="name">${esc(c.name)}</div>
-    ${c.cost ? `<div class="small">${c.type === 'great_wonder' ? 'Team cost' : 'Cost'}: ${resList(c.cost)}</div>` : ''}<div class="text">${esc(c.text)}</div>${extra}</div>`;
+    ${c.cost ? `<div class="small">${c.type === 'great_wonder' ? 'Team cost' : 'Cost'}: ${resList(c.cost)}</div>` : ''}<div class="text">${gloss(esc(c.text))}</div>${extra}</div>`;
 }
 
 // A card flies in from where it was (a rectangle: the deck pile, a queue card, a tech card) to where it now sits.
@@ -470,7 +600,7 @@ function checkTurnDraw() {
   try { sessionStorage.setItem(key, String(m.turnSeq)); } catch (e) {}
   const ev = m.turnEvents ? `<p class="muted small">${m.turnEvents} event${m.turnEvents > 1 ? 's' : ''} came up first and went face down into the future deck.</p>` : '';
   const body = m.turnDraw
-    ? `<div class="cards">${cardHtml(m.turnDraw)}</div>${m.turnDraw.type === 'great_wonder' ? '<p class="muted small">A great wonder: it goes on the board for the whole tribe to build.</p>' : ''}${m.turnDraw.type === 'city_state' ? '<p class="muted small">A city state: it now waits among the lands to settle.</p>' : ''}${m.turnDraw.type === 'leader' ? '<p class="muted small">A great person: they take over at once (or you choose, if you already have one) and leave when the era ends.</p>' : ''}`
+    ? `<div class="cards">${cardHtml(m.turnDraw)}</div>${m.turnDraw.type === 'great_wonder' ? '<p class="muted small">A great wonder: it goes on the board for the whole tribe to build.</p>' : ''}${m.turnDraw.type === 'city_state' ? '<p class="muted small">A city state: it now waits among the unsettled territories.</p>' : ''}${m.turnDraw.type === 'leader' ? '<p class="muted small">A great person: they take over at once (or you choose, if you already have one) and leave when the era ends.</p>' : ''}`
     : '<p class="muted">The era deck is empty: nothing to draw.</p>';
   $('gotBox').innerHTML = `<h2>Round ${state.round}: your turn. You drew</h2>${ev}${body}<div class="row"><button class="primary" data-gotok>OK</button></div>`;
   $('gotModal').hidden = false;
@@ -547,13 +677,27 @@ $('noticeModal').onclick = e => {
   $('noticeModal').hidden = true;
   if (noticeQueue.length) { const q = noticeQueue; noticeQueue = []; showNotices(q); }
 };
+// Betrayal: a pop-up for the victim only.
+function checkAlerts() {
+  if (!room || !state.alerts) return;
+  const key = 'dawnAlert-' + room.code;
+  let stored = null;
+  try { stored = sessionStorage.getItem(key); } catch (e) {}
+  const top = state.alerts.length ? state.alerts[state.alerts.length - 1].seq : 0;
+  if (stored == null) { try { sessionStorage.setItem(key, String(top)); } catch (e) {} return; }
+  const fresh = state.alerts.filter(a => a.seq > (+stored || 0));
+  if (!fresh.length || !$('noticeModal').hidden) return;          // shown at the next update if another pop-up is open
+  try { sessionStorage.setItem(key, String(top)); } catch (e) {}
+  $('noticeBox').innerHTML = `<h2 style="color:var(--err)">${fresh.map(a => esc(a.text)).join('<br>')}</h2><div class="row"><button class="primary" data-noticeok>OK</button></div>`;
+  $('noticeModal').hidden = false;
+}
 function checkPickReveal() {
   if (!pickWatch) return;
   if (Date.now() - pickWatch.at > 5000) { pickWatch = null; return; }
   if ((me().faceDownSeq || 0) <= pickWatch.seq) return;
   const ev = pickWatch.event, c = me().faceDown;
   pickWatch = null;
-  const note = !c ? '' : c.type === 'city_state' ? '<p class="muted small">A city state: it now waits among the lands to settle.</p>' : c.type === 'great_wonder' ? '<p class="muted small">A great wonder: it goes on the board for the whole tribe to build.</p>' : c.type === 'leader' ? '<p class="muted small">A great person: they take over at once (or you choose, if you already have one).</p>' : '';
+  const note = !c ? '' : c.type === 'city_state' ? '<p class="muted small">A city state: it now waits among the unsettled territories.</p>' : c.type === 'great_wonder' ? '<p class="muted small">A great wonder: it goes on the board for the whole tribe to build.</p>' : c.type === 'leader' ? '<p class="muted small">A great person: they take over at once (or you choose, if you already have one).</p>' : '';
   $('gotBox').innerHTML = `<h2>The face-down card</h2><p class="muted small">You took on <b>${esc(ev)}</b> and got:</p>
     ${c ? `<div class="cards">${cardHtml(c)}</div>${note}` : '<p class="muted">The era deck was empty: nothing under it.</p>'}<div class="row"><button class="primary" data-gotok>OK</button></div>`;
   $('gotModal').hidden = false;
@@ -583,7 +727,7 @@ function renderRealm() {
         : `<button ${canAct() && settleCard ? '' : 'disabled'} data-settle="${f.id}" title="${settleCard ? '' : 'You need a Settle card'}">Play Settle: make it a colony (1 action)</button>${settleCard ? '' : ' <span class="small muted">needs a Settle card</span>'}`;
     const by = Object.entries(f.bySeat).map(([n, r]) => `<div class="small muted">${esc(n)}: ${resList(r)}</div>`).join('');
     return `<div class="cardx frontier ${f.fromEvent ? 'eventland' : ''}${f.art ? ` hasart" style="--art:url('${f.art}')` : ''}" data-f="${f.id}">
-      <div class="type">${f.fromEvent ? 'Found by this event · settle it now or lose it' : f.opened ? 'Colony · being settled' : 'Face-up land'}${f.enemy ? ` · enemy strength ${f.enemy}` : ''}</div>
+      <div class="type">${f.fromEvent ? 'Found by this event · settle it now or lose it' : f.opened ? `${gloss('Colony')} · being settled` : 'Face-up land'}${f.enemy ? ` · enemy strength ${f.enemy}` : ''}</div>
       <div class="name">${esc(f.name)}</div><div class="text">${esc(f.text)}</div>
       <div class="small">Paid ${resList(f.paid)} of ${resList(f.cost)}${f.troops ? ` · military strength ${f.troopsPaid}/${f.troops}` : ''}${f.settlers ? ` · settlers ${f.settlersPaid}/${f.settlers}` : ''}</div>
       ${by}${inputs}<div class="row">${button}</div></div>`;
@@ -595,8 +739,8 @@ function renderRealm() {
     <p class="muted small">Shared land. Each territory gives every player room for buildings and its bonus. A broken invasion takes a territory (a core territory only loses its core status); with none left, the game is lost.
     World deck: ${s.worldDeck} lands · colonization value ${s.colonizationValue}.</p>
     <div class="cards">${lands}</div>
-    ${colonies ? `<h3 style="margin-top:.6rem">Colonies</h3><p class="muted small">Lands being settled. Anyone can send to them (free, on their turn) until the whole cost is paid; then they join the realm.</p><div class="cards">${colonies}</div>` : ''}
-    <h3 style="margin-top:.6rem">Lands to settle</h3><p class="muted small">Pay toward a land until its whole cost is met: resources, troops against its enemy strength (all the troops sent are lost), settlers. Play a Settle card on a face-up land to make it a colony (a new land is turned up in its place). A land found by an event must be paid for at once, before the event resolves (anyone, free), or it is lost with everything sent.</p>
+    ${colonies ? `<h3 style="margin-top:.6rem">${gloss('Colonies')}</h3><p class="muted small">Territories being settled. Anyone can send them resources, troops against their enemy strength (all the troops sent are lost) and settlers, free on their turn, until the whole cost is paid. Then they join the realm.</p><div class="cards">${colonies}</div>` : ''}
+    <h3 style="margin-top:.6rem">Unsettled territories</h3><p class="muted small">Play a Settle card on a face-up territory to make it a ${gloss('colony')} (a new one is turned up in its place). A land found by an event must be paid for at once, before the event resolves (anyone, free), or it is lost with everything sent.</p>
     <div class="cards">${front || '<p class="muted">None face up.</p>'}</div>`;
 }
 
@@ -905,7 +1049,24 @@ document.addEventListener('mouseover', e => { const c = e.target.closest && e.ta
 document.addEventListener('mouseout', e => { const c = e.target.closest && e.target.closest('.minicard.draggable[data-key]'); if (c && !c.contains(e.relatedTarget)) { clearSlotArrows(); document.querySelectorAll('.uslot.pointed, .uslot.pointed-red').forEach(x => x.classList.remove('pointed', 'pointed-red')); } });
 // Everything the hover help draws (arrows, glowing targets, the slot popup) is dropped whenever the pointer leaves the card, a card
 // is picked up or clicked, the page redraws or scrolls, or the window loses focus: a missed mouseout must never leave it stuck.
+// A word with a hover explanation (a floating note, so cards that clip their contents don't cut it off).
+const GLOSS = {
+  colony: 'A territory that is being settled. Anyone can send it resources, troops against its enemy strength (all the troops sent are lost) and settlers, free on their turn, until its whole cost is paid. Then it joins the realm.',
+};
+function gloss(html) { return String(html).replace(/\b(colony|colonies)\b/gi, m => `<span class="gloss" data-gloss="colony">${m}</span>`); }
+document.addEventListener('mouseover', e => {
+  const g = e.target.closest && e.target.closest('[data-gloss]');
+  let tip = document.getElementById('glossTip');
+  if (!g) { if (tip) tip.hidden = true; return; }
+  if (!tip) { tip = document.createElement('div'); tip.id = 'glossTip'; document.body.appendChild(tip); }
+  tip.textContent = GLOSS[g.dataset.gloss] || '';
+  tip.hidden = false;
+  const r = g.getBoundingClientRect();
+  tip.style.left = Math.max(8, Math.min(window.innerWidth - tip.offsetWidth - 8, r.left)) + 'px';
+  tip.style.top = (r.bottom + tip.offsetHeight + 12 > window.innerHeight ? r.top - tip.offsetHeight - 6 : r.bottom + 6) + 'px';
+});
 function clearHoverHelp() {
+  const t = document.getElementById('glossTip'); if (t) t.hidden = true;
   clearSlotArrows();
   hideSlotTip();
   hideDeckTip();
@@ -1030,11 +1191,41 @@ $('civPanel').onclick = e => {
   }
 };
 
+// Why a card in your hand can't be played right now ('' if it can): shown on the card when you hover it.
+function whyNot(c, faceUp, opts) {
+  const s = state, p = me();
+  if (c.type === 'response') return '';
+  if (c.blocked) return c.blocked;
+  if (s.result) return 'The game is over.';
+  if (s.phase !== 'turns') return 'Cards are played in the turns phase.';
+  if (p.done) return 'You are done for the round.';
+  if (s.actionsLeft <= 0) return 'You have no actions left this round.';
+  const short = cost => RES.filter(k => (p.resources[k] || 0) < (cost?.[k] || 0)).map(k => `${cost[k]} ${k} (you have ${p.resources[k] || 0})`);
+  if (c.type === 'leader') {
+    const have = RES.reduce((n, k) => n + (p.resources[k] || 0), 0);
+    return have >= s.leaderCost ? '' : `You need ${s.leaderCost} resources of any kind (you have ${have}).`;
+  }
+  const lack = short(c.cost);
+  if (lack.length && !(c.type === 'tech' && p.freeTech)) return 'You need ' + lack.join(' and ') + '.';
+  if (c.target === 'land' && !faceUp.length) return 'There is no unsettled territory to turn into a colony.';
+  if (opts && !opts.length) return c.target === 'territory' ? 'You have no territory it can be used on.' : 'There is no player to put it on.';
+  if (c.target === 'troops' && p.army - p.committed < 1) return 'You have no free troops to send.';
+  return '';
+}
 function renderHand() {
   const s = state, p = me(), act = canAct();
   const others = s.players.filter(o => o.seat !== s.you);
   const over = p.hand.length > p.handLimit;
+  const faceUpLands = s.frontier.filter(f => !f.fromEvent && !f.opened);
+  const optsFor = c => c.target === 'territory' ? s.realm.filter(t => !t.cored)
+    : c.target === 'player' ? others
+    : c.target === 'host' ? s.players.filter(o => !c.otherOnly || o.seat !== s.you) : null;
   const cards = p.hand.map(c => {
+    const html = renderHandCard(c);
+    const why = whyNot(c, faceUpLands, optsFor(c));
+    return why ? html.replace('<div class="cardx ', `<div data-why="${esc(why)}" class="cardx blocked `) : html;
+  }).join('');
+  function renderHandCard(c) {
     const playable = c.type !== 'response';
     const give = others.length && p.giveCards ? `<label class="small" style="margin:0"><input type="checkbox" data-pickgive="${c.id}" data-keep="pg-${c.id}"> give</label>` : '';
     if (c.target === 'land') {
@@ -1050,14 +1241,18 @@ function renderHand() {
         <div class="row">${inputs}</div><div class="actions"><button ${act && have >= s.leaderCost ? '' : 'disabled'} data-playleader="${c.id}">Play (1 action)</button><button class="tiny" data-discard="${c.id}">Discard</button>${give}</div>`);
     }
     const opts = c.target === 'territory' ? s.realm.filter(t => !t.cored).map(t => [t.id, t.name])
-      : c.target === 'player' ? others.map(o => [o.seat, o.name]) : null;
+      : c.target === 'player' ? others.map(o => [o.seat, o.name])
+      : c.target === 'host' ? [...s.players.filter(o => !c.otherOnly || o.seat !== s.you).map(o => [o.seat, o.seat === s.you ? `${o.name} (you)` : o.name]), [-1, 'Keep it unused']] : null;
     const tradeText = o => `every round pay ${resList(o.give)} → your teammate gets ${resList(o.get)} every round`;
-    const tradeInputs = c.trade ? `<div class="row small"><select id="opt-${c.id}" data-keep="opt-${c.id}">${c.trade.map((o, k) => `<option value="${k}">${RES.filter(r => o.give[r]).map(r => o.give[r] + ' ' + r).join(', ')} → ${RES.filter(r => o.get[r]).map(r => '+' + o.get[r] + ' ' + r).join(', ')} for them</option>`).join('')}</select></div>` : '';
+    const rl = m => RES.filter(r => m[r]).map(r => m[r] + ' ' + r).join(', ');
+    const tradeInputs = c.trade ? `<div class="row small">Every round you pay, and the player whose slot it sits in gets:<select id="opt-${c.id}" data-keep="opt-${c.id}">${c.trade.map((o, k) => `<option value="${k}">pay ${rl(o.give)} → they get +${rl(o.get)}</option>`).join('')}</select></div>`
+      : c.steal ? `<div class="row small">Every round:<select id="opt-${c.id}" data-keep="opt-${c.id}">${c.steal.map((o, k) => `<option value="${k}">you get +${rl(o.get)}, they lose ${rl(o.lose)}</option>`).join('')}</select></div>`
+      : c.choose ? `<div class="row small">Take:<select id="ch-${c.id}" data-keep="ch-${c.id}">${c.choose.map(r => `<option value="${r}">${cap(r)}</option>`).join('')}</select></div>` : '';
     const strikeInput = c.target === 'troops' ? `<label class="small">Troops to send <input type="number" id="trp-${c.id}" data-keep="trp-${c.id}" min="1" max="${Math.max(1, Math.min(p.army - p.committed, Math.ceil(s.threat / c.killsPerTroop) || 1))}" value="1" style="width:4rem"></label> <span class="small muted">(${s.threat} massing; each troop kills ${c.killsPerTroop})</span>` : '';
     const pickTarget = strikeInput + (opts ? `<select id="tgt-${c.id}" data-keep="tgt-${c.id}">${opts.map(([v, t]) => `<option value="${v}">${esc(t)}</option>`).join('')}</select>` : '');
     return cardHtml(c, `${tradeInputs}<div class="actions">${pickTarget}${playable ? `<button ${act && (affordable(c.cost) || (c.type === 'tech' && me().freeTech)) && (!opts || opts.length) ? '' : 'disabled'} data-play="${c.id}" data-target="${c.target || ''}">Play (1 action)</button>` : '<span class="small muted">Play it when an event strikes.</span>'}
       <button class="tiny" data-discard="${c.id}">Discard</button>${give}</div>`);
-  }).join('');
+  }
   const giveBar = others.length && p.giveCards ? `<div class="row small">Roman Roads: give up to ${p.giveCards} ticked cards to
       <select id="giveCardsTo" data-keep="giveCardsTo">${others.map(o => `<option value="${o.seat}">${esc(o.name)}</option>`).join('')}</select>
       <button ${act ? '' : 'disabled'} data-givecards>Give (1 action)</button></div>` : '';
@@ -1084,6 +1279,11 @@ $('handPanel').onclick = e => {
       msg.to = +sel.value;
       msg.option = +($('opt-' + t.dataset.play)?.value || 0);
     }
+    if (t.dataset.target === 'host') {
+      msg.host = +sel.value;
+      msg.option = +($('opt-' + t.dataset.play)?.value || 0);
+    }
+    if ($('ch-' + t.dataset.play)) msg.choice = $('ch-' + t.dataset.play).value;
     // a card that brings a person, with more than one building with a free slot: choose where they work
     const card = (me().hand || []).find(c => c.id === msg.card), free = (me().buildings || []).filter(b => b.workers < b.slots);
     if (card && card.population && free.length > 1) openGrowChoice(free, id => send({ ...msg, building: id }));
@@ -1110,6 +1310,43 @@ $('leaderPanel').onclick = e => {
   send({ type: 'leader', replace: b.dataset.leader === '1' });
 };
 
+const cap = w => String(w).charAt(0).toUpperCase() + String(w).slice(1);
+// A player's bonus slot (one trading card, which gives its bonus to them) and the cards its owners hold unused.
+function tradeSlotHtml(o) {
+  const s = state, t = o.tradeSlot;
+  const card = (tr, extra, cls) => miniCard(tr.card, `<span class="mby">${esc(tr.ownerName)}</span>${extra}`, cls).replace(' data-key=', ' data-tradecard=');
+  const slot = t
+    ? `<div class="minibox">${card(t, '', '')}${t.owner === s.you || o.seat === s.you ? `<button class="secondary tiny" data-unplace="${t.id}" title="Takes an action">Remove</button>` : ''}</div>`
+    : '<span class="slotempty">empty</span>';
+  const unused = o.unused.length ? `<div class="small muted">Unused cards${o.seat === s.you ? ' (drag one into a bonus slot; onto a full slot it replaces the card for 1 action)' : ''}:</div><div class="minis">${o.unused.map(tr =>
+    card(tr, '', `${o.seat === s.you ? 'draggable' : ''} ${pickedTrade === tr.id ? 'picked' : ''}`).replace('<div class="minicard', o.seat === s.you ? `<div draggable="true" data-tradedrag="${tr.id}" class="minicard` : '<div class="minicard')).join('')}</div>` : '';
+  return `<div class="tradeslot ${t ? '' : 'empty'}" data-host="${o.seat}"><div class="small muted">Bonus slot:</div>${slot}</div>${unused}`;
+}
+let pickedTrade = null, dragTrade = null;
+function placeTrade(id, host, replace) { pickedTrade = null; dragTrade = null; send({ type: replace ? 'replace' : 'place', trade: id, host }); }
+document.addEventListener('dragstart', e => {
+  const c = e.target.closest && e.target.closest('[data-tradedrag]'); if (!c) return;
+  dragTrade = +c.dataset.tradedrag;
+  e.dataTransfer.setData('text/plain', 'trade');
+  e.dataTransfer.effectAllowed = 'move';
+  document.querySelectorAll('.tradeslot').forEach(x => x.classList.add('ready'));
+});
+document.addEventListener('dragend', () => { dragTrade = null; document.querySelectorAll('.tradeslot.ready, .tradeslot.over').forEach(x => x.classList.remove('ready', 'over')); });
+document.addEventListener('dragover', e => { const sl = e.target.closest && e.target.closest('.tradeslot'); if (sl && dragTrade != null) { e.preventDefault(); sl.classList.add('over'); } });
+document.addEventListener('dragleave', e => { const sl = e.target.closest && e.target.closest('.tradeslot'); if (sl) sl.classList.remove('over'); });
+document.addEventListener('drop', e => {
+  const sl = e.target.closest && e.target.closest('.tradeslot'); if (!sl || dragTrade == null) return;
+  e.preventDefault();
+  placeTrade(dragTrade, +sl.dataset.host, !sl.classList.contains('empty'));   // onto a full slot: replaces its card (1 action)
+});
+document.addEventListener('click', e => {
+  const un = e.target.closest && e.target.closest('[data-unplace]');
+  if (un) return send({ type: 'unplace', trade: +un.dataset.unplace });
+  const sl = e.target.closest && e.target.closest('.tradeslot');
+  if (sl && pickedTrade != null) return placeTrade(pickedTrade, +sl.dataset.host, !sl.classList.contains('empty'));
+  const c = e.target.closest && e.target.closest('[data-tradedrag]');
+  if (c) { pickedTrade = pickedTrade === +c.dataset.tradedrag ? null : +c.dataset.tradedrag; document.querySelectorAll('[data-tradedrag].picked').forEach(x => x.classList.remove('picked')); if (pickedTrade != null) c.classList.add('picked'); }
+});
 function renderTeam() {
   const s = state;
   const others = s.players.filter(o => o.seat !== s.you);
@@ -1119,6 +1356,7 @@ function renderTeam() {
       <div class="small muted">${s.phase === 'turns' ? `<b class="${o.done || !o.actions ? 'muted' : 'al-num'}">${o.done ? 'done' : o.actions + ' action' + (o.actions === 1 ? '' : 's') + ' left'}</b> · ` : ''}Pop ${o.population} · Army ${o.army}${o.strength !== o.army ? ` (strength ${o.strength})` : ''} · <span class="handtip" data-tiphand="${o.seat}">Hand ${o.handSize}</span> · ${o.buildings.map(b => esc(b.name) + ' ' + b.workers + '/' + b.slots).join(', ')}</div>
       ${o.techs.length || o.minorWonders.length ? `<div>${o.techs.map(t => `<span class="chip"${tipAttr(t)}>${esc(t.name)}</span>`).join('')}${o.minorWonders.map(t => `<span class="chip"${tipAttr(t)}>★ ${esc(t.name)}</span>`).join('')}</div>` : ''}
       ${o.leader ? `<div class="small"><span class="chip"${tipAttr(o.leader)}>♛ ${esc(o.leader.name)}</span></div>` : ''}
+      ${tradeSlotHtml(o)}
     </div>`).join('');
   $('teamPanel').innerHTML = `<h2>The tribe</h2><p class="small" style="margin:0 0 .3rem">Army ${s.players.reduce((t, o) => t + o.army, 0)} (total strength against an invasion: <b>${s.tribeStrength}</b>)</p>${list}`;
 }
@@ -1283,13 +1521,13 @@ async function openAllCards() {
       <button class="tiny" data-artmove="0,-10" title="Show more of the top">↑</button><button class="tiny" data-artmove="0,10" title="Show more of the bottom">↓</button>
       <button class="tiny" data-artmove="-10,0" title="Show more of the left">←</button><button class="tiny" data-artmove="10,0" title="Show more of the right">→</button>
       <button class="tiny" data-artmove="reset" title="Back to the default">Reset</button><span class="small muted artpos">${esc(artPos[artId(art)] || dflt || DEFAULT_POS)}</span></div>` : '';
-  const item = (name, meta, text, art, dflt) => `<div${art ? ` class="hasart" style="--art:url('${art}')"` : ''}><div class="nm">${esc(name)}</div><div class="meta">${esc(meta)}</div><div>${esc(text || '')}</div>${artTools(art, dflt)}</div>`;
+  const item = (name, meta, text, art, dflt, req) => `<div${art || req ? ` class="${[art ? 'hasart' : '', req ? 'required' : ''].filter(Boolean).join(' ')}"${art ? ` style="--art:url('${art}')"` : ''}` : ''}${req ? ' title="Required: always in the era deck"' : ''}><div class="nm">${esc(name)}</div><div class="meta">${esc(meta)}</div><div>${esc(text || '')}</div>${artTools(art, dflt)}</div>`;
   const group = (title, kinds, era) => {
     const list = catalogue.cards.filter(c => kinds.includes(c.type) && (era === undefined || (c.eraCopies || {})[era] > 0 || (era === '' && !Object.keys(c.eraCopies || {}).length)));
     const copiesIn = c => era ? (c.eraCopies || {})[era] || 0 : c.copies || 0;
     const total = list.reduce((a, c) => a + copiesIn(c), 0);
     return list.length ? `<h3>${title} (${list.length} different, ${total} copies in all)</h3><div class="catalog">${list.map(c =>
-      item(c.name, [c.type === 'leader' ? 'great person' : c.type.replace('_', ' '), c.era, cost(c.cost) && 'cost ' + cost(c.cost), c.minPlayers && c.minPlayers + '+ players only', copiesIn(c) > 0 && `${copiesIn(c)} ${copiesIn(c) === 1 ? "copy" : "copies"} in ${era ? 'this era\'s' : 'the'} card list`].filter(Boolean).join(' · '), c.text, c.art, c.type === 'leader' ? '50% 0%' : null)).join('')}</div>` : '';
+      item(c.name, [c.type === 'leader' ? 'great person' : c.type.replace('_', ' '), c.era, cost(c.cost) && 'cost ' + cost(c.cost), c.minPlayers && c.minPlayers + '+ players only', copiesIn(c) > 0 && `${copiesIn(c)} ${copiesIn(c) === 1 ? "copy" : "copies"} in ${era ? 'this era\'s' : 'the'} card list`].filter(Boolean).join(' · '), c.text, c.art, c.type === 'leader' ? '50% 0%' : null, c.type === 'tech' && c.required)).join('')}</div>` : '';
   };
   const types = [...new Set(catalogue.cards.map(c => c.type))].filter(t => t !== 'great_wonder');
   const names = { leader: 'Great people', era_trigger: 'End-of-era cards', hostility: 'Hostility cards', tech: 'Techs', action: 'Actions', response: 'Responses', minor_wonder: 'Minor wonders', great_wonder: 'Great wonders', city_state: 'City states', event: 'Events' };
@@ -1365,3 +1603,4 @@ $('adminLogs').onclick = async () => {
 };
 
 setupLangSelect();
+

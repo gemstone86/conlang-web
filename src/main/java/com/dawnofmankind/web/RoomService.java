@@ -86,6 +86,17 @@ public class RoomService {
         return r;
     }
 
+    /** Rooms in the lobby whose host has opened them to the public, newest activity first is not needed: code order is fine. */
+    public java.util.List<Map<String, Object>> publicRooms() {
+        java.util.List<Map<String, Object>> out = new java.util.ArrayList<>();
+        for (Room r : rooms.values()) {
+            Map<String, Object> l = r.listing();
+            if (l != null) out.add(l);
+        }
+        out.sort(java.util.Comparator.comparing(l -> String.valueOf(l.get("code"))));
+        return out;
+    }
+
     public Room find(String code) {
         return code == null ? null : rooms.get(code.trim().toUpperCase());
     }

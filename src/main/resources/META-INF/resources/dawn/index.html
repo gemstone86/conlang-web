@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<div id="panorama" hidden><div id="panoStrip"></div></div>
 <header class="top">
   <a href="/" class="home" title="Start page">&#8592; Start</a>
   <h1><a href="./">Dawn of Mankind</a></h1>
@@ -17,6 +18,9 @@
   <button id="gameLog" class="allcards" type="button" title="Download everything that happened, to send for review">Game log</button>
   <button id="adminLogs" class="allcards" type="button" hidden title="Admin: download every saved game log as a zip (they are deleted from the server afterwards)">All game logs</button>
   <button id="cheatMode" class="allcards" type="button" hidden title="Admin: play everything for free with unlimited actions">Cheat mode: off</button>
+  <button id="musicBtn" class="allcards" type="button" title="Main theme on or off">♫ Music: on</button>
+  <input id="musicVol" class="topslider" type="range" min="0" max="100" step="1" title="Music volume" aria-label="Music volume">
+  <label id="panoSpeedBox" class="topslider" hidden title="How fast the lobby pictures pan and dissolve">Slide speed <input id="panoSpeed" type="range" min="5" max="100" step="1"></label>
   <select id="langSel" class="allcards" title="Language: the names of all cards, wonders, buildings and eras"></select>
   <button id="allCards" class="allcards" type="button">All cards</button>
 </header>
@@ -44,6 +48,11 @@
       <button id="join">Join</button>
     </div>
   </div>
+  <div class="card narrow" id="publicBox">
+    <h3>Open rooms</h3>
+    <ul id="publicRooms" class="plist"></ul>
+    <p id="publicNone" class="muted small">No public rooms right now. Make one, and tick "Make room public" in its lobby.</p>
+  </div>
 </main>
 
 <!-- lobby -->
@@ -51,7 +60,8 @@
   <div class="card narrow">
     <p class="muted small">Room code</p>
     <div class="bigcode" id="lobbyCode"></div>
-    <div class="row"><button id="copyLink">Copy invite link</button></div>
+    <div class="row"><button id="copyLink">Copy invite link</button><button id="togglePublic" hidden>Make room public</button></div>
+    <p id="publicNote" class="muted small" hidden></p>
     <h3>Players</h3>
     <ul id="lobbyPlayers" class="plist"></ul>
     <div class="row">
