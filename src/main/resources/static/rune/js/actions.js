@@ -188,6 +188,10 @@ const A = {
     try { await navigator.clipboard.writeText(tr.dataset.text); say('Copied.'); } catch (e) { say('Could not copy; select the text and copy it by hand.', true); }
   },
   logClear: async () => { if (!confirm('Delete all log entries?')) return; await api('DELETE', '/rune/api/admin/log'); say('Log cleared.'); await loadLog(true); },
+  restoreWord: async d => {
+    try { const r = await api('POST', base() + '/log/' + d.log + '/restore'); say('Word restored.'); S.openId = Number(r.restored); await render(); await showWord(); }
+    catch (e) { say(e.message || 'Could not restore the word.', true); }
+  },
   openWord: async d => { S.openId = Number(d.id); try { await showWord(); } catch (e) { say('That word can no longer be opened (it may have been deleted).', true); } },
   closeModal: async () => { const m = $('#modal'); if (m) m.hidden = true; S.openId = null; },
   addForm: async () => {

@@ -1,5 +1,9 @@
 # Changes
 
+## v1.157.0 (combined app)
+- **Root and Rune: restore deleted words.** A "delete word" row in the Edit log now names the word and has a **Restore** button that brings it back (with its own forms, overrides, meanings and losses) however many edits have been made since. Undo still works as before.
+- Deleted words stay restorable for 90 days, then their log entry is forgotten; a bulk import no longer wipes them. Nothing extra is kept in the dictionary tables, so lookups are not slowed. The log view now lists the latest 200 entries.
+
 ## v1.156.1 (combined app)
 - **Root and Rune: word numbers in the Edit log are links.** Clicking "#123" on a word entry opens the normal word popup, as in the dictionary, so you can edit it from there. A deleted word shows a short message instead.
 
