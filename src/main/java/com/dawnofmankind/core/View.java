@@ -38,6 +38,9 @@ public final class View {
             notices.add(m);
         }
         v.put("notices", notices);
+        List<Object> alerts = new ArrayList<>();                      // pop-ups for this player only (Betrayal)
+        for (Game.Alert al : g.alerts) if (al.seat() == seat) alerts.add(Map.of("seq", al.seq(), "text", al.text()));
+        v.put("alerts", alerts);
         if (g.phase == Game.Phase.SETUP) {
             List<Object> offer = new ArrayList<>();
             for (Game.Territory t : g.setupOffers.getOrDefault(seat, List.of())) {
@@ -214,10 +217,19 @@ public final class View {
             Map<String, Integer> net = new LinkedHashMap<>(inc);          // after what the round takes: upkeep for wonders of earlier eras
             net.merge(Res.PRODUCTION.key(), -g.wonderUpkeep(p), Integer::sum);
             g.buildingUpkeep(p).forEach((r, amount) -> net.merge(r.key(), -amount, Integer::sum));
-            for (Game.Route rt : g.routes) {
+            for (Game.Route rt : g.routes()) {
                 if (rt.from() == p.seat) rt.give().forEach((r, n) -> net.merge(r.key(), -n, Integer::sum));
                 if (rt.to() == p.seat) rt.get().forEach((r, n) -> net.merge(r.key(), n, Integer::sum));
             }
+            for (Game.Steal st : g.steals()) {
+                if (st.owner() == p.seat) st.get().forEach((r, n) -> net.merge(r.key(), n, Integer::sum));
+                if (st.host() == p.seat) st.lose().forEach((r, n) -> net.merge(r.key(), -n, Integer::sum));
+            }
+            Game.Trade slotted = g.hosted(p.seat);
+            pm.put("tradeSlot", slotted == null ? null : tradeMap(g, slotted));
+            List<Object> unused = new ArrayList<>();
+            for (Game.Trade t : g.trades) if (t.owner == p.seat && t.host < 0) unused.add(tradeMap(g, t));
+            pm.put("unused", unused);
             pm.put("net", net);
             pm.put("incomeSources", incomeSources(g, p));
             pm.put("freeRecruit", !p.freeRecruitUsed && g.mods(p).freeRecruit > 0);      // a leader's troop this round that takes no action
@@ -240,7 +252,7 @@ public final class View {
                 each.forEach((r, n) -> { if (n * g.working(p, b) != 0) makes.put(r, n * g.working(p, b)); });
                 bm.put("makes", makes);
                 bm.put("each", each);
-                bm.put("upgradeSlots", b.def.upgradeSlots);
+                bm.put("upgradeSlots", g.upgradeSlotCount(p, b));
                 bm.put("upgrades", b.upgrades.stream().map(View::def).toList());
                 if (p.seat == seat) {                                             // your own buildings: what expanding would do, or why it can't be done
                     Map<String, Object> ex = new LinkedHashMap<>();
@@ -260,7 +272,7 @@ public final class View {
             Map<String, Object> units = new LinkedHashMap<>();
             for (String k : List.of("warriors", "population")) {
                 Map<String, Object> um = new LinkedHashMap<>();
-                um.put("slots", g.content.rules.unitSlots.getOrDefault(k, 0));
+                um.put("slots", g.unitSlotCount(p, k));
                 um.put("upgrades", (k.equals("warriors") ? p.warriorUpgrades : p.populationUpgrades).stream().map(View::def).toList());
                 units.put(k, um);
             }
@@ -271,7 +283,12 @@ public final class View {
             pm.put("freeTech", g.freeTechAvailable(p));
             pm.put("wonderUpkeep", g.wonderUpkeep(p));
             pm.put("minorWonders", p.minorWonders.stream().map(View::def).toList());
-            pm.put("hand", p.hand.stream().map(View::card).toList());          // a team game: everyone may look at the others' hands
+            pm.put("hand", p.hand.stream().map(c -> {
+                Map<String, Object> cm = card(c);
+                String why = blockedReason(g, p, c);
+                if (why != null) cm.put("blocked", why);
+                return cm;
+            }).toList());          // a team game: everyone may look at the others' hands
             pm.put("done", p.done);
             pm.put("actions", p.actions);
             if (p.cheat) pm.put("cheat", true);
@@ -421,6 +438,11 @@ public final class View {
         EnumMap<Res, Integer> feed = Res.empty();
         feed.put(Res.FOOD, -(p.population() * g.content.rules.foodUpkeepPerPop));
         add.accept("Feeding " + p.population() + " people", feed);
+        if (g.happinessLack(p) > 0) {
+            EnumMap<Res, Integer> unhappy = Res.empty();
+            unhappy.put(Res.FOOD, -g.happinessLack(p));
+            add.accept("Unhappiness (" + g.happinessLack(p) + " short of " + p.population() + " happiness)", unhappy);
+        }
         EnumMap<Res, Integer> troops = Res.empty();
         troops.put(Res.FOOD, -g.troopUpkeep(p));
         add.accept("Upkeep for troops", troops);
@@ -432,7 +454,15 @@ public final class View {
             b.def.upkeep.forEach((r, n) -> up.put(r, -n));
             add.accept("Upkeep: " + b.def.name, up);
         }
-        for (Game.Route rt : g.routes) {
+        for (Game.Steal st : g.steals()) {
+            if (st.owner() == p.seat) add.accept("Betrayal of " + g.players.get(st.host()).name, st.get());
+            if (st.host() == p.seat) {
+                EnumMap<Res, Integer> loss = Res.empty();
+                st.lose().forEach((r, n) -> loss.put(r, -n));
+                add.accept("Betrayed by " + g.players.get(st.owner()).name, loss);
+            }
+        }
+        for (Game.Route rt : g.routes()) {
             if (rt.from() == p.seat) {
                 EnumMap<Res, Integer> pay = Res.empty();
                 rt.give().forEach((r, n) -> pay.put(r, -n));
@@ -471,7 +501,7 @@ public final class View {
             var bonus = m.perWorker.get(b.def.id);
             if (bonus != null) bonus.forEach((r, n) -> out.merge(r.key(), n * w, Integer::sum));
         }
-        out.merge(Res.FOOD.key(), -(p.population() * g.content.rules.foodUpkeepPerPop + g.troopUpkeep(p)), Integer::sum);
+        out.merge(Res.FOOD.key(), -(p.population() * g.content.rules.foodUpkeepPerPop + g.troopUpkeep(p) + g.happinessLack(p)), Integer::sum);   // each point of happiness short costs 1 more food
         return out;
     }
 
@@ -511,6 +541,7 @@ public final class View {
             m.put("copies", copies);
             m.put("eraCopies", perEra);
             if (d.minPlayers > 1) m.put("minPlayers", d.minPlayers);
+            if (d.required) m.put("required", true);
             cards.add(m);
         }
         out.put("cards", cards);
@@ -575,6 +606,35 @@ public final class View {
         return out;
     }
 
+    /** Why a card in this player's hand can never be played right now, whatever they spend (null if nothing stops it). */
+    static String blockedReason(Game g, Player p, CardInst c) {
+        CardDef d = c.def;
+        if (d.type == CardType.RESPONSE) return null;                 // the client says when responses can be played
+        if (d.type == CardType.TECH || d.type == CardType.MINOR_WONDER) {
+            if (p.owns(d)) return "You already have " + d.name + ".";
+        }
+        if (d.type == CardType.TECH) {
+            for (Player o : g.players) if (o.techs.contains(d)) return (o == p ? "You have" : o.name + " has") + " already researched " + d.name + ": it helps everyone.";
+        }
+        if (d.effects.stream().anyMatch(e -> e.containsKey("preemptiveStrike"))) {
+            if (g.threat <= 0) return "No enemies are massing: there is no one to strike.";
+            if (p.army - p.committed < 1) return "You have no free troops to send.";
+        }
+        return null;
+    }
+
+    /** A card in a trade slot or an unused pile: its card, its owner and what it does. */
+    static Map<String, Object> tradeMap(Game g, Game.Trade t) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", t.id);
+        m.put("owner", t.owner);
+        m.put("ownerName", g.players.get(t.owner).name);
+        m.put("option", t.option);
+        m.put("steals", t.def.effects.stream().anyMatch(e -> e.containsKey("steal")));
+        m.put("card", def(t.def));
+        return m;
+    }
+
     static Map<String, Object> card(CardInst c) {
         Map<String, Object> m = def(c.def);
         m.put("id", c.id);
@@ -597,7 +657,8 @@ public final class View {
         if (d.eraTrigger) m.put("eraTrigger", true);          // an end-of-era event: its type reads "End of Era"
         m.put("text", d.text);
         if (d.tone != null) m.put("tone", d.tone);
-        if ((d.type == CardType.TECH || d.type == CardType.MINOR_WONDER) && (!d.bonus.isEmpty() || d.effects.stream().anyMatch(Effects::needsSlot))) m.put("slottable", true);
+        if (!d.tradeSlot && (d.type == CardType.TECH || d.type == CardType.MINOR_WONDER) && (!d.bonus.isEmpty() || d.effects.stream().anyMatch(Effects::needsSlot))) m.put("slottable", true);
+        if (d.tradeSlot) m.put("target", "host");                  // the Great Trade Route: whose trade slot it goes in
         if (!d.slotIn.isEmpty()) m.put("slotIn", d.slotIn);
         if (Stream.concat(d.effects.stream(), d.bonus.stream()).anyMatch(e -> Effects.UNIT_KEYS.contains(Effects.key(e)))) m.put("slotsInto", "warriors");
         if (!Res.isZero(d.cost)) m.put("cost", res(d.cost));
@@ -613,8 +674,21 @@ public final class View {
             if (e.containsKey("settle")) m.put("target", "land");
             if (e.containsKey("core")) m.put("target", "territory");
             if (e.containsKey("preemptiveStrike")) { m.put("target", "troops"); m.put("killsPerTroop", Y.toInt(e.get("preemptiveStrike"))); }
+            if (e.containsKey("gainChoice")) m.put("choose", Y.map(e.get("gainChoice")).get("resources"));
+            if (e.containsKey("steal")) {
+                m.put("target", "host");
+                m.put("otherOnly", true);
+                List<Object> opts = new ArrayList<>();
+                for (Object o : (List<?>) e.get("steal")) {
+                    Map<String, Object> om = Y.map(o), t = new LinkedHashMap<>();
+                    t.put("get", res(Res.parse(om.get("get"))));
+                    t.put("lose", res(Res.parse(om.get("lose"))));
+                    opts.add(t);
+                }
+                m.put("steal", opts);
+            }
             if (e.containsKey("trade")) {
-                m.put("target", "player");
+                m.put("target", "host");
                 List<Object> opts = new ArrayList<>();
                 for (Object o : (List<?>) e.get("trade")) {
                     Map<String, Object> om = Y.map(o), t = new LinkedHashMap<>();

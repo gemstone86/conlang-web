@@ -123,7 +123,7 @@ public class ImportService {
             }
         }
         // The import is not undoable word-by-word: clear its log entries so Undo doesn't walk through thousands of rows.
-        for (long t : touched) db.update("delete from edit_log where language_id=?", t);
+        for (long t : touched) db.update("delete from edit_log where language_id=? and not (entity='word' and action='DELETE')", t);   // deleted words stay restorable
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("imported", imported);
         out.put("alreadyThere", already);

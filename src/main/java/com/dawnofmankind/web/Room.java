@@ -68,6 +68,9 @@ public final class Room {
     /** A special language for the names in this game (set by an admin when the room is made), or null. */
     volatile String language;
 
+    /** Listed on the start page for anyone to join (only while still in the lobby). */
+    volatile boolean isPublic;
+
     Room(String code, Content content, Function<Object, String> json, ScheduledExecutorService timer, long aiDelayMillis) {
         this.code = code;
         this.content = content;
@@ -147,6 +150,11 @@ public final class Room {
                 game = new Game(content, seats.stream().map(s -> s.name).toList(), RANDOM.nextLong(), true);
                 game.journalOn = true;
                 for (int i = 0; i < seats.size(); i++) if (!seats.get(i).connected()) game.setAway(i, true);
+            }
+            case "public" -> {
+                if (seat != host) throw new GameException("Only the host can open or close the room to the public.");
+                if (game != null) throw new GameException("The game has already started.");
+                isPublic = Boolean.TRUE.equals(msg.get("public"));
             }
             case "addAi" -> {
                 if (seat != host) throw new GameException("Only the host can add AI players.");
@@ -266,6 +274,17 @@ public final class Room {
         return m;
     }
 
+    /** One line for the public list, or null if this room is not open to join right now. */
+    synchronized Map<String, Object> listing() {
+        if (!isPublic || game != null || seats.size() >= MAX_PLAYERS || seats.isEmpty()) return null;
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("code", code);
+        m.put("host", seats.get(host).name);
+        m.put("players", seats.size());
+        m.put("max", MAX_PLAYERS);
+        return m;
+    }
+
     private void touch() {
         lastActivity = System.currentTimeMillis();
     }
@@ -314,6 +333,7 @@ public final class Room {
         room.put("admin", seat >= 0 && seat < seats.size() && seats.get(seat).admin);
         room.put("started", game != null);
         room.put("language", language);
+        room.put("public", isPublic);
         List<Object> ps = new ArrayList<>();
         for (int i = 0; i < seats.size(); i++) {
             Map<String, Object> p = new LinkedHashMap<>();
