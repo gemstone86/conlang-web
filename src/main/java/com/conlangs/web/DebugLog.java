@@ -22,7 +22,7 @@ public class DebugLog {
         this.db = db;
         this.applog = applog;
         try {
-            Map<String, Object> r = db.one("select v from app_settings where k=?", KEY);
+            Map<String, Object> r = db.one("select v from server_flags where k=?", KEY);
             if (r != null) until = Long.parseLong(String.valueOf(r.get("v")));
         } catch (RuntimeException e) {
             until = 0;
@@ -49,8 +49,8 @@ public class DebugLog {
     public void set(boolean enable, Long uid) {
         until = enable ? System.currentTimeMillis() + HOURS * 3_600_000L : 0;
         try {
-            db.update("delete from app_settings where k=?", KEY);
-            if (enable) db.update("insert into app_settings(k, v) values (?,?)", KEY, String.valueOf(until));
+            db.update("delete from server_flags where k=?", KEY);
+            if (enable) db.update("insert into server_flags(k, v) values (?,?)", KEY, String.valueOf(until));
         } catch (RuntimeException ignored) { /* the switch still works for this run */ }
         if (enable) applog.debug("debug", uid, null, null, "Debug logging on for " + HOURS + " hours", snapshot());
         else applog.info("debug", uid, "Debug logging off");

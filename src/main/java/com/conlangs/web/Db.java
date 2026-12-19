@@ -112,7 +112,7 @@ public class Db {
 
     private void changed(String sql) {
         String q = sql.toLowerCase(Locale.ROOT);
-        if (q.contains("app_log") || q.contains("app_settings") || q.contains("connector_keys") || q.contains("reset_codes") || q.contains("set last_login") || q.contains("notifications")) return;
+        if (q.contains("app_log") || q.contains("server_flags") || q.contains("connector_keys") || q.contains("reset_codes") || q.contains("set last_login") || q.contains("notifications")) return;
         version.incrementAndGet();
         // in a transaction, others only see the change once it's committed: move the version again then, so nothing
         // worked out in between (from the data as it was) is kept
