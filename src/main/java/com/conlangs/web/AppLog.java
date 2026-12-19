@@ -13,6 +13,9 @@ import org.springframework.stereotype.Service;
 public class AppLog {
     private static final Logger LOG = LoggerFactory.getLogger("conlang");
     private static final int KEEP = 5000;
+    private static final int KEEP_DEBUG = 4000;
+    private final java.util.concurrent.atomic.AtomicInteger debugWrites = new java.util.concurrent.atomic.AtomicInteger();
+    private final java.util.concurrent.atomic.AtomicInteger otherWrites = new java.util.concurrent.atomic.AtomicInteger();
     private final Db db;
 
     public AppLog(Db db) {
@@ -40,6 +43,11 @@ public class AppLog {
         write("WARN", category, uid, request, status, message, detail);
     }
 
+    /** A DEBUG entry (only written while the admin has debug logging on; see {@link DebugLog}). */
+    public void debug(String category, Long uid, String request, Integer status, String message, String detail) {
+        write("DEBUG", category, uid, request, status, message, detail);
+    }
+
     /** Logs an unexpected error with its stack trace and returns the log id (0 if it could not be stored). */
     public long error(String category, Long uid, String request, Integer status, String message, Throwable t) {
         StringWriter sw = new StringWriter();
@@ -51,6 +59,7 @@ public class AppLog {
         String line = "[" + category + "] " + (request == null ? "" : request + " ") + (message == null ? "" : message);
         if (lvl.equals("ERROR")) LOG.error("{}{}", line, detail == null ? "" : "\n" + detail);
         else if (lvl.equals("WARN")) LOG.warn(line);
+        else if (lvl.equals("DEBUG")) LOG.debug(line);
         else LOG.info(line);
         try {
             String user = null;
@@ -60,7 +69,11 @@ public class AppLog {
             }
             long id = db.insert("insert into app_log(lvl, category, username, request, status, message, detail) values (?,?,?,?,?,?,?)",
                     lvl, category, user, cut(request, 400), status, cut(message, 4000), cut(detail, 100000));
-            if (id > 0 && id % 200 == 0) db.update("delete from app_log where id < ?", id - KEEP);
+            // debug entries are kept apart from the rest, so a long debug session never pushes errors out of the log
+            if (id > 0 && (lvl.equals("DEBUG") ? debugWrites.incrementAndGet() % 200 == 0 : otherWrites.incrementAndGet() % 200 == 0)) {
+                if (lvl.equals("DEBUG")) db.update("delete from app_log where lvl='DEBUG' and id not in (select id from app_log where lvl='DEBUG' order by id desc limit ?)", KEEP_DEBUG);
+                else db.update("delete from app_log where lvl<>'DEBUG' and id not in (select id from app_log where lvl<>'DEBUG' order by id desc limit ?)", KEEP);
+            }
             return id;
         } catch (RuntimeException e) {
             LOG.error("Could not write to app_log: {}", e.toString());

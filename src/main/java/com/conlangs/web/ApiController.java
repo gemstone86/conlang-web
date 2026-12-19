@@ -34,12 +34,14 @@ public class ApiController {
     private final GrammarImportService grammarImport;
     private final FormGenerator forms;
     private final AppLog applog;
+    private final DebugLog debugLog;
     private final SentenceService sentences;
     private final GraphService graphs;
     private final Notifications notifications;
     private final RuleTransferService ruleTransfer;
 
-    public ApiController(Db db, Auth auth, Access access, Store store, DictService dict, ExportService export, ImportService imports, GrammarImportService grammarImport, FormGenerator forms, AppLog applog, SentenceService sentences, GraphService graphs, RuleTransferService ruleTransfer, Notifications notifications) {
+    public ApiController(Db db, Auth auth, Access access, Store store, DictService dict, ExportService export, ImportService imports, GrammarImportService grammarImport, FormGenerator forms, AppLog applog, SentenceService sentences, GraphService graphs, RuleTransferService ruleTransfer, Notifications notifications, DebugLog debugLog) {
+        this.debugLog = debugLog;
         this.notifications = notifications;
         this.db = db;
         this.auth = auth;
@@ -114,7 +116,8 @@ public class ApiController {
         auth.requireAdmin(s);
         StringBuilder sql = new StringBuilder("select id, ts, lvl, category, username, request, status, message, (detail is not null) as has_detail from app_log where 1=1");
         List<Object> args = new ArrayList<>();
-        if (level.equalsIgnoreCase("ERROR")) sql.append(" and lvl='ERROR'");
+        if (level.equalsIgnoreCase("DEBUG")) sql.append(" and lvl='DEBUG'");
+        else if (level.equalsIgnoreCase("ERROR")) sql.append(" and lvl='ERROR'");
         else if (level.equalsIgnoreCase("WARN")) sql.append(" and lvl in ('WARN','ERROR')");
         if (!category.isBlank()) {
             sql.append(" and category=?");
@@ -134,6 +137,20 @@ public class ApiController {
         sql.append(" order by id desc limit ?");
         args.add(Math.max(1, Math.min(limit, 500)));
         return db.rows(sql.toString(), args.toArray());
+    }
+
+    /** The debug switch: {on, until (ms), hours}. */
+    @GetMapping("/admin/debug")
+    public Map<String, Object> debugState(HttpSession s) {
+        auth.requireAdmin(s);
+        return Map.of("on", debugLog.on(), "until", debugLog.untilMillis(), "hours", DebugLog.HOURS);
+    }
+
+    @PostMapping("/admin/debug")
+    public Map<String, Object> debugSet(@RequestBody Map<String, Object> b, HttpSession s) {
+        long admin = auth.requireAdmin(s);
+        debugLog.set(Boolean.TRUE.equals(b.get("on")), admin);
+        return Map.of("on", debugLog.on(), "until", debugLog.untilMillis(), "hours", DebugLog.HOURS);
     }
 
     @GetMapping("/admin/log/{id}")

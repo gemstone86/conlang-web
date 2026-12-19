@@ -21,7 +21,12 @@ public class DictService {
     private final EvolverFactory evolvers;
     private final FormGenerator formGen;
 
-    public DictService(Db db, Access access, Store store, EvolverFactory evolvers, FormGenerator formGen) {
+    private final DebugLog debug;
+    /** Counters for the debug log while a dictionary is worked out: {words, evolve calls, evolve ns, form evolves, form ns, virtual-forms ns, refs ns}. Null when not debugging. */
+    private static final ThreadLocal<long[]> PROF = new ThreadLocal<>();
+
+    public DictService(Db db, Access access, Store store, EvolverFactory evolvers, FormGenerator formGen, DebugLog debug) {
+        this.debug = debug;
         this.formGen = formGen;
         this.db = db;
         this.access = access;
@@ -209,9 +214,34 @@ public class DictService {
         for (long anc : access.ancestors(langId)) if (access.level(uid, anc) >= Access.VIEWER) key.append(',').append(anc);
         long version = db.version();
         Kept k = kept.get(key.toString());
-        if (k != null && k.version() == version) return k.words();
+        boolean dbg = debug.on();
+        if (k != null && k.version() == version) {
+            if (dbg) debug.log("perf", uid, "dictionary of language " + langId, null, "Served from the kept copy (" + k.words().size() + " words)", null);
+            return k.words();
+        }
+        long t0 = System.nanoTime();
+        if (dbg) {
+            PROF.set(new long[7]);
+            Db.startStats();
+        }
         List<Map<String, Object>> fresh = new ArrayList<>();
-        for (Map<String, Object> m : computeWords(uid, langId)) fresh.add(java.util.Collections.unmodifiableMap(m));
+        try {
+            for (Map<String, Object> m : computeWords(uid, langId)) fresh.add(java.util.Collections.unmodifiableMap(m));
+        } finally {
+            if (dbg) {
+                long[] p = PROF.get(), q = Db.endStats();
+                PROF.remove();
+                long total = (System.nanoTime() - t0) / 1_000_000;
+                debug.log("perf", uid, "dictionary of language " + langId, null, "Worked out from scratch: " + total + " ms for " + fresh.size() + " words (" + (k == null ? "none kept before" : "kept copy was out of date") + ")",
+                        "total " + total + " ms\n"
+                        + "  sound changes on the words: " + p[1] + " runs, " + p[2] / 1_000_000 + " ms\n"
+                        + "  sound changes on word forms: " + p[3] + " runs, " + p[4] / 1_000_000 + " ms\n"
+                        + "  forms the rules give (before the sound changes): " + p[5] / 1_000_000 + " ms\n"
+                        + "  cross-references and loans: " + p[6] / 1_000_000 + " ms\n"
+                        + "  database: " + q[0] + " queries, " + q[1] + " ms\n"
+                        + "  words handled: " + p[0] + "; heap " + DebugLog.heap());
+            }
+        }
         fresh = java.util.Collections.unmodifiableList(fresh);
         // kept with the version from before the work: if the data changed meanwhile, it's worked out again next time
         kept.put(key.toString(), new Kept(version, fresh));
@@ -284,7 +314,14 @@ public class DictService {
                 long id = Db.num(w.get("id"));
                 String form = (String) w.get("form");
                 int wyear = ((Number) w.get("year")).intValue();
+                long[] prof = PROF.get();
+                long pt = prof == null ? 0 : System.nanoTime();
                 List<Evolver.Row> rows = ev.evolve(src, form, wyear, ovr.getOrDefault(id, List.of()), needed);
+                if (prof != null) {
+                    prof[0]++;
+                    prof[1]++;
+                    prof[2] += System.nanoTime() - pt;
+                }
                 if (inherited && rows.stream().noneMatch(r -> r.langId() == langId)) {   // coined after the split
                     String fin = form;
                     for (Evolver.Row rr : rows) if (rr.langId() == src && !rr.source().equals("ERROR")) fin = rr.form();
@@ -354,18 +391,26 @@ public class DictService {
                 if (formCtx.hasRules()) {
                     Set<String> have = new HashSet<>();
                     for (Map<String, Object> f : all) have.add(String.valueOf(f.get("label")).toLowerCase());
+                    long vt = prof == null ? 0 : System.nanoTime();
                     all.addAll(formGen.virtualFor(formCtx, w, rows, have));
+                    if (prof != null) prof[5] += System.nanoTime() - vt;
                 }
                 for (Map<String, Object> f : all) {
                     Map<String, Object> fm = new LinkedHashMap<>(f);
                     int fy = f.get("year") == null ? wyear : ((Number) f.get("year")).intValue();
+                    long ft = prof == null ? 0 : System.nanoTime();
                     fm.put("latest", latestPerBranch(ev.evolve(src, (String) f.get("form"), fy, FormMath.level(f, src), needed), branchSet));
+                    if (prof != null) {
+                        prof[3]++;
+                        prof[4] += System.nanoTime() - ft;
+                    }
                     fs.add(fm);
                 }
                 m.put("forms", fs);
                 out.add(m);
             }
         }
+        long rt = System.nanoTime();
         resolveRefs(out, late);
         for (Map<String, Object> m : out) {
             if (Boolean.TRUE.equals(m.get("ref_missing"))) {
@@ -379,6 +424,8 @@ public class DictService {
             Map<String, Object> lw = db.one("select w.gloss, w.language_id, l.name as lname from words w join languages l on l.id=w.language_id where w.id=?", Db.num(m.get("loan_word_id")));
             m.put("loan_from", lw == null ? "a word that no longer exists" : lw.get("lname") + ": " + lw.get("gloss"));
         }
+        long[] pf = PROF.get();
+        if (pf != null) pf[6] += System.nanoTime() - rt;
         out.sort(Comparator.comparing((Map<String, Object> m) -> ((String) m.get("gloss")).toLowerCase())
                 .thenComparingInt(m -> ((Number) m.get("year")).intValue())
                 .thenComparingLong(m -> Db.num(m.get("id"))));

@@ -43,7 +43,7 @@ a { color:var(--accent); }
 details { margin:.4rem 0; } summary { cursor:pointer; font-weight:600; }
 .pager { display:inline-flex; gap:.4rem; align-items:center; }
 
-.lv-ERROR { background:#fdeaea; } .lv-WARN { background:#fff8e1; }
+.lv-ERROR { background:#fdeaea; } .lv-WARN { background:#fff8e1; } .lv-DEBUG { background:#eef3fb; }
 .trace { background:#f4f1ea; padding:.6rem; border-radius:6px; overflow:auto; max-height:22rem; font:12px/1.4 ui-monospace, Consolas, monospace; white-space:pre; }
 
 tr.inherited td:nth-child(2){background:#f3f7fb}
