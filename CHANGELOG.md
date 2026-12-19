@@ -1,5 +1,9 @@
 # Changes
 
+## v1.159.0 (combined app)
+- **Admin: see every language.** The admin dashboard (/admin/) has a new **Languages** table listing every Root and Rune language with its world, owner, word and sound-change counts, whether it is public and when it was last edited; **Open** shows it in Root and Rune.
+- Admins have **read-only** access to everyone's languages. **Give myself full access** (on the dashboard or in the banner on the language) lets the admin change them for 2 hours; it ends by itself, is forgotten on restart, and edits are recorded under the admin's name and in the log. Note that this also applies to the Claude connector when used by an admin account.
+
 ## v1.158.0 (combined app)
 - **Admin debug log (Root and Rune).** On the admin Log page, "Debug logging" switches on extra DEBUG entries (category perf; filter "Debug entries only"). While on, each API request is logged with its time, how many database queries it made and how long they took, and the server's memory; every database query slower than 150 ms is logged with its SQL; and each dictionary build is logged with a breakdown (sound changes on the words, on their forms, the forms the rules give, references, database) or noted as served from the kept copy. Turning it on also logs a snapshot of the server (cores, memory, how many words and sound changes each language has). It switches itself off after 4 hours, survives a restart until then, and its entries are kept apart from errors so a long session never pushes errors out of the log.
 

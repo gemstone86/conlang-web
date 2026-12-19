@@ -1,5 +1,6 @@
 package com.hub;
 
+import com.conlangs.web.AdminMode;
 import com.conlangs.web.Auth;
 import com.conlangs.web.Db;
 import jakarta.servlet.http.HttpSession;
@@ -20,8 +21,10 @@ public class AdminController {
     private final Auth auth;
     private final Db db;
     private final List<String> weatherAdmins;
+    private final AdminMode adminMode;
 
-    public AdminController(Auth auth, Db db, @Value("${EON_ADMINS:" + com.eonweather.core.Api.DEFAULT_ADMINS + "}") String eonAdmins) {
+    public AdminController(Auth auth, Db db, AdminMode adminMode, @Value("${EON_ADMINS:" + com.eonweather.core.Api.DEFAULT_ADMINS + "}") String eonAdmins) {
+        this.adminMode = adminMode;
         this.auth = auth;
         this.db = db;
         this.weatherAdmins = Arrays.stream(eonAdmins.split(",")).map(String::trim).filter(a -> !a.isEmpty()).toList();
@@ -84,5 +87,33 @@ public class AdminController {
         out.put("days", new ArrayList<>(byDay.values()));
         out.put("total", Map.of("uniques", uniques, "views", views));
         return out;
+    }
+
+    /** Every Root and Rune language on the site, whoever made it: for the admin to see who has created what. */
+    @GetMapping("/languages")
+    public Map<String, Object> languages(HttpSession s) {
+        auth.requireAdmin(s);
+        List<Map<String, Object>> rows = db.rows("select l.id, l.name, l.world_id, w.name as world_name, u.username as owner, wu.username as world_owner, l.is_public, "
+                + "(select count(*) from words x where x.language_id=l.id) as words, (select count(*) from rules r where r.language_id=l.id) as rules, "
+                + "(select max(e.created) from edit_log e where e.language_id=l.id) as last_edit "
+                + "from languages l join worlds w on w.id=l.world_id left join users u on u.id=l.owner_id left join users wu on wu.id=w.owner_id "
+                + "order by lower(w.name), lower(l.name)");
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("languages", rows);
+        return out;
+    }
+
+    /** {full, until, hours}: whether this admin currently has full access to other people's languages (otherwise read-only). */
+    @GetMapping("/edit-mode")
+    public Map<String, Object> editMode(HttpSession s) {
+        long uid = auth.requireAdmin(s);
+        return Map.of("full", adminMode.full(uid), "until", adminMode.until(uid), "hours", AdminMode.HOURS);
+    }
+
+    @org.springframework.web.bind.annotation.PostMapping("/edit-mode")
+    public Map<String, Object> setEditMode(@org.springframework.web.bind.annotation.RequestBody Map<String, Object> b, HttpSession s) {
+        long uid = auth.requireAdmin(s);
+        adminMode.set(uid, Boolean.TRUE.equals(b.get("full")));
+        return Map.of("full", adminMode.full(uid), "until", adminMode.until(uid), "hours", AdminMode.HOURS);
     }
 }

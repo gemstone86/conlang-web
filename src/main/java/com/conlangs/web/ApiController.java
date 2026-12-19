@@ -35,12 +35,14 @@ public class ApiController {
     private final FormGenerator forms;
     private final AppLog applog;
     private final DebugLog debugLog;
+    private final AdminMode adminMode;
     private final SentenceService sentences;
     private final GraphService graphs;
     private final Notifications notifications;
     private final RuleTransferService ruleTransfer;
 
-    public ApiController(Db db, Auth auth, Access access, Store store, DictService dict, ExportService export, ImportService imports, GrammarImportService grammarImport, FormGenerator forms, AppLog applog, SentenceService sentences, GraphService graphs, RuleTransferService ruleTransfer, Notifications notifications, DebugLog debugLog) {
+    public ApiController(Db db, Auth auth, Access access, Store store, DictService dict, ExportService export, ImportService imports, GrammarImportService grammarImport, FormGenerator forms, AppLog applog, SentenceService sentences, GraphService graphs, RuleTransferService ruleTransfer, Notifications notifications, DebugLog debugLog, AdminMode adminMode) {
+        this.adminMode = adminMode;
         this.debugLog = debugLog;
         this.notifications = notifications;
         this.db = db;
@@ -200,8 +202,12 @@ public class ApiController {
      * The worlds and languages this account can see: its own and those shared with it, then (community = true, at the
      * end) the public languages of others, by world. A visitor who isn't logged in gets only the public ones.
      */
-    @GetMapping("/worlds")
     public List<Map<String, Object>> worlds(HttpSession s) {
+        return worlds(null, s);
+    }
+
+    @GetMapping("/worlds")
+    public List<Map<String, Object>> worlds(@RequestParam(required = false) Long adminLang, HttpSession s) {
         long uid = auth.viewerUid(s);
         Map<Long, Map<String, Object>> worlds = new LinkedHashMap<>();
         for (Map<String, Object> w : db.rows("select * from worlds where owner_id=? order by lower(name)", uid)) {
@@ -259,6 +265,35 @@ public class ApiController {
         }
         List<Map<String, Object>> out = new ArrayList<>(worlds.values());
         out.addAll(community.values());
+        // an admin opening someone else's language from the admin dashboard: its whole world is shown, read-only unless they gave themselves full access
+        if (adminLang != null && adminMode.isAdmin(uid)) {
+            boolean already = false;
+            for (Map<String, Object> w : out) {
+                @SuppressWarnings("unchecked")
+                List<Map<String, Object>> ls = (List<Map<String, Object>>) w.get("languages");
+                for (Map<String, Object> l : ls) if (Db.num(l.get("id")) == adminLang) already = true;
+            }
+            Map<String, Object> target = already ? null : db.one("select world_id from languages where id=?", adminLang);
+            if (target != null) {
+                long wid = Db.num(target.get("world_id"));
+                Map<String, Object> w = new LinkedHashMap<>();
+                List<Map<String, Object>> langs = new ArrayList<>();
+                for (Map<String, Object> l : db.rows("select l.*, w.name as world_name, w.owner_id as world_owner, u.username as owner_name from languages l join worlds w on w.id=l.world_id "
+                        + "left join users u on u.id=l.owner_id where l.world_id=? order by lower(l.name)", wid)) {
+                    l.put("level", access.level(uid, l));
+                    l.put("can_suggest", false);
+                    l.put("admin_view", true);
+                    w.putIfAbsent("name", l.get("world_name"));
+                    w.putIfAbsent("owner_id", l.get("world_owner"));
+                    langs.add(l);
+                }
+                w.put("id", wid);
+                w.put("mine", false);
+                w.put("admin_view", true);
+                w.put("languages", langs);
+                out.add(w);
+            }
+        }
         return out;
     }
 

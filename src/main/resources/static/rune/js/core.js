@@ -103,6 +103,9 @@ async function boot() {
   await loadWorlds();
   // links like /rune/?lang=12&tab=changes (from notifications) open that language and tab
   const q = new URLSearchParams(location.search), lid = Number(q.get('lang'));
+  if (lid && q.get('admin') && S.me && S.me.is_admin) {      // from the admin dashboard: open any language
+    S.adminLang = lid; await loadWorlds(); await loadEditMode();
+  }
   if (lid) {
     const l = S.worlds.flatMap(w => w.languages).find(x => x.id === lid);
     if (l) { S.lang = l; const t = q.get('tab'); if (t && TAB[t]) S.tab = t; }
@@ -123,8 +126,11 @@ async function boot() {
   }
   render();
 }
+async function loadEditMode() {
+  try { S.editMode = await api('GET', '/api/admin/edit-mode'); } catch (e) { S.editMode = null; }
+}
 async function loadWorlds() {
-  S.worlds = await api('GET', '/rune/api/worlds');
+  S.worlds = await api('GET', '/rune/api/worlds' + (S.adminLang ? '?adminLang=' + S.adminLang : ''));
   if (S.lang) {
     const all = S.worlds.flatMap(w => w.languages);
     S.lang = all.find(l => l.id === S.lang.id) || null;
