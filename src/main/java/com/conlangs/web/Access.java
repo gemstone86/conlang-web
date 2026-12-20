@@ -10,9 +10,11 @@ import org.springframework.stereotype.Service;
 public class Access {
     public static final int NONE = 0, VIEWER = 1, EDITOR = 2, OWNER = 3;
     private final Db db;
+    private final AdminMode adminMode;
 
-    public Access(Db db) {
+    public Access(Db db, AdminMode adminMode) {
         this.db = db;
+        this.adminMode = adminMode;
     }
 
     public Map<String, Object> language(long langId) {
@@ -33,6 +35,8 @@ public class Access {
         }
         // a public language can be read by anyone, also without logging in (uid 0, see Auth.viewerUid)
         if (Boolean.TRUE.equals(lang.get("is_public"))) best = Math.max(best, VIEWER);
+        // a site admin can read everything, and change it too after giving themselves full access (see AdminMode)
+        if (uid > 0 && adminMode.isAdmin(uid)) best = Math.max(best, adminMode.full(uid) ? OWNER : VIEWER);
         return best;
     }
 

@@ -187,6 +187,15 @@ const A = {
     const tr = document.querySelector(`#lg_body tr.lg_detail [data-act="logCopy"][data-id="${d.id}"]`).closest('tr');
     try { await navigator.clipboard.writeText(tr.dataset.text); say('Copied.'); } catch (e) { say('Could not copy; select the text and copy it by hand.', true); }
   },
+  adminEdit: async d => {
+    S.editMode = await api('POST', '/api/admin/edit-mode', { full: d.on === '1' });
+    await loadWorlds(); render();
+  },
+  debugToggle: async () => {
+    const on = !(S.debug && S.debug.on);
+    S.debug = await api('POST', '/rune/api/admin/debug', { on });
+    say(on ? 'Debug logging is on.' : 'Debug logging is off.'); await loadDebugState(); await loadLog(true);
+  },
   logClear: async () => { if (!confirm('Delete all log entries?')) return; await api('DELETE', '/rune/api/admin/log'); say('Log cleared.'); await loadLog(true); },
   restoreWord: async d => {
     try { const r = await api('POST', base() + '/log/' + d.log + '/restore'); say('Word restored.'); S.openId = Number(r.restored); await render(); await showWord(); }

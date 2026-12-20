@@ -68,6 +68,18 @@
     mixed with a random salt that is thrown away at midnight (UTC), so nobody can be followed from one day to the next or traced back.
     A visitor is counted once per day, and once more if the server restarts that day. Robots, browsers that ask not to be tracked (DNT / Global Privacy Control) and everything that is not a page are left out.
     The per-page columns count visitors per page, so they can add up to more than the total.</p>
+  <h2 class="sub">Languages</h2>
+  <div class="bar">
+    <input id="lq" placeholder="Find a language, world or owner…" autocomplete="off">
+    <span class="muted" id="lcount"></span>
+    <span id="editmode"></span>
+  </div>
+  <div class="wrap">
+    <table><thead><tr><th>Language</th><th>World</th><th>Owner</th><th class="num">Words</th><th class="num">Sound changes</th><th>Public</th><th>Last edit</th><th></th></tr></thead>
+    <tbody id="langRows"></tbody></table>
+  </div>
+  <p class="muted">Every Root and Rune language on the site, whoever made it. <em>Open</em> shows it read-only. To change something in someone else's language, first
+    give yourself full access (it ends after 2 hours; your edits are recorded under your name).</p>
   <h2 class="sub">Users</h2>
   <div class="bar">
     <input id="q" placeholder="Find a user…" autocomplete="off">
@@ -168,6 +180,35 @@ async function loadVisits() {
   $('visitRows').innerHTML = d.days.map(r => `<tr><td>${esc(r.day)}</td>${cell(r, 'all', 'uniques')}${cell(r, 'all', 'views')}${cell(r, 'home', 'uniques')}${cell(r, 'rune', 'uniques')}${cell(r, 'weather', 'uniques')}</tr>`).join('')
     || '<tr><td colspan="6" class="muted">No visits counted yet.</td></tr>';
 }
+const L = { list: [], q: '', full: false, until: 0, hours: 2 };
+async function loadLanguages() {
+  const res = await fetch('/api/admin/languages', { credentials: 'same-origin' });
+  if (!res.ok) return;
+  L.list = (await res.json()).languages;
+  drawLanguages();
+}
+function drawLanguages() {
+  const q = L.q.toLowerCase();
+  const list = L.list.filter(l => !q || [l.name, l.world_name, l.owner, l.world_owner].some(v => String(v || '').toLowerCase().includes(q)));
+  $('langRows').innerHTML = list.map(l => `<tr><td><strong>${esc(l.name)}</strong></td><td>${esc(l.world_name)}</td><td>${esc(l.owner || '')}${l.world_owner && l.world_owner !== l.owner ? ' <span class="muted">(world: ' + esc(l.world_owner) + ')</span>' : ''}</td>
+    <td class="num">${Number(l.words || 0).toLocaleString()}</td><td class="num">${Number(l.rules || 0).toLocaleString()}</td><td>${l.is_public ? 'public' : '<span class="muted">private</span>'}</td>
+    <td>${l.last_edit ? esc(day(l.last_edit)) : '<span class="muted">—</span>'}</td><td><a href="/rune/?lang=${l.id}&admin=1"><button>Open</button></a></td></tr>`).join('')
+    || '<tr><td colspan="8" class="muted">No language matches.</td></tr>';
+  $('lcount').textContent = list.length === L.list.length ? L.list.length + ' languages' : list.length + ' of ' + L.list.length + ' languages';
+}
+$('lq').addEventListener('input', e => { L.q = e.target.value; drawLanguages(); });
+async function loadEditMode(res) {
+  res = res || await fetch('/api/admin/edit-mode', { credentials: 'same-origin' });
+  if (!res.ok) return;
+  Object.assign(L, await res.json());
+  $('editmode').innerHTML = L.full
+    ? `<strong>Full access to all languages until ${esc(new Date(L.until).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))}</strong> <button id="emOff">Back to read-only</button>`
+    : `Others' languages: read-only <button id="emOn">Give myself full access (${L.hours} h)</button>`;
+  const on = $('emOn'), off = $('emOff');
+  if (on) on.onclick = async () => loadEditMode(await fetch('/api/admin/edit-mode', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: '{"full":true}' }));
+  if (off) off.onclick = async () => loadEditMode(await fetch('/api/admin/edit-mode', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: '{"full":false}' }));
+}
+loadLanguages().catch(() => {}); loadEditMode().catch(() => {});
 loadVisits().catch(() => {});
 load().catch(e => { $('denied').hidden = false; $('denied').textContent = e.message; });
 </script>

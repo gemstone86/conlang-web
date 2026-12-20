@@ -28,12 +28,14 @@ const wrap = fn => async (d, el) => { try { await fn(d, el); } catch (e) { say(e
 function logShell() {
   const f = S.logFilter, opt = (v, t, cur) => `<option value="${v}" ${cur === v ? 'selected' : ''}>${t}</option>`;
   return `<div class="card"><h2>Log</h2>
-    <div class="row"><select id="lg_level">${opt('', 'All levels', f.level)}${opt('WARN', 'Warnings and errors', f.level)}${opt('ERROR', 'Errors only', f.level)}</select>
-    <select id="lg_cat">${opt('', 'All categories', f.category)}${['api', 'auth', 'connector', 'edit', 'export', 'import', 'share', 'system'].map(c => opt(c, c, f.category)).join('')}</select>
+    <div class="row"><select id="lg_level">${opt('', 'All levels', f.level)}${opt('WARN', 'Warnings and errors', f.level)}${opt('ERROR', 'Errors only', f.level)}${opt('DEBUG', 'Debug entries only', f.level)}</select>
+    <select id="lg_cat">${opt('', 'All categories', f.category)}${['api', 'auth', 'connector', 'debug', 'edit', 'export', 'import', 'perf', 'share', 'system'].map(c => opt(c, c, f.category)).join('')}</select>
     <input id="lg_q" placeholder="Search message, request, user…" size="30" value="${esc(f.q)}">
     <button class="primary" data-act="logSearch">Search</button><button data-act="logSearch">Refresh</button>
     <label style="display:inline;margin:0"><input type="checkbox" id="lg_auto" data-logauto="1" ${S.logTimer ? 'checked' : ''}> auto-refresh (10 s)</label>
     <a href="/rune/api/admin/log.txt?limit=500" target="_blank"><button>Download as text</button></a><button class="danger" data-act="logClear">Clear log</button></div>
+    <div class="row"><button id="lg_debugbtn" data-act="debugToggle">Debug logging: …</button>
+    <span class="muted small" id="lg_debugnote">While on, every request, its database use and how long a dictionary takes to work out are logged here as DEBUG entries (category perf). Switches itself off after a few hours.</span></div>
     <p class="muted small">Errors include the full stack trace: click a row. An "Internal error (log #N)" message in the app points to entry N here.</p>
     <table id="lg_table"><thead><tr><th>#</th><th>Time</th><th>Level</th><th>Category</th><th>User</th><th>Request</th><th>Status</th><th>Message</th></tr></thead><tbody id="lg_body"></tbody></table>
     <div class="row"><button data-act="logMore" id="lg_more" hidden>Load older</button></div></div>`;
@@ -55,6 +57,14 @@ function drawLog(more) {
     <td>${esc(r.lvl)}</td><td>${esc(r.category)}</td><td>${esc(r.username)}</td><td class="small form">${esc(r.request)}</td><td>${r.status ?? ''}</td><td>${esc(r.message)}${r.has_detail ? ' <span class="badge">details</span>' : ''}</td></tr>`).join('')
     || '<tr><td colspan="8" class="muted">No entries.</td></tr>';
   const m = $('#lg_more'); if (m) m.hidden = !more;
+}
+async function loadDebugState() {
+  try {
+    S.debug = await api('GET', '/rune/api/admin/debug');
+    const b = $('#lg_debugbtn'); if (!b) return;
+    b.textContent = S.debug.on ? 'Debug logging: ON until ' + new Date(S.debug.until).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + ' (turn off)' : 'Debug logging: off (turn on for ' + S.debug.hours + ' hours)';
+    b.classList.toggle('danger', !!S.debug.on); b.classList.toggle('primary', !S.debug.on);
+  } catch (e) { /* the switch is optional */ }
 }
 function stopLogTimer() { if (S.logTimer) { clearInterval(S.logTimer); S.logTimer = null; } }
 
@@ -93,6 +103,9 @@ async function boot() {
   await loadWorlds();
   // links like /rune/?lang=12&tab=changes (from notifications) open that language and tab
   const q = new URLSearchParams(location.search), lid = Number(q.get('lang'));
+  if (lid && q.get('admin') && S.me && S.me.is_admin) {      // from the admin dashboard: open any language
+    S.adminLang = lid; await loadWorlds(); await loadEditMode();
+  }
   if (lid) {
     const l = S.worlds.flatMap(w => w.languages).find(x => x.id === lid);
     if (l) { S.lang = l; const t = q.get('tab'); if (t && TAB[t]) S.tab = t; }
@@ -113,8 +126,11 @@ async function boot() {
   }
   render();
 }
+async function loadEditMode() {
+  try { S.editMode = await api('GET', '/api/admin/edit-mode'); } catch (e) { S.editMode = null; }
+}
 async function loadWorlds() {
-  S.worlds = await api('GET', '/rune/api/worlds');
+  S.worlds = await api('GET', '/rune/api/worlds' + (S.adminLang ? '?adminLang=' + S.adminLang : ''));
   if (S.lang) {
     const all = S.worlds.flatMap(w => w.languages);
     S.lang = all.find(l => l.id === S.lang.id) || null;
@@ -125,7 +141,7 @@ function render() {
     (S.me.is_admin ? ` <button data-act="page" data-p="work" class="${['log', 'connector'].includes(S.page) ? '' : 'primary'}">Workspace</button> <button data-act="page" data-p="log" class="${S.page === 'log' ? 'primary' : ''}">Log</button> <button data-act="page" data-p="connector" class="${S.page === 'connector' ? 'primary' : ''}" title="Let Claude read your languages and weather data">Claude connector</button> <button data-act="resetCode">Issue reset code</button> <button data-act="exportAll" title="All worlds, languages, words, rules, forms, grammar, sounds, sentences, sharing and accounts, as one file">Export everything</button> <button data-act="importAll" title="Read an Export everything file (e.g. from the separate Root and Rune app). Replaces Root and Rune's data here.">Import everything</button>` : '') + ' <button data-act="logout">Log out</button>' : '<a href="/?next=%2Frune%2F"><button class="primary">Log in</button></a>';
   if (S.me && window.Bell) { const bh = document.createElement('span'); $('#who').prepend(bh); Bell.mount(bh); }
   if (!S.me && !S.worlds.length) { location.href = '/?next=' + encodeURIComponent(location.pathname); return; }
-  if (S.me && S.me.is_admin && S.page === 'log') { $('#app').innerHTML = logShell(); loadLog(true); return; }
+  if (S.me && S.me.is_admin && S.page === 'log') { $('#app').innerHTML = logShell(); loadLog(true); loadDebugState(); return; }
   if (S.me && S.me.is_admin && S.page === 'connector') { $('#app').innerHTML = '<div class="card">Loading…</div>'; connectorPage().catch(e => say(e.message, true)); return; }
   $('#app').innerHTML = '<div class="layout"><div class="card tree" id="side">' + sideView() + '</div><div id="panel">' +
     (S.lang ? '<div class="card" id="panelbody">Loading…</div>' : S.me ? '<div class="card"><h2>Welcome</h2><p>Create a world, then a language in it. Pick a language on the left to work on it.</p></div>'

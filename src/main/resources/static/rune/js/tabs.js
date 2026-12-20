@@ -8,13 +8,23 @@ function descendants(l) {
   const walk = id => all.filter(x => x.parent_id === id).forEach(c => { out.push(c); walk(c.id); });
   walk(l.id); return out;
 }
+/** Shown when an admin has opened someone else's language from the admin dashboard. */
+function adminBanner() {
+  const l = S.lang, m = S.editMode;
+  if (!l || !l.admin_view || !S.me || !S.me.is_admin) return '';
+  const owner = l.owner_name ? ' by ' + esc(l.owner_name) : '';
+  return `<div class="card" style="border-left:4px solid #b8860b"><strong>Administrator view</strong>${owner}: ` + (m && m.full
+    ? `you have full access until ${esc(new Date(m.until).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))}; your changes are recorded under your name. <button data-act="adminEdit" data-on="0">Back to read-only</button>`
+    : `read-only. <button data-act="adminEdit" data-on="1">Give myself full access (${m ? m.hours : 2} h)</button>`) + ` <a href="/admin/"><button>Back to the admin page</button></a></div>`;
+}
 function canEdit() { return S.lang && S.lang.level >= 2; }
 /** May change things that go through the owner's approval: editors, and anyone logged in on a public language that takes suggestions. */
 function canSuggest() { return canEdit() || !!(S.me && S.lang && S.lang.can_suggest); }
 function isOwner() { return S.lang && S.lang.level >= 3; }
 async function renderPanel() {
   const l = S.lang;
-  let h = `<h2>${esc(l.name)} <span class="badge">${LEVELS[l.level]}</span>${l.is_public ? ' <span class="badge public">public</span>' : ''}${l.owner_name && l.level < 3 ? ` <span class="small muted">by ${esc(l.owner_name)}</span>` : ''}</h2>
+  let h = adminBanner();
+  h += `<h2>${esc(l.name)} <span class="badge">${LEVELS[l.level]}</span>${l.is_public ? ' <span class="badge public">public</span>' : ''}${l.owner_name && l.level < 3 ? ` <span class="small muted">by ${esc(l.owner_name)}</span>` : ''}</h2>
   ${publishRow(l)}
   <div class="row">${canEdit() ? '<button data-act="undo">↶ Undo</button><button data-act="redo">↷ Redo</button>' : ''}
   <button data-act="copyLink" title="Copy a link that opens this language (people need access to it: it is public, or shared with them)">🔗 Copy link</button>
