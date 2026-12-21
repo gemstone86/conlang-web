@@ -228,9 +228,11 @@ const TAB = {
     try { miss = S.missing = await api('GET', base() + '/missing'); } catch (e) { /* the side list is optional */ }
     return `<div class="compwrap"><div class="compmain">
     <p class="muted small">Join existing words (by exact gloss) and literal pieces with +. Example: <code>hand + leaf</code>. Erosion uses the steps in Settings.
+    Give a <strong>year</strong> to build the compound from the forms its parts have in that year (after the sound changes up to then), and the word is coined in that year.
+    Several years, like <code>100, 300</code>, show each year's compound side by side. Leave the year empty to join the stored forms as they are.
     Pick a meaning from the missing words on the right to coin the compound for it.</p>
     <div class="row"><input id="c_gloss" placeholder="gloss of the new word" value="${esc(S.compPick ? S.compPick.g : '')}"><input id="c_pos" placeholder="type" size="8" value="${esc(S.compPick ? S.compPick.p : '')}">
-    <input id="c_parts" placeholder="part + part + part" size="40">
+    <input id="c_parts" placeholder="part + part + part" size="40"><input id="c_year" placeholder="year(s), e.g. 100, 300" size="16" title="Optional. One year or several, separated by commas.">
     <button class="primary" data-act="compPrev">Erode</button></div><div id="cprev"></div></div>
     <aside class="card compside"><h3>Missing words</h3><input id="c_missq" placeholder="filter" size="16"><div id="c_misslist">${compMissList(miss)}</div></aside></div>`;
   },

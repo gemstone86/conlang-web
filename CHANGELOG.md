@@ -1,5 +1,8 @@
 # Changes
 
+## v1.160.0 (combined app)
+- **Root and Rune, Compound tab: build compounds for a year.** A new **year** field builds the compound from the forms its parts have in that year (their own forms carried through the sound changes up to then), so the same compound can come out as "avoc" in year 100 and "atok" in year 300. Give several years ("100, 300") to see each year's compound under its own heading; **Use as word** coins the word in that year. Inherited words work as parts too. With no year it joins the stored forms as before.
+
 ## v1.159.0 (combined app)
 - **Admin: see every language.** The admin dashboard (/admin/) has a new **Languages** table listing every Root and Rune language with its world, owner, word and sound-change counts, whether it is public and when it was last edited; **Open** shows it in Root and Rune.
 - Admins have **read-only** access to everyone's languages. **Give myself full access** (on the dashboard or in the banner on the language) lets the admin change them for 2 hours; it ends by itself, is forgotten on restart, and edits are recorded under the admin's name and in the log. Note that this also applies to the Claude connector when used by an admin account.

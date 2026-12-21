@@ -526,11 +526,18 @@ const A = {
   },
   compPrev: async () => {
     if (!S.words.length) S.words = await api('GET', base() + '/words');
-    const parts = val('c_parts').split('+').map(t => t.trim()).filter(Boolean).map(t => { const w = S.words.find(x => x.gloss.toLowerCase() === t.toLowerCase()); return w ? (w.inherited ? w.form : w.id) : t; });
-    const r = await api('POST', base() + '/compound', { parts });
-    S.comp = { gloss: val('c_gloss'), parts: r.parts, steps: r.steps };
-    $('#cprev').innerHTML = `<p class="small muted">From: ${esc(r.parts.join(' + '))}</p><table><tr><th>Form</th><th>Step</th><th></th></tr>` +
-      r.steps.map((s, i) => `<tr><td class="form">${esc(s.form)}</td><td class="small">${esc(s.rule)}</td><td><button data-act="compUse" data-i="${i}">Use as word</button></td></tr>`).join('') + '</table>';
+    const parts = val('c_parts').split('+').map(t => t.trim()).filter(Boolean).map(t => { const w = S.words.find(x => x.gloss.toLowerCase() === t.toLowerCase()); return w ? w.id : t; });
+    const years = val('c_year').split(/[,;\s]+/).filter(Boolean).map(Number);
+    if (years.some(y => !Number.isFinite(y))) { say('The year must be a number (or several, separated by commas).', true); return; }
+    const builds = [];
+    for (const y of (years.length ? years : [null])) {
+      const r = await api('POST', base() + '/compound', { parts, year: y });
+      builds.push({ year: y, parts: r.parts, partForms: r.partForms, steps: r.steps });
+    }
+    S.comp = { gloss: val('c_gloss'), builds };
+    $('#cprev').innerHTML = builds.map((r, bi) => `<h4>${r.year == null ? 'Stored forms' : 'Year ' + r.year}</h4><p class="small muted">From: ${r.parts.map((g, i) => esc(g) + (r.year == null ? '' : ' (' + esc(r.partForms[i]) + ')')).join(' + ')}</p>
+      <table><tr><th>Form</th><th>Step</th><th></th></tr>` +
+      r.steps.map((s, i) => `<tr><td class="form">${esc(s.form)}</td><td class="small">${esc(s.rule)}</td><td><button data-act="compUse" data-b="${bi}" data-i="${i}">Use as word${r.year == null ? '' : ' (year ' + r.year + ')'}</button></td></tr>`).join('') + '</table>').join('');
   },
   compPick: async d => {
     S.compPick = { g: d.g, p: d.p || '' };
@@ -540,10 +547,11 @@ const A = {
     say('Now join words for "' + d.g + '" and click Erode.');
   },
   compUse: async d => {
-    const s = S.comp.steps[Number(d.i)];
+    const bd = S.comp.builds[Number(d.b || 0)], s = bd.steps[Number(d.i)];
     const gloss = val('c_gloss').trim() || S.comp.gloss, pos = val('c_pos').trim();
     if (!gloss) { say('Enter a gloss first, or pick a missing word on the right.', true); return; }
-    const payload = { gloss, build: 'compound', form: s.form, notes: 'compound: ' + S.comp.parts.join(' + ') };
+    const payload = { gloss, build: 'compound', form: s.form, notes: 'compound: ' + bd.parts.join(' + ') + (bd.year == null ? '' : ' (built in year ' + bd.year + ')') };
+    if (bd.year != null) payload.year = bd.year;
     if (pos) payload.pos = pos;
     const r = await api('POST', base() + '/edit', { entity: 'word', action: 'CREATE', payload });
     S.words = [];
