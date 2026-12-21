@@ -883,16 +883,22 @@ public class DictService {
         StringBuilder joined = new StringBuilder();
         List<String> used = new ArrayList<>();
         List<String> usedForms = new ArrayList<>();
+        int earliest = Integer.MIN_VALUE;
+        String earliestBy = null;
         for (Object p : parts) {
             if (p instanceof Number n) {
                 Map<String, Object> w = db.one("select * from words where id=?", n.longValue());
                 if (w == null || !path.contains(Db.num(w.get("language_id")))) throw new ApiException(404, "Word " + n + " isn't in this language.");
                 String form = (String) w.get("form");
+                Map<String, Object> base = w;
+                Map<String, Object> target = refTarget(form, langId);
+                if (target != null) base = target;
+                int start = ((Number) base.get("year")).intValue();
+                if (start > earliest) {
+                    earliest = start;
+                    earliestBy = (String) w.get("gloss");
+                }
                 if (year != null) {
-                    Map<String, Object> base = w;
-                    Map<String, Object> target = refTarget(form, langId);
-                    if (target != null) base = target;
-                    int start = ((Number) base.get("year")).intValue();
                     if (year < start) throw new ApiException(400, "\"" + w.get("gloss") + "\" doesn't exist until " + start + ", so it can't be part of a compound in " + year + ".");
                     List<Evolver.Row> rows = ev.evolve(Db.num(base.get("language_id")), (String) base.get("form"), start, overridesOf(Db.num(base.get("id"))));
                     form = FormMath.formAt(rows, path, year);
@@ -920,6 +926,10 @@ public class DictService {
         res.put("parts", used);
         res.put("partForms", usedForms);
         res.put("year", year);
+        if (earliestBy != null) {            // the compound can't exist before its youngest part does
+            res.put("earliest", earliest);
+            res.put("earliestBy", earliestBy);
+        }
         res.put("steps", out);
         return res;
     }

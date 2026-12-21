@@ -1,5 +1,8 @@
 # Changes
 
+## v1.160.1 (combined app)
+- **Compound tab: suggests the earliest possible year.** The preview now says in which year the compound can first exist (when its youngest part appears, and which part that is), with a button that builds it for that year.
+
 ## v1.160.0 (combined app)
 - **Root and Rune, Compound tab: build compounds for a year.** A new **year** field builds the compound from the forms its parts have in that year (their own forms carried through the sound changes up to then), so the same compound can come out as "avoc" in year 100 and "atok" in year 300. Give several years ("100, 300") to see each year's compound under its own heading; **Use as word** coins the word in that year. Inherited words work as parts too. With no year it joins the stored forms as before.
 

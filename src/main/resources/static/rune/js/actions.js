@@ -532,13 +532,16 @@ const A = {
     const builds = [];
     for (const y of (years.length ? years : [null])) {
       const r = await api('POST', base() + '/compound', { parts, year: y });
-      builds.push({ year: y, parts: r.parts, partForms: r.partForms, steps: r.steps });
+      builds.push({ year: y, parts: r.parts, partForms: r.partForms, steps: r.steps, earliest: r.earliest, earliestBy: r.earliestBy });
     }
     S.comp = { gloss: val('c_gloss'), builds };
-    $('#cprev').innerHTML = builds.map((r, bi) => `<h4>${r.year == null ? 'Stored forms' : 'Year ' + r.year}</h4><p class="small muted">From: ${r.parts.map((g, i) => esc(g) + (r.year == null ? '' : ' (' + esc(r.partForms[i]) + ')')).join(' + ')}</p>
+    const first = builds.find(b => b.earliest != null);
+    const hint = first ? `<p class="small"><strong>Earliest possible year: ${first.earliest}</strong> <span class="muted">("${esc(first.earliestBy)}" is the youngest part; the compound can't exist before it does)</span> <button data-act="compEarliest" data-y="${first.earliest}">Build for ${first.earliest}</button></p>` : '';
+    $('#cprev').innerHTML = hint + builds.map((r, bi) => `<h4>${r.year == null ? 'Stored forms' : 'Year ' + r.year}</h4><p class="small muted">From: ${r.parts.map((g, i) => esc(g) + (r.year == null ? '' : ' (' + esc(r.partForms[i]) + ')')).join(' + ')}</p>
       <table><tr><th>Form</th><th>Step</th><th></th></tr>` +
       r.steps.map((s, i) => `<tr><td class="form">${esc(s.form)}</td><td class="small">${esc(s.rule)}</td><td><button data-act="compUse" data-b="${bi}" data-i="${i}">Use as word${r.year == null ? '' : ' (year ' + r.year + ')'}</button></td></tr>`).join('') + '</table>').join('');
   },
+  compEarliest: async d => { $('#c_year').value = d.y; await A.compPrev(); },
   compPick: async d => {
     S.compPick = { g: d.g, p: d.p || '' };
     $('#c_gloss').value = d.g; $('#c_pos').value = d.p || '';
