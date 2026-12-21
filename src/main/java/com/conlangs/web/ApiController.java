@@ -753,7 +753,11 @@ public class ApiController {
     public Map<String, Object> compound(@PathVariable long id, @RequestBody Map<String, Object> b, HttpSession s) {
         @SuppressWarnings("unchecked")
         List<Object> parts = b.get("parts") instanceof List<?> l ? (List<Object>) l : null;
-        return dict.compound(auth.requireUid(s), id, parts);
+        Integer year = null;
+        if (b.get("year") != null && !b.get("year").toString().isBlank()) {
+            try { year = (int) Math.round(Double.parseDouble(b.get("year").toString().trim())); } catch (NumberFormatException e) { throw new ApiException(400, "The year must be a number."); }
+        }
+        return dict.compound(auth.requireUid(s), id, parts, year);
     }
 
     // ---------------- pending changes, undo/redo, log ----------------

@@ -867,21 +867,44 @@ public class DictService {
         return out;
     }
 
-    /** Joins components and runs automatic erosion, returning each intermediate form. */
-    public Map<String, Object> compound(long uid, long langId, List<Object> parts) {
+    /**
+     * Joins components and runs automatic erosion, returning each intermediate form. With a year, every word used as a
+     * part contributes the form it has in that year (its own form carried through the sound changes up to then), so the
+     * same compound comes out differently in year 100 and in year 300. Without a year the stored forms are joined as they are.
+     */
+    public Map<String, Object> compound(long uid, long langId, List<Object> parts, Integer year) {
         Map<String, Object> lang = access.need(uid, langId, Access.EDITOR);
         if (parts == null || parts.isEmpty()) throw new ApiException(400, "Give at least one part.");
+        long worldId = Db.num(lang.get("world_id"));
+        List<Long> path = new ArrayList<>();
+        path.add(langId);
+        path.addAll(access.ancestors(langId));
+        Evolver ev = year == null ? null : evolverFor(worldId, null);
         StringBuilder joined = new StringBuilder();
         List<String> used = new ArrayList<>();
+        List<String> usedForms = new ArrayList<>();
         for (Object p : parts) {
             if (p instanceof Number n) {
-                Map<String, Object> w = db.one("select form, gloss from words where id=? and language_id=?", n.longValue(), langId);
-                if (w == null) throw new ApiException(404, "Word " + n + " isn't in this language.");
-                joined.append(w.get("form"));
+                Map<String, Object> w = db.one("select * from words where id=?", n.longValue());
+                if (w == null || !path.contains(Db.num(w.get("language_id")))) throw new ApiException(404, "Word " + n + " isn't in this language.");
+                String form = (String) w.get("form");
+                if (year != null) {
+                    Map<String, Object> base = w;
+                    Map<String, Object> target = refTarget(form, langId);
+                    if (target != null) base = target;
+                    int start = ((Number) base.get("year")).intValue();
+                    if (year < start) throw new ApiException(400, "\"" + w.get("gloss") + "\" doesn't exist until " + start + ", so it can't be part of a compound in " + year + ".");
+                    List<Evolver.Row> rows = ev.evolve(Db.num(base.get("language_id")), (String) base.get("form"), start, overridesOf(Db.num(base.get("id"))));
+                    form = FormMath.formAt(rows, path, year);
+                    if (form == null || form.isBlank()) throw new ApiException(400, "\"" + w.get("gloss") + "\" has no form in " + year + ".");
+                }
+                joined.append(form);
                 used.add((String) w.get("gloss"));
+                usedForms.add(form);
             } else {
                 joined.append(p);
                 used.add("'" + p + "'");
+                usedForms.add(String.valueOf(p));
             }
         }
         Set<String> avoid = new HashSet<>();
@@ -892,7 +915,13 @@ public class DictService {
         List<Erosion.Step> steps = Erosion.erode(joined.toString(), (String) lang.get("erosion"), classes.toString(), target, avoid);
         List<Map<String, Object>> out = new ArrayList<>();
         for (Erosion.Step s : steps) out.add(Map.of("form", s.form(), "rule", s.rule()));
-        return Map.of("joined", joined.toString(), "parts", used, "steps", out);
+        Map<String, Object> res = new LinkedHashMap<>();
+        res.put("joined", joined.toString());
+        res.put("parts", used);
+        res.put("partForms", usedForms);
+        res.put("year", year);
+        res.put("steps", out);
+        return res;
     }
 
     /** Bulk entry: lines of gloss;pos;form;year;notes;tags;romanization (tab or semicolon separated). All-or-nothing. */
