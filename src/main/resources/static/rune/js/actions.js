@@ -43,6 +43,28 @@ const A = {
       + (r.haveWord.length ? ' Has a word already: ' + r.haveWord.join(', ') + '.' : '') + (r.bad.length ? ' Not added (brackets or too long): ' + r.bad.join(', ') + '.' : ''));
     await renderPanel();
   },
+  missMarkAll: async d => {
+    const list = d.from === 'texts' ? (S.missing.fromTexts || []) : (S.missing.fromSentences || []);
+    const r = await api('POST', base() + '/missing/bulk', { text: list.map(g => g.meaning).join('\n') });
+    say('Added ' + r.added.length + ' to the missing words.' + (r.onList.length ? ' On the list already: ' + r.onList.length + '.' : '') + (r.bad.length ? ' Not added: ' + r.bad.join(', ') + '.' : ''));
+    await renderPanel();
+  },
+  missCoinFill: async () => {
+    const open = (S.missing.entries || []).filter(e => !e.word);
+    if (!open.length) { say('There are no open missing words.'); return; }
+    $('#m_coin').value = open.map(e => e.gloss + '; ' + (e.pos || '') + '; ').join('\n');
+    say(open.length + ' meanings listed. Type the form after the last semicolon of each line, then add them.');
+  },
+  missCoinAll: async () => {
+    const dy = val('m_coinyear').trim();
+    const lines = val('m_coin').split('\n').map(l => l.split(';').map(x => x.trim())).filter(f => f[0] && f[2]);
+    if (!lines.length) { say('No line has a form yet. Write them as: meaning; type; form', true); return; }
+    const text = lines.map(f => [f[0], f[1] || '', f[2], f[3] || dy].join(';')).join('\n');
+    const r = await api('POST', base() + '/bulk', { text });
+    S.words = [];
+    say(r.count + ' words added (or sent for approval).' + ' Meanings that now have a word are ticked off the list.');
+    await renderPanel();
+  },
   missRoot: async (d, el) => {
     const tr = el.closest('tr'), next = tr.nextElementSibling;
     const open = next && next.classList.contains('rootrow') && next.dataset.g === d.g;

@@ -1,5 +1,8 @@
 # Changes
 
+## v1.161.0 (combined app)
+- **Missing words: bulk tools.** A new **Coin several words at once** box lists every open missing meaning (one click), you type the forms after each line (`meaning; type; form; year`), and **Add the words that have a form** creates them all; they are ticked off the list. The "Needed by sentences" and "Needed by texts" lists each get a **Mark all as missing** button. (Marking several meanings as missing from a typed list was already under *Add several at once*.)
+
 ## v1.160.1 (combined app)
 - **Compound tab: suggests the earliest possible year.** The preview now says in which year the compound can first exist (when its youngest part appears, and which part that is), with a button that builds it for that year.
 
