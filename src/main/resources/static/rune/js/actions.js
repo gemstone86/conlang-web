@@ -43,6 +43,28 @@ const A = {
       + (r.haveWord.length ? ' Has a word already: ' + r.haveWord.join(', ') + '.' : '') + (r.bad.length ? ' Not added (brackets or too long): ' + r.bad.join(', ') + '.' : ''));
     await renderPanel();
   },
+  missMarkAll: async d => {
+    const list = d.from === 'texts' ? (S.missing.fromTexts || []) : (S.missing.fromSentences || []);
+    const r = await api('POST', base() + '/missing/bulk', { text: list.map(g => g.meaning).join('\n') });
+    say('Added ' + r.added.length + ' to the missing words.' + (r.onList.length ? ' On the list already: ' + r.onList.length + '.' : '') + (r.bad.length ? ' Not added: ' + r.bad.join(', ') + '.' : ''));
+    await renderPanel();
+  },
+  missCoinFill: async () => {
+    const open = (S.missing.entries || []).filter(e => !e.word);
+    if (!open.length) { say('There are no open missing words.'); return; }
+    $('#m_coin').value = open.map(e => e.gloss + '; ' + (e.pos || '') + '; ').join('\n');
+    say(open.length + ' meanings listed. Type the form after the last semicolon of each line, then add them.');
+  },
+  missCoinAll: async () => {
+    const dy = val('m_coinyear').trim();
+    const lines = val('m_coin').split('\n').map(l => l.split(';').map(x => x.trim())).filter(f => f[0] && f[2]);
+    if (!lines.length) { say('No line has a form yet. Write them as: meaning; type; form', true); return; }
+    const text = lines.map(f => [f[0], f[1] || '', f[2], f[3] || dy].join(';')).join('\n');
+    const r = await api('POST', base() + '/bulk', { text });
+    S.words = [];
+    say(r.count + ' words added (or sent for approval).' + ' Meanings that now have a word are ticked off the list.');
+    await renderPanel();
+  },
   missRoot: async (d, el) => {
     const tr = el.closest('tr'), next = tr.nextElementSibling;
     const open = next && next.classList.contains('rootrow') && next.dataset.g === d.g;
@@ -532,13 +554,16 @@ const A = {
     const builds = [];
     for (const y of (years.length ? years : [null])) {
       const r = await api('POST', base() + '/compound', { parts, year: y });
-      builds.push({ year: y, parts: r.parts, partForms: r.partForms, steps: r.steps });
+      builds.push({ year: y, parts: r.parts, partForms: r.partForms, steps: r.steps, earliest: r.earliest, earliestBy: r.earliestBy });
     }
     S.comp = { gloss: val('c_gloss'), builds };
-    $('#cprev').innerHTML = builds.map((r, bi) => `<h4>${r.year == null ? 'Stored forms' : 'Year ' + r.year}</h4><p class="small muted">From: ${r.parts.map((g, i) => esc(g) + (r.year == null ? '' : ' (' + esc(r.partForms[i]) + ')')).join(' + ')}</p>
+    const first = builds.find(b => b.earliest != null);
+    const hint = first ? `<p class="small"><strong>Earliest possible year: ${first.earliest}</strong> <span class="muted">("${esc(first.earliestBy)}" is the youngest part; the compound can't exist before it does)</span> <button data-act="compEarliest" data-y="${first.earliest}">Build for ${first.earliest}</button></p>` : '';
+    $('#cprev').innerHTML = hint + builds.map((r, bi) => `<h4>${r.year == null ? 'Stored forms' : 'Year ' + r.year}</h4><p class="small muted">From: ${r.parts.map((g, i) => esc(g) + (r.year == null ? '' : ' (' + esc(r.partForms[i]) + ')')).join(' + ')}</p>
       <table><tr><th>Form</th><th>Step</th><th></th></tr>` +
       r.steps.map((s, i) => `<tr><td class="form">${esc(s.form)}</td><td class="small">${esc(s.rule)}</td><td><button data-act="compUse" data-b="${bi}" data-i="${i}">Use as word${r.year == null ? '' : ' (year ' + r.year + ')'}</button></td></tr>`).join('') + '</table>').join('');
   },
+  compEarliest: async d => { $('#c_year').value = d.y; await A.compPrev(); },
   compPick: async d => {
     S.compPick = { g: d.g, p: d.p || '' };
     $('#c_gloss').value = d.g; $('#c_pos').value = d.p || '';

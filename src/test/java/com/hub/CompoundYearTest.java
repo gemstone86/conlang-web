@@ -50,7 +50,10 @@ class CompoundYearTest {
         JsonNode y300 = om.readTree(send(c, "POST", url, "{\"parts\":[" + a + "," + b + "],\"year\":300}").body());
         assertEquals("atok", y300.path("steps").get(0).path("form").asText(), y300.toString());
         assertEquals("atok", String.join("", y300.path("partForms").get(0).asText(), y300.path("partForms").get(1).asText()));
-        assertEquals("avoc", om.readTree(send(c, "POST", url, "{\"parts\":[" + a + "," + b + "]}").body()).path("steps").get(0).path("form").asText(), "no year: the stored forms");
+        JsonNode none = om.readTree(send(c, "POST", url, "{\"parts\":[" + a + "," + b + "]}").body());
+        assertEquals("avoc", none.path("steps").get(0).path("form").asText(), "no year: the stored forms");
+        assertEquals(10, none.path("earliest").asInt(), "the earliest year is when the youngest part appears");
+        assertEquals(10, y300.path("earliest").asInt());
         assertEquals(400, send(c, "POST", url, "{\"parts\":[" + a + "," + b + "],\"year\":5}").statusCode(), "the parts don't exist yet in year 5");
     }
 }

@@ -247,7 +247,13 @@ const TAB = {
       <details><summary class="small">Add several at once</summary>
       <p class="small muted">One per line: <code>meaning</code>, <code>meaning; type</code> or <code>meaning; type; note</code>.</p>
       <textarea id="m_bulk" rows="5" placeholder="to forgive; verb&#10;thunder; noun; for the storm songs&#10;grandmother"></textarea>
-      <div class="row"><button data-act="missBulk">Add all</button></div></details>`;
+      <div class="row"><button data-act="missBulk">Add all</button></div></details>
+      <details><summary class="small">Coin several words at once</summary>
+      <p class="small muted">Give the words their forms in one go. One per line: <code>meaning; type; form</code> (a fourth part, <code>; year</code>, is optional).
+      <strong>Fill with the open missing words</strong> lists every meaning still without a word, ready for you to type the forms; lines without a form are left alone.</p>
+      <textarea id="m_coin" rows="8" placeholder="to forgive; verb; avoso&#10;thunder; noun; dran; 120"></textarea>
+      <div class="row"><button data-act="missCoinFill">Fill with the open missing words</button> <label class="small">Year for lines without one <input id="m_coinyear" size="6" placeholder="e.g. 100"></label>
+      <button class="primary" data-act="missCoinAll">Add the words that have a form</button></div></details>`;
     h += '</div>';
     h += `<h3>Missing words (${r.entries.length - filled.length})</h3>`;
     h += r.entries.length ? `<table><tr><th>Meaning</th><th>Type</th><th>Note</th><th>Marked by</th><th></th></tr>` +
@@ -259,6 +265,7 @@ const TAB = {
       : '<p class="muted">Nothing marked as missing.</p>';
     if (filled.length && canEdit()) h += `<div class="row"><button data-act="missClear">Remove the ${filled.length} that have a word now</button></div>`;
     h += `<h3>Needed by sentences (${r.fromSentences.length})</h3>`;
+    if (r.fromSentences.length && canEdit()) h += `<div class="row"><button data-act="missMarkAll" data-from="sentences">Mark all ${r.fromSentences.length} as missing</button></div>`;
     h += r.fromSentences.length ? `<table><tr><th>Meaning</th><th>Why</th><th>Used in</th><th></th></tr>` +
       r.fromSentences.map(g => `<tr><td><strong>${esc(g.meaning)}</strong></td><td class="small muted">${esc(g.reason)}</td>
         <td class="small">${g.sentences.map(x => esc(x.translation || x.source)).join('<br>')}</td>
@@ -266,6 +273,7 @@ const TAB = {
       : '<p class="muted">Every word in the saved sentences is in the dictionary.</p>';
     const texts = r.fromTexts || [];
     h += `<h3>Needed by texts (${texts.length})</h3>`;
+    if (texts.length && canEdit()) h += `<div class="row"><button data-act="missMarkAll" data-from="texts">Mark all ${texts.length} as missing</button></div>`;
     h += texts.length ? `<table><tr><th>Meaning</th><th>Why</th><th>Used in</th><th></th></tr>` +
       texts.map(g => `<tr><td><strong>${esc(g.meaning)}</strong></td><td class="small muted">${esc(g.reason)}</td>
         <td class="small">${g.texts.map(x => esc(x.title) + ': ' + esc(x.line) + (x.years && x.years.length ? ' <span class="muted">(' + x.years.join(', ') + ')</span>' : '')).join('<br>')}</td>
