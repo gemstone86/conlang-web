@@ -1268,13 +1268,31 @@
         ctx.save(); ctx.fillStyle = "rgba(255,224,138,0.12)"; ctx.strokeStyle = "rgba(255,224,138,0.95)"; ctx.lineWidth = 1.5; ctx.setLineDash([6, 4]);
         ctx.fillRect(bx0, by0, bx1 - bx0, by1 - by0); ctx.strokeRect(bx0, by0, bx1 - bx0, by1 - by0); ctx.restore();
       }
-      if (this.highlight) {
-        const [hx, hy] = this.toScreen(this.highlight.x, this.highlight.y);
-        ctx.strokeStyle = "#e7e1d1"; ctx.lineWidth = 1.5;
-        ctx.beginPath(); ctx.arc(hx, hy, 6, 0, Math.PI * 2); ctx.stroke();
-        ctx.beginPath(); ctx.moveTo(hx - 11, hy); ctx.lineTo(hx - 7, hy); ctx.moveTo(hx + 7, hy); ctx.lineTo(hx + 11, hy);
-        ctx.moveTo(hx, hy - 11); ctx.lineTo(hx, hy - 7); ctx.moveTo(hx, hy + 7); ctx.lineTo(hx, hy + 11); ctx.stroke();
+      if (this.highlight) this._drawHighlight(ctx);
+    }
+
+    /** The spot that was clicked: its map cell outlined, with a ring and crosshair that show up on any colour (dark outline under a bright line). */
+    _drawHighlight(ctx) {
+      const h = this.highlight, [hx, hy] = this.toScreen(h.x, h.y), g = this.grid;
+      const line = (draw, w) => { ctx.lineWidth = w + 3; ctx.strokeStyle = "rgba(10,12,18,0.85)"; draw(); ctx.lineWidth = w; ctx.strokeStyle = "#ffe08a"; draw(); };
+      ctx.save();
+      ctx.lineCap = "round";
+      if (g && g.gw && g.gh) {                               // the cell of the map's grid the click fell in
+        const cw = this.imgW * this.view.s / g.gw, ch = this.imgH * this.view.s / g.gh;
+        const x0 = this.view.ox + Math.floor(h.x * g.gw) * cw, y0 = this.view.oy + Math.floor(h.y * g.gh) * ch;
+        ctx.fillStyle = "rgba(255,224,138,0.22)"; ctx.fillRect(x0, y0, cw, ch);
+        if (cw >= 4) line(() => ctx.strokeRect(x0, y0, cw, ch), 1.5);
       }
+      line(() => { ctx.beginPath(); ctx.arc(hx, hy, 11, 0, Math.PI * 2); ctx.stroke(); }, 2);
+      line(() => {
+        ctx.beginPath();
+        ctx.moveTo(hx - 24, hy); ctx.lineTo(hx - 15, hy); ctx.moveTo(hx + 15, hy); ctx.lineTo(hx + 24, hy);
+        ctx.moveTo(hx, hy - 24); ctx.lineTo(hx, hy - 15); ctx.moveTo(hx, hy + 15); ctx.lineTo(hx, hy + 24);
+        ctx.stroke();
+      }, 2);
+      ctx.fillStyle = "rgba(10,12,18,0.9)"; ctx.beginPath(); ctx.arc(hx, hy, 4.5, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#ffe08a"; ctx.beginPath(); ctx.arc(hx, hy, 3, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
     }
 
     _paintRaster() {

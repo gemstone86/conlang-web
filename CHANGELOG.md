@@ -1,5 +1,8 @@
 # Changes
 
+## v1.162.0 (combined app)
+- **Eon weather map: the spot you click is clearly marked.** The marker was a thin pale ring that vanished on bright colours. It is now the map cell you clicked, tinted and outlined, with a ring, a crosshair and a centre dot, all drawn as a bright line over a dark outline so they show on any background.
+
 ## v1.161.0 (combined app)
 - **Missing words: bulk tools.** A new **Coin several words at once** box lists every open missing meaning (one click), you type the forms after each line (`meaning; type; form; year`), and **Add the words that have a form** creates them all; they are ticked off the list. The "Needed by sentences" and "Needed by texts" lists each get a **Mark all as missing** button. (Marking several meanings as missing from a typed list was already under *Add several at once*.)
 
