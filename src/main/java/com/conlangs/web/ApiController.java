@@ -565,6 +565,12 @@ public class ApiController {
         return ResponseEntity.ok().eTag(tag).header("Cache-Control", "private, no-cache").body(body);
     }
 
+    @GetMapping("/languages/{id}/train")
+    public Map<String, Object> train(@PathVariable long id, @RequestParam(required = false) Integer year,
+            @RequestParam(defaultValue = "10") int n, @RequestParam(defaultValue = "false") boolean own, HttpSession s) {
+        return dict.trainingWords(auth.viewerUid(s), id, year, Math.max(1, Math.min(n, 60)), own);
+    }
+
     @GetMapping("/words/{id}/history")
     public Map<String, Object> history(@PathVariable long id, HttpSession s) {
         return dict.history(auth.viewerUid(s), id);

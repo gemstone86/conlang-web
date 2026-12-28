@@ -872,6 +872,70 @@ public class DictService {
      * part contributes the form it has in that year (its own form carried through the sound changes up to then), so the
      * same compound comes out differently in year 100 and in year 300. Without a year the stored forms are joined as they are.
      */
+    /**
+     * Words for the Training tab: up to n random words that exist in the language in the given year (coined by then, not yet lost),
+     * each with the form it has in that year after the sound changes up to then. Null year means the language as it is now.
+     */
+    public Map<String, Object> trainingWords(long uid, long langId, Integer year, int n, boolean ownOnly) {
+        Map<String, Object> lang = access.need(uid, langId, Access.VIEWER);
+        long worldId = Db.num(lang.get("world_id"));
+        List<Long> path = new ArrayList<>();
+        path.add(langId);
+        path.addAll(access.ancestors(langId));
+        Evolver ev = year == null ? null : evolverFor(worldId, null);
+        List<Map<String, Object>> pool = new ArrayList<>();
+        int total = 0;
+        for (Map<String, Object> w : words(uid, langId)) {
+            if (w.get("gloss") == null || String.valueOf(w.get("gloss")).isBlank()) continue;
+            if (ownOnly && Boolean.TRUE.equals(w.get("inherited"))) continue;
+            Object ly = w.get("lost_year");
+            Object wy = w.get("year");
+            int start = wy instanceof Number x ? x.intValue() : 0;
+            if (year == null ? ly != null : (start > year || (ly instanceof Number l && l.intValue() <= year))) continue;
+            pool.add(w);
+        }
+        total = pool.size();
+        java.util.Collections.shuffle(pool);
+        List<Map<String, Object>> out = new ArrayList<>();
+        Set<String> seenG = new HashSet<>(), seenF = new HashSet<>();
+        for (Map<String, Object> w : pool) {
+            if (out.size() >= n) break;
+            String gloss = String.valueOf(w.get("gloss")).strip();
+            String form;
+            if (year == null) {
+                form = String.valueOf(w.get("form"));
+            } else {
+                try {
+                    Map<String, Object> row = db.one("select * from words where id=?", Db.num(w.get("id")));
+                    if (row == null) continue;
+                    Map<String, Object> base = row;
+                    Map<String, Object> target = refTarget((String) row.get("form"), langId);
+                    if (target != null) base = target;
+                    int start = ((Number) base.get("year")).intValue();
+                    if (year < start) continue;
+                    List<Evolver.Row> rows = ev.evolve(Db.num(base.get("language_id")), (String) base.get("form"), start, overridesOf(Db.num(base.get("id"))));
+                    form = FormMath.formAt(rows, path, year);
+                } catch (RuntimeException e) {
+                    continue;
+                }
+            }
+            if (form == null || form.isBlank()) continue;
+            form = form.strip();
+            if (!seenG.add(gloss.toLowerCase()) || !seenF.add(form)) continue;
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("id", w.get("id"));
+            m.put("gloss", gloss);
+            m.put("pos", w.get("pos") == null ? "" : w.get("pos"));
+            m.put("form", form);
+            out.add(m);
+        }
+        Map<String, Object> res = new LinkedHashMap<>();
+        res.put("year", year);
+        res.put("available", total);
+        res.put("words", out);
+        return res;
+    }
+
     public Map<String, Object> compound(long uid, long langId, List<Object> parts, Integer year) {
         Map<String, Object> lang = access.need(uid, langId, Access.EDITOR);
         if (parts == null || parts.isEmpty()) throw new ApiException(400, "Give at least one part.");

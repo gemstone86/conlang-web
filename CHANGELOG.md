@@ -1,5 +1,8 @@
 # Changes
 
+## v1.164.0 (combined app)
+- **Training by year.** The Training tab has a Year field: only words that existed that year (coined by then, not yet lost) are used, each in the form it had after the sound changes up to that year. Empty year = the language as it is now. The year is remembered per language, so you can train Elven in year 0 and Drow in year 800. New endpoint `GET /rune/api/languages/{id}/train?year=&n=&own=`. Test: `TrainingYearTest`.
+
 ## v1.163.1 (combined app)
 - **Fixed: the Training tab failed with "trim is not a function".** It read the definite form instead of the word's own form.
 
