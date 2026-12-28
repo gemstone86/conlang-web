@@ -1,5 +1,8 @@
 # Changes
 
+## v1.163.1 (combined app)
+- **Fixed: the Training tab failed with "trim is not a function".** It read the definite form instead of the word's own form.
+
 ## v1.163.0 (combined app)
 - **Root and Rune: Training tab.** Picks 5–30 random words from the dictionary (no lost words, no duplicate glosses or forms) and shows the words in one random order on the left and their meanings in another on the right. Drag each word onto its meaning, or tap a word and then a meaning (works on phones too); drag a placed word back to the left to take it off. "Check answers" marks each row green or red and shows the right word for the wrong ones. "Only words coined in this language" leaves out inherited words.
 

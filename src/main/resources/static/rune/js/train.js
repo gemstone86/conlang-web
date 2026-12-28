@@ -13,7 +13,7 @@ function trPick(n) {
   const seenG = new Set(), seenF = new Set(), pool = [];
   for (const w of trShuffle(S.words || [])) {
     if (w.lost_year != null || !w.gloss) continue;
-    const f = (defForm(w) || '').trim(), g = String(w.gloss).trim();
+    const f = String(w.form || '').trim(), g = String(w.gloss).trim();
     if (!f || !g || seenG.has(g.toLowerCase()) || seenF.has(f)) continue;
     if (TR.onlyOwn && w.inherited) continue;
     seenG.add(g.toLowerCase()); seenF.add(f); pool.push({ id: w.id, form: f, gloss: g, pos: w.pos || '' });
