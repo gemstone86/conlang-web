@@ -1,5 +1,8 @@
 # Changes
 
+## v1.163.0 (combined app)
+- **Root and Rune: Training tab.** Picks 5–30 random words from the dictionary (no lost words, no duplicate glosses or forms) and shows the words in one random order on the left and their meanings in another on the right. Drag each word onto its meaning, or tap a word and then a meaning (works on phones too); drag a placed word back to the left to take it off. "Check answers" marks each row green or red and shows the right word for the wrong ones. "Only words coined in this language" leaves out inherited words.
+
 ## v1.162.0 (combined app)
 - **Eon weather map: the spot you click is clearly marked.** The marker was a thin pale ring that vanished on bright colours. It is now the map cell you clicked, tinted and outlined, with a ring, a crosshair and a centre dot, all drawn as a bright line over a dark outline so they show on any background.
 

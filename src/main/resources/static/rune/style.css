@@ -159,3 +159,16 @@ tr.subrow td:first-child { padding-left:1.4rem; }
 #wt.hc13 thead tr:first-child th:nth-child(13),
 #wt.hc13 tbody td:nth-child(13):not([colspan]) { display:none; }
 .colpick { display:inline-block; margin-left:.6rem; } .colpick summary { cursor:pointer; }
+/* Training tab */
+.trgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:1rem;margin-top:.6rem}
+.trcol{min-height:3rem;padding:.4rem;border-radius:8px}
+.trcol h4{margin:0 0 .4rem}
+.trword{display:inline-block;margin:.15rem;padding:.35rem .7rem;border:1px solid var(--line);border-radius:6px;background:#f6f2e7;cursor:grab;user-select:none}
+.trword.picked{outline:2px solid #c9951b;background:#fff3cf}
+.trrow{display:grid;grid-template-columns:minmax(0,1fr) minmax(7rem,1fr);gap:.5rem;align-items:center;padding:.3rem .4rem;border-bottom:1px solid var(--line);border-radius:6px}
+.trslot{min-height:2.3rem;border:2px dashed var(--line);border-radius:6px;display:flex;align-items:center;padding:0 .3rem}
+.trslot.full{border-style:solid}
+.trslot.over,.trcol.over{background:#fff3cf;border-color:#c9951b}
+.trrow.right{background:#e3f4df}.trrow.wrong{background:#fbe3e0}
+.trrow .trans{grid-column:1 / -1}
+@media (max-width:700px){.trgrid{grid-template-columns:1fr}}
