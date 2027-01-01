@@ -1,7 +1,7 @@
 'use strict';
 // Root and Rune: the language panel and its tabs. The files in js/ are loaded in order by index.html and share one scope.
 // ---------- panel ----------
-const TABS = [['dict', 'Dictionary'], ['missing', 'Missing words'], ['rules', 'Sound changes'], ['grammar', 'Grammar'], ['forms', 'Word forms'], ['sounds', 'Sounds'], ['compound', 'Compound'], ['sentences', 'Sentences'], ['texts', 'Texts'], ['train', 'Training'], ['etymology', 'Etymology'], ['graphs', 'Graphs'], ['check', 'Check'], ['bulk', 'Bulk entry'],
+const TABS = [['dict', 'Dictionary'], ['missing', 'Missing words'], ['rules', 'Sound changes'], ['grammar', 'Grammar'], ['forms', 'Word forms'], ['sounds', 'Sounds'], ['compound', 'Compound'], ['sentences', 'Sentences'], ['texts', 'Texts'], ['train', 'Training'], ['names', 'Names'], ['etymology', 'Etymology'], ['graphs', 'Graphs'], ['check', 'Check'], ['bulk', 'Bulk entry'],
   ['changes', 'Changes'], ['log', 'Edit log'], ['share', 'Sharing'], ['settings', 'Settings']];
 function descendants(l) {
   const all = S.worlds.flatMap(w => w.languages), out = [];

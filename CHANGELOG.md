@@ -1,5 +1,8 @@
 # Changes
 
+## v1.165.0 (combined app)
+- **Root and Rune: Names tab, with a naming culture for each language.** The culture holds a free description of how names work (who gives them, when, after what), name patterns such as `{given} {family}` or `{given} of {place}`, and notes. Below it is the language's list of names: kind (given, family, epithet, place, title, other), gender, meaning and notes, with edit, delete and "add several at once". **Make full names** fills the patterns with random names from the list (given names follow the chosen gender). **New names from the dictionary** joins one or two random dictionary words into name suggestions, each with a meaning and an "Add to names" button. Only editors can change things; everyone who can see the language can read it. Names and cultures are part of the full export/import and go when the language is deleted. Test: `NamesTest`.
+
 ## v1.164.1 (combined app)
 - **Root and Rune: add missing words straight from the sentence builder.** In a built sentence, a word the language has no word for can be clicked (or picked from the new "Missing:" row under it), and "Add “x” to missing words" puts it on the language's missing words list. "Add all N to missing words" does every missing word in the sentence at once. Words that only lack a form, and words already on the list, are handled the same way as in the Missing words tab.
 

@@ -45,6 +45,7 @@ public class FullImport {
             "changes", List.of("author_id", "decided_by"),
             "edit_log", List.of("user_id"),
             "missing_words", List.of("created_by"),
+            "names", List.of("created_by"),
             "rule_versions", List.of("created_by"),
             "texts", List.of("created_by"));
 
