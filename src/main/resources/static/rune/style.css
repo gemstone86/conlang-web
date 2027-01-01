@@ -172,3 +172,4 @@ tr.subrow td:first-child { padding-left:1.4rem; }
 .trrow.right{background:#e3f4df}.trrow.wrong{background:#fbe3e0}
 .trrow .trans{grid-column:1 / -1}
 @media (max-width:700px){.trgrid{grid-template-columns:1fr}}
+.interlinear td.picked{outline:2px solid #c9951b;background:#fff3cf}

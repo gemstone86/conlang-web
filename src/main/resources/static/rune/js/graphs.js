@@ -83,10 +83,31 @@ function wordTree(hist) {
   }
   return `<div class="treewrap"><svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" style="max-width:none">${g}</svg></div>`;
 }
+/** The meaning a builder part needs but the language has no word for (not just a missing form), or null. Same test as the server's. */
+function sentMissingMeaning(p) {
+  if (!p || p.ok !== false) return null;
+  const r = p.reason || '';
+  if (!(p.missingWord || r === 'no word with that meaning' || r.includes('(coined after the split)') || r.includes("points to a word that doesn't exist"))) return null;
+  const m = String(p.input || '').replace(/#\d+/g, '').trim();
+  return m || null;
+}
 function sentView(b) {
   if (!b || !b.words || !b.words.length) return '<p class="muted small">Nothing to show.</p>';
-  const cell = w => `<td class="${w.ok ? '' : 'gap'}"><div class="form"><strong>${esc(w.surface)}</strong></div><div class="small">${esc(w.gloss)}</div></td>`;
+  const canMark = canEdit();
+  const missOf = w => (w.parts || []).map(sentMissingMeaning).filter(Boolean);
+  const allMiss = [...new Set(b.words.flatMap(missOf))];
+  const sel = S.sentMissSel && allMiss.includes(S.sentMissSel) ? S.sentMissSel : null;
+  const cell = w => {
+    const m = missOf(w)[0];
+    const click = m && canMark ? ` data-act="sentMissPick" data-m="${esc(m)}" style="cursor:pointer" title="Click to add “${esc(m)}” to the missing words"` : '';
+    return `<td class="${w.ok ? '' : 'gap'}${m && m === sel ? ' picked' : ''}"${click}><div class="form"><strong>${esc(w.surface)}</strong></div><div class="small">${esc(w.gloss)}</div></td>`;
+  };
   let h = `<table class="interlinear"><tr>${b.words.map(cell).join('')}</tr></table><p><span class="form">${esc(b.surface)}</span>${S.lang ? sayBtn(b.surface, S.lang.id) : ''}</p>`;
+  if (allMiss.length && canMark) {
+    h += `<div class="row small">Missing: ${allMiss.map(m => `<button data-act="sentMissPick" data-m="${esc(m)}" class="${m === sel ? 'primary' : ''}">${esc(m)}</button>`).join(' ')}
+      ${sel ? `<button class="primary" data-act="sentMissAdd" data-m="${esc(sel)}">Add “${esc(sel)}” to missing words</button>` : ''}
+      ${allMiss.length > 1 ? `<button data-act="sentMissAdd" data-m="*">Add all ${allMiss.length} to missing words</button>` : ''}</div>`;
+  }
   const notes = b.words.flatMap(w => w.parts).filter(p => p.ok === false || p.note);
   if (b.gaps) h += `<p class="small gap">${b.gaps} word${b.gaps > 1 ? 's' : ''} could not be built:</p>`;
   if (notes.length) h += '<ul class="small">' + notes.map(p => `<li class="${p.ok === false ? 'gap' : 'muted'}"><code>${esc(p.input)}</code>: ${esc(p.reason || p.note)}</li>`).join('') + '</ul>';

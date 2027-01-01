@@ -534,6 +534,17 @@ const A = {
     const b = await api('POST', base() + '/sentences/build', { source: S.sentSrc, year: S.sentYear });
     $('#s_out').innerHTML = sentView(b);
   },
+  /** Click a missing word in the built sentence: it is picked, and "Add to missing words" appears. */
+  sentMissPick: async d => { S.sentMissSel = S.sentMissSel === d.m ? null : d.m; await A.sentBuild(); },
+  /** Put one missing meaning (or, with "*", every missing one in the built sentence) on the language's missing words. */
+  sentMissAdd: async d => {
+    const b = await api('POST', base() + '/sentences/build', { source: val('s_src'), year: Number(val('s_year') || 0) });
+    const all = [...new Set((b.words || []).flatMap(w => (w.parts || []).map(sentMissingMeaning)).filter(Boolean))];
+    const list = d.m === '*' ? all : [d.m];
+    const r = await api('POST', base() + '/missing/bulk', { text: list.join('\n') });
+    say((r.added.length ? 'Added to the missing words: ' + r.added.length + '.' : 'Nothing new added.') + (r.onList.length ? ' On the list already: ' + r.onList.length + '.' : '') + (r.bad.length ? ' Not added: ' + r.bad.join(', ') + '.' : ''), r.bad.length && !r.added.length);
+    S.sentMissSel = null; await A.sentBuild();
+  },
   sentSave: async () => {
     S.sentSrc = val('s_src'); S.sentYear = Number(val('s_year') || 0);
     await api('POST', base() + '/sentences', { source: S.sentSrc, year: S.sentYear, translation: val('s_tr'), notes: val('s_notes'), kind: val('s_kind'), group: val('s_group'), sub: val('s_sub') });

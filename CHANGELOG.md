@@ -1,5 +1,8 @@
 # Changes
 
+## v1.164.1 (combined app)
+- **Root and Rune: add missing words straight from the sentence builder.** In a built sentence, a word the language has no word for can be clicked (or picked from the new "Missing:" row under it), and "Add “x” to missing words" puts it on the language's missing words list. "Add all N to missing words" does every missing word in the sentence at once. Words that only lack a form, and words already on the list, are handled the same way as in the Missing words tab.
+
 ## v1.164.0 (combined app)
 - **Training by year.** The Training tab has a Year field: only words that existed that year (coined by then, not yet lost) are used, each in the form it had after the sound changes up to that year. Empty year = the language as it is now. The year is remembered per language, so you can train Elven in year 0 and Drow in year 800. New endpoint `GET /rune/api/languages/{id}/train?year=&n=&own=`. Test: `TrainingYearTest`.
 
