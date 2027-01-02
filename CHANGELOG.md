@@ -1,5 +1,8 @@
 # Changes
 
+## v1.167.0 (combined app)
+- **Map storage warning.** The admins get a warning in the weather app (once per page load) when the map images, height maps and painted layers together take more than a limit. The limit starts at 500 MB and can be set to any size in the new **Map storage** box on the /admin/ dashboard, which also shows the total and the size of each map (removed maps included, since they still take space). New endpoint `GET/PUT /weather/api/storage` (admins only). Test: `MapStorageTest`.
+
 ## v1.166.0 (combined app)
 - **Root and Rune: names are frozen by default.** A frozen name is never changed by the language's sound changes. Untick "frozen" on a name (when adding or editing it, or straight in the list) to let it evolve like a word from the year it was coined. The Names tab has a "Show the names in year" field: frozen names stay as written, unfrozen ones show the form they had that year (and "not coined yet" before it). Make full names uses the form of the chosen year. Test: `NamesTest`.
 - **Eon weather: uploading a map image or height map over 20 MB needs an admin.** Everyone else gets a message saying so; the limit for admins is now 100 MB (was 30 MB for everyone). The default map is 2 MB as JPEG and 7 MB as PNG, so normal maps are well under. Test: `BigUploadTest`.

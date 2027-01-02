@@ -123,6 +123,7 @@ public final class Api {
             case "field": if (m.equals("GET")) return Http.Response.json(fields.field(
                     intQ(req, "year"), intQ(req, "month"), intQ(req, "day"), lang(req))); break;
             case "me": if (m.equals("GET")) return me(req); break;
+            case "storage": return storage(m, req);
             // accounts are shared with Root and Rune: log in, register, log out and change password at /api/auth
             case "register": case "login": case "password": case "account":
                 throw new ApiException(410, "Accounts are handled on the start page (/)");
@@ -335,6 +336,61 @@ public final class Api {
     }
 
     // ── Accounts ─────────────────────────────────────────────────────────
+    /** The warning limit for the space the maps take, in MB. Starts at 500; the admins can set any size. */
+    static final long DEFAULT_STORAGE_LIMIT_MB = 500;
+
+    private long storageLimitMb() {
+        try {
+            Object o = Json.parse(store.appSetting("storageLimit") == null ? "null" : store.appSetting("storageLimit"));
+            if (o instanceof Map<?, ?> mp && mp.get("mb") instanceof Number n && n.longValue() > 0) return n.longValue();
+        } catch (RuntimeException ignored) { }
+        return DEFAULT_STORAGE_LIMIT_MB;
+    }
+
+    private volatile long storageAt;
+    private volatile Map<String, Object> storageCache;
+
+    /** Worked out at most once a minute (every page load asks, for the admins). */
+    private Map<String, Object> storageInfo() {
+        Map<String, Object> c = storageCache;
+        if (c != null && System.currentTimeMillis() - storageAt < 60_000) return c;
+        c = storageInfoNow();
+        storageCache = c;
+        storageAt = System.currentTimeMillis();
+        return c;
+    }
+
+    private Map<String, Object> storageInfoNow() {
+        List<Store.MapSize> sizes = store.mapSizes();
+        long total = 0;
+        for (Store.MapSize z : sizes) total += z.bytes();
+        long limit = storageLimitMb();
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("bytes", total);
+        out.put("limitMb", limit);
+        out.put("over", total > limit * 1024 * 1024);
+        List<Object> per = new ArrayList<>();
+        for (Store.MapSize z : sizes) per.add(Map.of("id", z.id(), "name", z.name() == null ? "" : z.name(), "bytes", z.bytes(), "removed", z.removed()));
+        out.put("maps", per);
+        return out;
+    }
+
+    /** The space the maps take, and the limit that triggers the warning: for the admins. */
+    private Http.Response storage(String m, Http.Request req) {
+        long uid = requireUser(req);
+        if (!store.isAdmin(uid, admins)) throw new ApiException(403, "Only the server's admins can see the map storage");
+        if (m.equals("PUT")) {
+            Object o = Json.parse(new String(req.body(), StandardCharsets.UTF_8));
+            Object v = o instanceof Map<?, ?> mp ? mp.get("limitMb") : null;
+            if (!(v instanceof Number n) || n.longValue() < 1 || n.longValue() > 100_000_000L) throw new ApiException(400, "Give the limit in MB, 1 or more");
+            store.setAppSetting("storageLimit", Json.write(Map.of("mb", n.longValue())), uid);
+            storageCache = null;
+            return Http.Response.json(storageInfo());
+        }
+        if (!m.equals("GET")) throw new ApiException(405, "Method not allowed");
+        return Http.Response.json(storageInfo());
+    }
+
     private Http.Response me(Http.Request req) {
         Long uid = req.session().userId();
         Map<String, Object> out = new LinkedHashMap<>();
@@ -347,6 +403,11 @@ public final class Api {
         out.put("admin", u.isPresent() && store.isAdmin(uid, admins));
         // what happened to the database file (repaired at start, a failed backup): for the admins
         if (u.isPresent() && store.isAdmin(uid, admins) && DbGuard.notice() != null) out.put("dbNotice", DbGuard.notice());
+        // the maps take more space than the admins' limit: a warning for the admins
+        if (u.isPresent() && store.isAdmin(uid, admins)) {
+            Map<String, Object> st = storageInfo();
+            if (Boolean.TRUE.equals(st.get("over"))) out.put("storageWarning", Map.of("bytes", st.get("bytes"), "limitMb", st.get("limitMb")));
+        }
         return Http.Response.json(out);
     }
 

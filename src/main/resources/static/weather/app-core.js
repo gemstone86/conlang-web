@@ -564,6 +564,14 @@
       S.dbNoticeShown = true;
       setTimeout(() => ask({ title: T("dbNoticeTitle"), text: me.dbNotice, buttons: [{ id: "ok", label: "OK", primary: true }] }), 800);
     }
+    // the maps take more space than the admins' limit: warn the admins once per page load
+    if (S.admin && me.storageWarning && !S.storageWarned) {
+      S.storageWarned = true;
+      const w = me.storageWarning;
+      setTimeout(() => ask({ title: T("storageWarnTitle"),
+        text: T("storageWarnText").replace("{size}", (w.bytes / 1048576).toFixed(0)).replace("{limit}", w.limitMb),
+        buttons: [{ id: "ok", label: "OK", primary: true }] }), me.dbNotice ? 3000 : 1200);
+    }
     if (me && me.state) { applySnapshot(me.state); }
     loadTrips();                                          // whose journeys can be seen depends on who is logged in
     fieldMap.setLeyHidden(S.leyHidden || []);

@@ -1229,6 +1229,27 @@ public final class Store {
     public Rivers cities(long mapId) { return list("cities", mapId); }
     public void setCities(long mapId, String json, String source, Long userId) { setList("cities", mapId, json, source, userId); }
 
+    // ── Storage used by the maps ─────────────────────────────────────────
+    /** How much space one map's images take. */
+    public record MapSize(long id, String name, long bytes, boolean removed) { }
+
+    /** The space every map takes: its image, height map and the painted forest, ice and marsh layers (bytes), biggest first. */
+    public List<MapSize> mapSizes() {
+        return tx(c -> {
+            List<MapSize> out = new ArrayList<>();
+            String sql = "SELECT m.id, m.name, m.deleted_at, OCTET_LENGTH(m.image)"
+                    + " + COALESCE((SELECT SUM(OCTET_LENGTH(x.image)) FROM map_heights x WHERE x.map_id = m.id), 0)"
+                    + " + COALESCE((SELECT SUM(OCTET_LENGTH(x.image)) FROM map_forests x WHERE x.map_id = m.id), 0)"
+                    + " + COALESCE((SELECT SUM(OCTET_LENGTH(x.image)) FROM map_ice x WHERE x.map_id = m.id), 0)"
+                    + " + COALESCE((SELECT SUM(OCTET_LENGTH(x.image)) FROM map_marsh x WHERE x.map_id = m.id), 0) FROM maps m";
+            try (PreparedStatement ps = prep(c, sql); ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) out.add(new MapSize(rs.getLong(1), rs.getString(2), rs.getLong(4), rs.getObject(3) != null));
+            }
+            out.sort((a, b) -> Long.compare(b.bytes(), a.bytes()));
+            return out;
+        });
+    }
+
     // ── Settings for the whole app (admins) ──────────────────────────────
     /** An app setting's JSON, or null. */
     public String appSetting(String name) {

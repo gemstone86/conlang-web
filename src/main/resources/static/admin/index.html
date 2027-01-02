@@ -68,6 +68,8 @@
     mixed with a random salt that is thrown away at midnight (UTC), so nobody can be followed from one day to the next or traced back.
     A visitor is counted once per day, and once more if the server restarts that day. Robots, browsers that ask not to be tracked (DNT / Global Privacy Control) and everything that is not a page are left out.
     The per-page columns count visitors per page, so they can add up to more than the total.</p>
+  <h2 class="sub">Map storage</h2>
+  <div class="wrap" id="storBox"><p class="muted">Loading…</p></div>
   <h2 class="sub">Languages</h2>
   <div class="bar">
     <input id="lq" placeholder="Find a language, world or owner…" autocomplete="off">
@@ -180,6 +182,19 @@ async function loadVisits() {
   $('visitRows').innerHTML = d.days.map(r => `<tr><td>${esc(r.day)}</td>${cell(r, 'all', 'uniques')}${cell(r, 'all', 'views')}${cell(r, 'home', 'uniques')}${cell(r, 'rune', 'uniques')}${cell(r, 'weather', 'uniques')}</tr>`).join('')
     || '<tr><td colspan="6" class="muted">No visits counted yet.</td></tr>';
 }
+async function loadStorage() {
+  const res = await fetch('/weather/api/storage', { credentials: 'same-origin', headers: { 'X-Eon-Request': '1' } });
+  if (!res.ok) { $('storBox').innerHTML = '<p class="muted">Could not read the map storage.</p>'; return; }
+  const d = await res.json(), mb = n => (n / 1048576).toFixed(1) + ' MB';
+  $('storBox').innerHTML = `<p><strong style="${d.over ? 'color:#b3261e' : ''}">${mb(d.bytes)}</strong> used by map images, height maps and painted layers${d.over ? ' — <strong style="color:#b3261e">over the warning limit</strong>' : ''}.
+    You get a warning in the weather app when this passes <input id="storLimit" size="6" value="${d.limitMb}"> MB <button id="storSave">Save limit</button> <span id="storMsg" class="muted"></span></p>
+    <table><thead><tr><th>Map</th><th class="num">Size</th></tr></thead><tbody>${d.maps.map(m => `<tr><td>${esc(m.name)}${m.removed ? ' <span class="muted">(removed)</span>' : ''}</td><td class="num">${mb(m.bytes)}</td></tr>`).join('')}</tbody></table>`;
+  $('storSave').onclick = async () => {
+    const v = Number($('storLimit').value);
+    const r = await fetch('/weather/api/storage', { method: 'PUT', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Eon-Request': '1' }, body: JSON.stringify({ limitMb: v }) });
+    if (r.ok) loadStorage(); else $('storMsg').textContent = 'The limit must be a whole number of MB, 1 or more.';
+  };
+}
 const L = { list: [], q: '', full: false, until: 0, hours: 2 };
 async function loadLanguages() {
   const res = await fetch('/api/admin/languages', { credentials: 'same-origin' });
@@ -208,7 +223,7 @@ async function loadEditMode(res) {
   if (on) on.onclick = async () => loadEditMode(await fetch('/api/admin/edit-mode', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: '{"full":true}' }));
   if (off) off.onclick = async () => loadEditMode(await fetch('/api/admin/edit-mode', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: '{"full":false}' }));
 }
-loadLanguages().catch(() => {}); loadEditMode().catch(() => {});
+loadLanguages().catch(() => {}); loadEditMode().catch(() => {}); loadStorage().catch(() => {});
 loadVisits().catch(() => {});
 load().catch(e => { $('denied').hidden = false; $('denied').textContent = e.message; });
 </script>
