@@ -20,7 +20,10 @@ import java.util.regex.Pattern;
 public final class Api {
     /** The app's version (pom.xml, set at start-up): shown in the page's corner, which compares it with the page's own. */
     public static volatile String VERSION = "dev";
-    public static final int MAX_IMAGE_BYTES = 30 * 1024 * 1024;
+    /** The most an image upload may be, even for an admin. */
+    public static final int MAX_IMAGE_BYTES = 100 * 1024 * 1024;
+    /** Uploads bigger than this need an admin: a normal map is a few MB (the default one is 2 MB as JPEG, 7 MB as PNG). */
+    public static final int ADMIN_IMAGE_BYTES = 20 * 1024 * 1024;
 
     // The world is rebuilt when regions are made or changed in the app; these three are swapped together.
     private volatile World world;
@@ -517,7 +520,7 @@ public final class Api {
         if (p.length == 1 && m.equals("GET")) return Http.Response.json(store.maps(viewer));
         if (p.length == 1 && m.equals("POST")) {
             long uid = requireUser(req);
-            ImageInfo info = image(req);
+            ImageInfo info = image(req, uid);
             String name = mapName(req.query("name"));
             long id = store.createMap(uid, name, "true".equals(req.query("public")), info.type(), req.body(), info.width(), info.height());
             return Http.Response.json(store.map(id, uid));
@@ -630,7 +633,7 @@ public final class Api {
                     }
                     if (m.equals("PUT")) {
                         long uid = requireUser(req);
-                        ImageInfo info = image(req);
+                        ImageInfo info = image(req, uid);
                         store.replaceMapImage(uid, id, info.type(), req.body(), info.width(), info.height());
                         return Http.Response.json(store.map(id, uid));
                     }
@@ -674,7 +677,7 @@ public final class Api {
                     }
                     if (m.equals("PUT")) {
                         long uid = requireUser(req);
-                        ImageInfo info = image(req);
+                        ImageInfo info = image(req, uid);
                         store.setHeightImage(uid, id, info.type(), req.body());
                         return Http.Response.json(store.map(id, uid));
                     }
@@ -1180,7 +1183,7 @@ public final class Api {
             if (!canReview(id, uid)) throw new ApiException(403, "Only the map's owner (for the default map: the admins) can change its " + what);
             if (store.map(id, uid).containsKey("removedAt")) throw new ApiException(409, "The map is removed. Restore it to change it.");
             if (m.equals("PUT")) {
-                ImageInfo info = image(req);
+                ImageInfo info = image(req, uid);
                 store.setPainted(kind, id, info.type(), req.body(), "app", uid);
             } else store.deletePainted(kind, id);
             return Http.Response.json(store.map(id, uid));
@@ -1926,9 +1929,11 @@ public final class Api {
         }
     }
 
-    private static ImageInfo image(Http.Request req) {
+    private ImageInfo image(Http.Request req, long uid) {
         byte[] body = req.body();
-        if (body.length > MAX_IMAGE_BYTES) throw new ApiException(413, "Image is larger than 30 MB");
+        if (body.length > MAX_IMAGE_BYTES) throw new ApiException(413, "Image is larger than 100 MB");
+        if (body.length > ADMIN_IMAGE_BYTES && !store.isAdmin(uid, admins))
+            throw new ApiException(403, "Images over 20 MB can only be uploaded by the server's admins. Save the image smaller (8-bit greyscale for a height map) or ask an admin to upload it.");
         ImageInfo info = ImageInfo.detect(body);
         if (info == null || info.width() <= 0 || info.height() <= 0)
             throw new ApiException(400, "Upload a PNG, JPEG, GIF or WebP image");

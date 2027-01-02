@@ -873,6 +873,27 @@ public class DictService {
      * same compound comes out differently in year 100 and in year 300. Without a year the stored forms are joined as they are.
      */
     /**
+     * What each form looks like in a year after the sound changes of the language (and its descendants' rules are ignored:
+     * the form is followed in the language itself). starts[i] is the year the form was coined; null in the result means
+     * it did not exist yet or could not be worked out.
+     */
+    public List<String> evolveInLanguage(long langId, List<String> forms, List<Integer> starts, int year) {
+        Map<String, Object> lang = db.one("select world_id from languages where id=?", langId);
+        Evolver ev = evolverFor(Db.num(lang.get("world_id")), null);
+        List<String> out = new ArrayList<>();
+        for (int i = 0; i < forms.size(); i++) {
+            if (year < starts.get(i)) { out.add(null); continue; }
+            try {
+                List<Evolver.Row> rows = ev.evolve(langId, forms.get(i), starts.get(i), List.of());
+                out.add(FormMath.formAt(rows, List.of(langId), year));
+            } catch (RuntimeException e) {
+                out.add(null);
+            }
+        }
+        return out;
+    }
+
+    /**
      * Words for the Training tab: up to n random words that exist in the language in the given year (coined by then, not yet lost),
      * each with the form it has in that year after the sound changes up to then. Null year means the language as it is now.
      */

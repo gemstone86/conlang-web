@@ -16,11 +16,13 @@ public class NamesService {
     private final Db db;
     private final Access access;
     private final AppLog applog;
+    private final DictService dict;
 
-    public NamesService(Db db, Access access, AppLog applog) {
+    public NamesService(Db db, Access access, AppLog applog, DictService dict) {
         this.db = db;
         this.access = access;
         this.applog = applog;
+        this.dict = dict;
     }
 
     private static String clean(String s, int max) {
@@ -45,14 +47,26 @@ public class NamesService {
     }
 
     /** The culture and every name of a language. */
-    public Map<String, Object> get(long uid, long langId) {
+    public Map<String, Object> get(long uid, long langId, Integer year) {
         access.need(uid, langId, Access.VIEWER);
         Map<String, Object> c = db.one("select description, patterns, notes from naming_cultures where language_id=?", langId);
         Map<String, Object> culture = new LinkedHashMap<>();
         culture.put("description", c == null || c.get("description") == null ? "" : c.get("description"));
         culture.put("patterns", c == null || c.get("patterns") == null ? "" : c.get("patterns"));
         culture.put("notes", c == null || c.get("notes") == null ? "" : c.get("notes"));
-        List<Map<String, Object>> names = db.rows("select id, name, kind, gender, meaning, notes from names where language_id=? order by kind, lower(name)", langId);
+        List<Map<String, Object>> names = db.rows("select id, name, kind, gender, meaning, notes, frozen, year from names where language_id=? order by kind, lower(name)", langId);
+        if (year != null) {   // what each name looks like in that year: frozen names never change, the others follow the sound changes
+            List<String> forms = new ArrayList<>();
+            List<Integer> starts = new ArrayList<>();
+            for (Map<String, Object> n : names) { forms.add((String) n.get("name")); starts.add(((Number) n.get("year")).intValue()); }
+            List<String> shown = dict.evolveInLanguage(langId, forms, starts, year);
+            for (int i = 0; i < names.size(); i++) {
+                Map<String, Object> n = names.get(i);
+                boolean frozen = Boolean.TRUE.equals(n.get("frozen"));
+                n.put("shown", frozen ? n.get("name") : shown.get(i));
+                n.put("exists", year >= ((Number) n.get("year")).intValue());
+            }
+        }
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("culture", culture);
         out.put("names", names);
@@ -67,15 +81,15 @@ public class NamesService {
         applog.info("edit", uid, "Edited the naming culture of language #" + langId);
     }
 
-    public long add(long uid, long langId, String name, String kind, String gender, String meaning, String notes) {
+    public long add(long uid, long langId, String name, String kind, String gender, String meaning, String notes, Boolean frozen, Integer year) {
         access.need(uid, langId, Access.EDITOR);
         String nm = clean(name, 200);
         if (nm == null) throw new ApiException(400, "Write the name.");
         String k = kind(kind), g = gender(gender);
         if (db.count("select count(*) from names where language_id=? and lower(name)=lower(?) and kind=?", langId, nm, k) > 0)
             throw new ApiException(409, "'" + nm + "' is on the list already as a " + k + " name.");
-        long id = db.insert("insert into names(language_id, name, kind, gender, meaning, notes, created_by) values (?,?,?,?,?,?,?)",
-                langId, nm, k, g, clean(meaning, 400), clean(notes, 2000), uid);
+        long id = db.insert("insert into names(language_id, name, kind, gender, meaning, notes, frozen, year, created_by) values (?,?,?,?,?,?,?,?,?)",
+                langId, nm, k, g, clean(meaning, 400), clean(notes, 2000), frozen == null || frozen, year == null ? 0 : year, uid);
         applog.info("edit", uid, "Added the name '" + nm + "' to language #" + langId);
         return id;
     }
@@ -107,13 +121,14 @@ public class NamesService {
         return out;
     }
 
-    public void update(long uid, long id, String name, String kind, String gender, String meaning, String notes) {
+    public void update(long uid, long id, String name, String kind, String gender, String meaning, String notes, Boolean frozen, Integer year) {
         Map<String, Object> m = db.one("select language_id from names where id=?", id);
         if (m == null) throw new ApiException(404, "That name doesn't exist.");
         access.need(uid, Db.num(m.get("language_id")), Access.EDITOR);
         String nm = clean(name, 200);
         if (nm == null) throw new ApiException(400, "Write the name.");
-        db.update("update names set name=?, kind=?, gender=?, meaning=?, notes=? where id=?", nm, kind(kind), gender(gender), clean(meaning, 400), clean(notes, 2000), id);
+        db.update("update names set name=?, kind=?, gender=?, meaning=?, notes=?, frozen=?, year=? where id=?", nm, kind(kind), gender(gender), clean(meaning, 400), clean(notes, 2000),
+                frozen == null || frozen, year == null ? 0 : year, id);
     }
 
     public void delete(long uid, long id) {

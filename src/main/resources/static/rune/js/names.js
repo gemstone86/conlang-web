@@ -1,7 +1,7 @@
 'use strict';
 // Root and Rune: the Names tab. Every language has a naming culture (how names work, name patterns) and a list of names.
 // Shares one scope with the other files in js/.
-const NM = { data: null, edit: null, sugg: [], full: [] };
+const NM = { data: null, edit: null, sugg: [], full: [], year: '' };
 const NAME_KINDS = ['given', 'family', 'epithet', 'place', 'title', 'other'];
 const NAME_GENDERS = ['any', 'masculine', 'feminine', 'neutral'];
 const nmPick = a => a[Math.floor(Math.random() * a.length)];
@@ -12,12 +12,13 @@ function nmFill(pattern, gender) {
   const names = NM.data.names;
   return pattern.replace(/\{(\w+)\}/g, (all, kind) => {
     kind = kind.toLowerCase();
-    let pool = names.filter(n => n.kind === kind);
+    let pool = names.filter(n => n.kind === kind && n.exists !== false);
     if (kind === 'given' && gender !== 'any') {
       const fit = pool.filter(n => n.gender === gender || n.gender === 'any' || n.gender === 'neutral');
       if (fit.length) pool = fit;
     }
-    return pool.length ? nmPick(pool).name : all;
+    if (!pool.length) return all;
+    const n = nmPick(pool); return n.shown || n.name;
   });
 }
 function nmPatterns() {
@@ -32,7 +33,8 @@ function nmDrawGenerated() {
 }
 
 TAB.names = async function () {
-  NM.data = await api('GET', base() + '/names');
+  const yr = String(NM.year).trim();
+  NM.data = await api('GET', base() + '/names' + (yr !== '' ? '?year=' + encodeURIComponent(yr) : ''));
   const c = NM.data.culture, ed = canEdit();
   const e = NM.edit ? NM.data.names.find(n => n.id === NM.edit) : null;
   const byKind = NAME_KINDS.map(k => [k, NM.data.names.filter(n => n.kind === k)]).filter(([, l]) => l.length);
@@ -62,13 +64,16 @@ TAB.names = async function () {
     ${ed ? `<div class="row"><input id="nm_name" placeholder="name" size="20" value="${esc(e ? e.name : '')}">
       <select id="nm_kind">${opts(NAME_KINDS, e ? e.kind : 'given')}</select><select id="nm_gender">${opts(NAME_GENDERS, e ? e.gender : 'any')}</select>
       <input id="nm_mean" placeholder="meaning" size="22" value="${esc(e && e.meaning || '')}"><input id="nm_nnotes" placeholder="notes" size="26" value="${esc(e && e.notes || '')}">
+      <label style="display:inline" title="A frozen name is never changed by the language's sound changes. Untick it to let the name evolve like a word."><input type="checkbox" id="nm_frozen" ${e && !e.frozen ? '' : 'checked'}> frozen</label>
+      <label style="display:inline" title="The year the name was coined; an unfrozen name starts changing from then">coined <input id="nm_year" size="5" value="${e ? e.year : 0}"></label>
       <button class="primary" data-act="nmSave">${e ? 'Save' : 'Add'}</button>${e ? '<button data-act="nmCancel">Cancel</button>' : ''}</div>
       ${e ? '' : `<details><summary class="small">Add several at once</summary>
       <p class="muted small">One per line: <code>name; kind; gender; meaning</code> (only the name is required; kind is given, family, epithet, place, title or other).</p>
       <textarea id="nm_bulk" rows="5"></textarea><div class="row"><button data-act="nmBulk">Add them</button></div></details>`}` : '<p class="muted">Editors only.</p>'}</div>
 
-    <h3>Names (${NM.data.names.length})</h3>` + (byKind.length ? byKind.map(([k, l]) => `<h4>${k} names</h4><table><tr><th>Name</th><th>Gender</th><th>Meaning</th><th>Notes</th><th></th></tr>` +
-      l.map(n => `<tr><td class="form"><strong>${esc(n.name)}</strong>${sayBtn ? sayBtn(n.name, S.lang.id) : ''}</td><td>${n.gender === 'any' ? '' : esc(n.gender)}</td><td>${esc(n.meaning || '')}</td><td class="small muted">${esc(n.notes || '')}</td>
+    <h3>Names (${NM.data.names.length})</h3>
+    <div class="row small"><label style="display:inline">Show the names in year</label> <input id="nm_showyear" size="6" placeholder="as written" value="${esc(String(NM.year))}" data-nmyear="1"> <span class="muted">Frozen names stay as they are; unfrozen ones follow the language's sound changes up to that year.</span></div>` + (byKind.length ? byKind.map(([k, l]) => `<h4>${k} names</h4><table><tr><th>Name</th><th>Gender</th><th>Meaning</th><th>Frozen</th><th>Notes</th><th></th></tr>` +
+      l.map(n => `<tr><td class="form"><strong>${esc(n.exists === false ? n.name : (n.shown || n.name))}</strong>${n.exists === false ? ' <span class="small muted">(not coined yet in ' + esc(String(NM.year)) + ')</span>' : ''}${n.shown && n.shown !== n.name ? ` <span class="small muted">← ${esc(n.name)}</span>` : ''}${sayBtn ? sayBtn(n.shown || n.name, S.lang.id) : ''}</td><td>${n.gender === 'any' ? '' : esc(n.gender)}</td><td>${esc(n.meaning || '')}</td><td><input type="checkbox" data-nmfreeze="${n.id}" ${n.frozen ? 'checked' : ''} ${ed ? '' : 'disabled'} title="Frozen: the name is never sound-changed. Untick to let it evolve (coined in year ${n.year})."></td><td class="small muted">${esc(n.notes || '')}</td>
       <td>${ed ? `<button data-act="nmEdit" data-id="${n.id}">Edit</button> <button class="danger" data-act="nmDel" data-id="${n.id}">✕</button>` : ''}</td></tr>`).join('') + '</table>').join('') : '<p class="muted">No names yet.</p>');
 };
 AFTER.names = nmDrawGenerated;
@@ -79,7 +84,9 @@ Object.assign(A, {
     say('Naming culture saved.'); await renderPanel();
   },
   nmSave: async () => {
-    const body = { name: val('nm_name'), kind: val('nm_kind'), gender: val('nm_gender'), meaning: val('nm_mean'), notes: val('nm_nnotes') };
+    const yr = val('nm_year').trim();
+    if (yr !== '' && !/^-?\d+$/.test(yr)) { say('The year must be a whole number.', true); return; }
+    const body = { name: val('nm_name'), kind: val('nm_kind'), gender: val('nm_gender'), meaning: val('nm_mean'), notes: val('nm_nnotes'), frozen: $('#nm_frozen').checked, year: yr === '' ? 0 : Number(yr) };
     if (NM.edit) await api('PUT', '/rune/api/names/' + NM.edit, body); else await api('POST', base() + '/names', body);
     say(NM.edit ? 'Saved.' : 'Added.'); NM.edit = null; await renderPanel();
   },
@@ -117,5 +124,19 @@ Object.assign(A, {
     const x = NM.sugg[Number(d.i)]; if (!x) return;
     await api('POST', base() + '/names', { name: x.name, kind: x.kind, gender: 'any', meaning: x.meaning });
     NM.sugg.splice(Number(d.i), 1); say('Added “' + x.name + '”.'); await renderPanel();
+  }
+});
+
+document.addEventListener('change', async e => {
+  const d = e.target.dataset || {};
+  if (d.nmyear !== undefined) {
+    const v = e.target.value.trim();
+    if (v !== '' && !/^-?\d+$/.test(v)) { say('The year must be a whole number.', true); return; }
+    NM.year = v; await renderPanel();
+  }
+  if (d.nmfreeze !== undefined) {
+    const n = NM.data.names.find(x => x.id === Number(d.nmfreeze)); if (!n) return;
+    await api('PUT', '/rune/api/names/' + n.id, { name: n.name, kind: n.kind, gender: n.gender, meaning: n.meaning, notes: n.notes, frozen: e.target.checked, year: n.year });
+    await renderPanel();
   }
 });

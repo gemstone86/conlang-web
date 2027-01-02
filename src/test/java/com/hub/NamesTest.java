@@ -1,6 +1,8 @@
 package com.hub;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.net.CookieManager;
 import java.net.URI;
@@ -64,5 +66,30 @@ class NamesTest {
         HttpClient other = HttpClient.newBuilder().cookieHandler(new CookieManager()).build();
         send(other, "POST", "/api/auth/register", "{\"username\":\"stranger\",\"password\":\"secret-pass\"}");
         assertEquals(404, send(other, "POST", base, "{\"name\":\"Nope\"}").statusCode(), "a stranger can not even see the language");
+    }
+
+    @Test
+    void namesAreFrozenByDefaultAndOnlyUnfrozenOnesFollowTheSoundChanges() throws Exception {
+        HttpClient c = HttpClient.newBuilder().cookieHandler(new CookieManager()).build();
+        send(c, "POST", "/api/auth/register", "{\"username\":\"freezer\",\"password\":\"secret-pass\"}");
+        long world = om.readTree(send(c, "POST", "/rune/api/worlds", "{\"name\":\"W\"}").body()).path("id").asLong();
+        long lang = om.readTree(send(c, "POST", "/rune/api/languages", "{\"worldId\":" + world + ",\"name\":\"Elven\"}").body()).path("id").asLong();
+        send(c, "POST", "/rune/api/languages/" + lang + "/edit", "{\"entity\":\"rule\",\"action\":\"CREATE\",\"payload\":{\"year\":200,\"pattern\":\"v\",\"replacement\":\"t\",\"name\":\"v to t\"}}");
+        String base = "/rune/api/languages/" + lang + "/names";
+        send(c, "POST", base, "{\"name\":\"Avo\",\"kind\":\"given\"}");
+        send(c, "POST", base, "{\"name\":\"Uvo\",\"kind\":\"given\",\"frozen\":false,\"year\":10}");
+        send(c, "POST", base, "{\"name\":\"Ovo\",\"kind\":\"given\",\"frozen\":false,\"year\":500}");
+
+        JsonNode plain = om.readTree(send(c, "GET", base, null).body());
+        for (JsonNode n : plain.path("names")) if (n.path("name").asText().equals("Avo")) assertTrue(n.path("frozen").asBoolean(), "frozen by default");
+
+        JsonNode y300 = om.readTree(send(c, "GET", base + "?year=300", null).body());
+        java.util.Map<String, JsonNode> by = new java.util.HashMap<>();
+        for (JsonNode n : y300.path("names")) by.put(n.path("name").asText(), n);
+        assertEquals("Avo", by.get("Avo").path("shown").asText(), "a frozen name does not change");
+        assertEquals("Uto", by.get("Uvo").path("shown").asText(), "an unfrozen name follows the sound change of year 200");
+        assertFalse(by.get("Ovo").path("exists").asBoolean(), "coined in 500, so not there in 300");
+        JsonNode y100 = om.readTree(send(c, "GET", base + "?year=100", null).body());
+        for (JsonNode n : y100.path("names")) if (n.path("name").asText().equals("Uvo")) assertEquals("Uvo", n.path("shown").asText(), "before the change");
     }
 }
